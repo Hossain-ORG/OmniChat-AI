@@ -11,6 +11,7 @@ const SESSION_COOKIE = "oc_session";
 const WORKSPACE_COOKIE = "oc_workspace";
 const OAUTH_COOKIE = "oc_oauth";
 const META_OAUTH_COOKIE = "oc_meta_oauth";
+const META_PICK_COOKIE = "oc_meta_pick";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
 const OAUTH_MAX_AGE_SECONDS = 60 * 10;
 
@@ -156,6 +157,25 @@ export async function getActiveWorkspaceIdForUser(userId: string): Promise<strin
   });
   if (memberships.length === 0) return null;
   return (memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0]).workspaceId;
+}
+
+export async function setMetaPickToken(token: string): Promise<void> {
+  const store = await cookies();
+  store.set(META_PICK_COOKIE, encodeSigned({ token, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: OAUTH_MAX_AGE_SECONDS,
+  });
+}
+
+export async function getMetaPickToken(): Promise<string | null> {
+  const store = await cookies();
+  const payload = decodeSigned<{ token: string; exp: number }>(store.get(META_PICK_COOKIE)?.value);
+  return payload?.token ?? null;
+}
+
+export async function clearMetaPickToken(): Promise<void> {
+  const store = await cookies();
+  store.delete(META_PICK_COOKIE);
 }
 
 // ---------------------------------------------------------------------------

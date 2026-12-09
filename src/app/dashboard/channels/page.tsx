@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { CheckCircle2, ChevronDown, Plug, Sparkles, Trash2, Webhook } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth";
+import { getMetaPickToken, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
+import { getPendingMetaPages } from "@/lib/meta-pending";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
@@ -14,6 +15,7 @@ import { ChannelBadge } from "@/components/shared/status-badges";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { MetaChannelForm } from "@/components/merchant/meta-channel-form";
+import { MetaPagePicker } from "@/components/merchant/meta-page-picker";
 import { ChannelsToast } from "@/components/merchant/channels-toast";
 import { ChannelActiveSwitch } from "@/components/merchant/channel-active-switch";
 import { Badge } from "@/components/ui/badge";
@@ -24,15 +26,28 @@ import { Separator } from "@/components/ui/separator";
 export const metadata = { title: "Channels" };
 
 export default async function ChannelsPage() {
-  const { workspace } = await requireWorkspace();
+  const { workspace, user } = await requireWorkspace();
   const { lang, t } = await getI18n();
   const c = t.channels;
 
-  const channels = await prisma.channel.findMany({
-    where: { workspaceId: workspace.id, type: { in: ["MESSENGER", "INSTAGRAM"] } },
-    orderBy: { createdAt: "asc" },
-    include: { _count: { select: { conversations: true } } },
-  });
+  const [channels, pickToken] = await Promise.all([
+    prisma.channel.findMany({
+      where: { workspaceId: workspace.id, type: { in: ["MESSENGER", "INSTAGRAM"] } },
+      orderBy: { createdAt: "asc" },
+      include: { _count: { select: { conversations: true } } },
+    }),
+    getMetaPickToken(),
+  ]);
+
+  const pendingPages = pickToken ? getPendingMetaPages(pickToken, user.id, workspace.id) : null;
+  const connectedIds = new Set(channels.map((ch) => ch.externalId).filter(Boolean));
+  const pickablePages = pendingPages?.map((p) => ({
+    id: p.id,
+    name: p.name,
+    pictureUrl: p.pictureUrl,
+    alreadyConnected: connectedIds.has(p.id),
+    instagram: p.instagram ? { id: p.instagram.id, username: p.instagram.username } : null,
+  }));
 
   const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
@@ -48,6 +63,8 @@ export default async function ChannelsPage() {
         title="Connect Facebook & Instagram"
         description="Connect your Facebook Page and linked Instagram Business account in 1 click — no tokens or webhooks needed."
       />
+
+      {pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} />}
 
       {/* Hero 1-Click OAuth Connect Card */}
       <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-500/15 via-card to-card">

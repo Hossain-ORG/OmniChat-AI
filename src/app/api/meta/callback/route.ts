@@ -1,12 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { consumeMetaOAuthState, getCurrentUser } from "@/lib/auth";
-import {
-  exchangeMetaCodeForLongLivedToken,
-  fetchMetaManagedPages,
-  subscribePageToApp,
-} from "@/lib/meta";
+import { consumeMetaOAuthState, getCurrentUser, setMetaPickToken } from "@/lib/auth";
+import { exchangeMetaCodeForLongLivedToken, fetchMetaManagedPages } from "@/lib/meta";
+import { savePendingMetaPages } from "@/lib/meta-pending";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -26,7 +23,7 @@ function toChannels(params: Record<string, string>) {
 /**
  * Handles Facebook OAuth callback:
  * exchanges code -> 60-day long-lived token -> fetches managed Pages + Instagram accounts ->
- * saves Channel rows -> subscribes each Page to webhook fields automatically.
+ * stores them briefly on the server so the merchant can choose which Page(s) to connect.
  */
 export async function GET(req: NextRequest) {
   const parsed = callbackQuerySchema.safeParse(Object.fromEntries(req.nextUrl.searchParams));
@@ -56,64 +53,9 @@ export async function GET(req: NextRequest) {
       return toChannels({ error: "meta_no_pages" });
     }
 
-    let connectedCount = 0;
-
-    for (const page of pages) {
-      // Connect or refresh Facebook Page (Messenger)
-      const existingPage = await prisma.channel.findUnique({
-        where: { type_externalId: { type: "MESSENGER", externalId: page.id } },
-      });
-      if (!existingPage) {
-        await prisma.channel.create({
-          data: {
-            workspaceId: membership.workspaceId,
-            type: "MESSENGER",
-            name: page.name,
-            externalId: page.id,
-            accessToken: page.accessToken,
-            isActive: true,
-          },
-        });
-        connectedCount++;
-        await subscribePageToApp(page.id, page.accessToken);
-      } else if (existingPage.workspaceId === membership.workspaceId) {
-        await prisma.channel.update({
-          where: { id: existingPage.id },
-          data: { name: page.name, accessToken: page.accessToken, isActive: true },
-        });
-        connectedCount++;
-        await subscribePageToApp(page.id, page.accessToken);
-      }
-
-      // Connect or refresh linked Instagram Business Account (if present)
-      if (page.instagram) {
-        const igName = page.instagram.username ? `@${page.instagram.username}` : `${page.name} (Instagram)`;
-        const existingIg = await prisma.channel.findUnique({
-          where: { type_externalId: { type: "INSTAGRAM", externalId: page.instagram.id } },
-        });
-        if (!existingIg) {
-          await prisma.channel.create({
-            data: {
-              workspaceId: membership.workspaceId,
-              type: "INSTAGRAM",
-              name: igName,
-              externalId: page.instagram.id,
-              accessToken: page.accessToken,
-              isActive: true,
-            },
-          });
-          connectedCount++;
-        } else if (existingIg.workspaceId === membership.workspaceId) {
-          await prisma.channel.update({
-            where: { id: existingIg.id },
-            data: { name: igName, accessToken: page.accessToken, isActive: true },
-          });
-          connectedCount++;
-        }
-      }
-    }
-
-    return toChannels({ connected: String(connectedCount) });
+    const pickToken = savePendingMetaPages(user.id, membership.workspaceId, pages);
+    await setMetaPickToken(pickToken);
+    return toChannels({ pick: "1" });
   } catch (error) {
     console.error("[meta-oauth] Callback failed:", error);
     return toChannels({ error: "meta_failed" });

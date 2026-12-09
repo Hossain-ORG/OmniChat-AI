@@ -300,9 +300,21 @@ export async function fetchMetaUserName(params: {
   }
 }
 
-/** Validate a Page access token and return the Page id/name it belongs to. */
-export async function verifyPageAccessToken(accessToken: string): Promise<{ id: string; name: string }> {
-  return graphFetch<{ id: string; name: string }>(graphUrl("me", accessToken, { fields: "id,name" }));
+/** Validate a Page access token without requiring `pages_read_engagement`. */
+export async function verifyPageAccessToken(
+  accessToken: string,
+  pageId?: string | null,
+  channelType?: "MESSENGER" | "INSTAGRAM" | "WEB",
+): Promise<{ id: string; name?: string; subscribed?: boolean }> {
+  if (channelType === "MESSENGER" && pageId) {
+    try {
+      const subs = await graphFetch<{ data?: Array<{ id?: string }> }>(graphUrl(`${pageId}/subscribed_apps`, accessToken));
+      return { id: pageId, subscribed: (subs.data?.length ?? 0) > 0 };
+    } catch {
+      // Fall through to minimal /me?fields=id check
+    }
+  }
+  return graphFetch<{ id: string }>(graphUrl("me", accessToken, { fields: "id" }));
 }
 
 // ---------------------------------------------------------------------------
