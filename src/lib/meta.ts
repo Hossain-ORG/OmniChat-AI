@@ -503,8 +503,6 @@ const META_OAUTH_SCOPES = [
   "pages_show_list",
   "pages_messaging",
   "pages_manage_metadata",
-  "pages_read_engagement",
-  "pages_manage_engagement",
   "business_management",
 ].join(",");
 
