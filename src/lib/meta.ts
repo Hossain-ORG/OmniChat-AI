@@ -267,7 +267,7 @@ export async function sendMetaProductCarousel(params: {
   const elements = params.products.slice(0, 10).map((p) => ({
     title: p.title.slice(0, 80),
     subtitle: `${p.priceText}${p.stock <= 0 ? " · স্টক শেষ" : ""}`.slice(0, 80),
-    ...(p.imageUrl ? { image_url: p.imageUrl } : {}),
+    ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: p.imageUrl } : {}),
     buttons: [
       {
         type: "postback",
@@ -593,16 +593,18 @@ export async function fetchMetaManagedPages(userAccessToken: string): Promise<Me
 
 /** Automatically subscribe a Facebook Page to this app's webhook fields. */
 export async function subscribePageToApp(pageId: string, pageAccessToken: string): Promise<boolean> {
-  try {
-    const res = await graphFetch<{ success?: boolean }>(
-      graphUrl(`${pageId}/subscribed_apps`, pageAccessToken, {
-        subscribed_fields: "messages,messaging_postbacks,feed",
-      }),
-      { method: "POST" },
-    );
-    return Boolean(res.success);
-  } catch (error) {
-    console.warn(`[meta-oauth] Failed to subscribe page ${pageId} to webhook fields:`, error);
-    return false;
+  for (const fields of ["messages,messaging_postbacks,feed", "messages,messaging_postbacks"]) {
+    try {
+      const res = await graphFetch<{ success?: boolean }>(
+        graphUrl(`${pageId}/subscribed_apps`, pageAccessToken, {
+          subscribed_fields: fields,
+        }),
+        { method: "POST" },
+      );
+      if (res.success) return true;
+    } catch (error) {
+      console.warn(`[meta-oauth] Failed to subscribe page ${pageId} to (${fields}):`, error);
+    }
   }
+  return false;
 }

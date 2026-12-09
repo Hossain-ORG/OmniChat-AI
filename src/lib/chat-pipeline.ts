@@ -33,7 +33,7 @@ export interface InboundMessageInput {
    */
   deliver?: (
     text: string,
-    extras?: { productCards: MetaProductCard[]; quickReplies: string[] },
+    extras?: { followUpText?: string | null; productCards: MetaProductCard[]; quickReplies: string[] },
   ) => Promise<{ externalId?: string | null } | void>;
 }
 
@@ -147,6 +147,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     let externalId: string | null = null;
     if (input.deliver) {
       const delivered = await input.deliver(result.reply, {
+        followUpText: result.followUpText,
         productCards: result.productCards,
         quickReplies: result.quickReplies,
       });

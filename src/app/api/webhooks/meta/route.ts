@@ -149,20 +149,30 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
       const hasCards = event.channelType === "MESSENGER" && Boolean(extras?.productCards?.length);
+      const hasFollowUp = event.channelType === "MESSENGER" && Boolean(extras?.followUpText);
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
         accessToken,
         recipientId: event.senderId,
         text,
-        quickReplies: hasCards ? undefined : extras?.quickReplies,
+        quickReplies: !hasCards && !hasFollowUp ? extras?.quickReplies : undefined,
       });
       if (hasCards && extras?.productCards) {
         await sendMetaProductCarousel({
           accessToken,
           recipientId: event.senderId,
           products: extras.productCards,
-          quickReplies: extras.quickReplies,
+          quickReplies: hasFollowUp ? undefined : extras.quickReplies,
         }).catch((err) => console.error("[meta-webhook] Product carousel send failed:", err));
+      }
+      if (hasFollowUp && extras?.followUpText) {
+        await sendMetaTextMessage({
+          channelType: event.channelType,
+          accessToken,
+          recipientId: event.senderId,
+          text: extras.followUpText,
+          quickReplies: extras.quickReplies,
+        }).catch((err) => console.error("[meta-webhook] Follow-up send failed:", err));
       }
       return { externalId: sent.messageId };
     },
