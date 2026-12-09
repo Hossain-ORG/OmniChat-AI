@@ -408,6 +408,23 @@ function safeJsonParse(input: string): unknown {
  * the model may call `createOrder` / `requestHumanAgent`, receives their JSON results,
  * and finally produces a customer-facing text reply.
  */
+async function createCompletionWithRetry(
+  client: OpenAI,
+  params: Parameters<OpenAI["chat"]["completions"]["create"]>[0],
+): Promise<OpenAI.Chat.Completions.ChatCompletion> {
+  const delays = [800, 1600];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await client.chat.completions.create({ ...params, stream: false })) as OpenAI.Chat.Completions.ChatCompletion;
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      const isTransient = status === 503 || status === 429 || (err instanceof Error && /503|429|UNAVAILABLE|high demand/i.test(err.message));
+      if (!isTransient || attempt >= delays.length) throw err;
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
+  }
+}
+
 export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult> {
   const conversation = await prisma.conversation.findFirstOrThrow({
     where: { id: input.conversationId, workspaceId: input.workspaceId },
@@ -461,7 +478,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   let handoffRequested = false;
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const completion = await client.chat.completions.create({
+    const completion = await createCompletionWithRetry(client, {
       model,
       messages,
       tools: AI_TOOLS,
@@ -618,7 +635,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   }
 
   // Tool loop exhausted: ask for a final text answer without tools.
-  const final = await client.chat.completions.create({ model, messages, temperature: 0.4 });
+  const final = await createCompletionWithRetry(client, { model, messages, temperature: 0.4 });
   const rawReply = (final.choices[0]?.message?.content ?? "").trim();
   if (!rawReply) throw new Error("LLM did not produce a final reply");
   return finalizeReply({
@@ -879,7 +896,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
   ].join("\n");
 
   const { client, model } = getLlm();
-  const completion = await client.chat.completions.create({
+  const completion = await createCompletionWithRetry(client, {
     model,
     temperature: 0.4,
     response_format: { type: "json_object" },

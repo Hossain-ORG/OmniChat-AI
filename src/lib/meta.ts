@@ -544,13 +544,6 @@ export async function verifyPageAccessToken(
 // 1-Click Facebook & Instagram OAuth helpers
 // ---------------------------------------------------------------------------
 
-const META_OAUTH_SCOPES = [
-  "pages_show_list",
-  "pages_messaging",
-  "pages_manage_metadata",
-  "business_management",
-].join(",");
-
 /** Build the Facebook OAuth consent URL for connecting Pages & Instagram accounts. */
 export function createMetaAuthorizationUrl(state: string): string {
   const appId = env.metaAppId;
@@ -560,7 +553,7 @@ export function createMetaAuthorizationUrl(state: string): string {
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", env.metaRedirectUri);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", META_OAUTH_SCOPES);
+  url.searchParams.set("scope", env.metaOAuthScopes);
   url.searchParams.set("response_type", "code");
   return url.toString();
 }

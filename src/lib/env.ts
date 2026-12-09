@@ -58,6 +58,12 @@ export const env = {
   get metaGraphVersion(): string {
     return optional("META_GRAPH_VERSION") ?? "v21.0";
   },
+  get metaOAuthScopes(): string {
+    return (
+      optional("META_OAUTH_SCOPES") ??
+      "pages_show_list,pages_messaging,pages_manage_metadata,business_management"
+    );
+  },
   get googleClientId(): string | undefined {
     return optional("GOOGLE_CLIENT_ID");
   },
