@@ -1,0 +1,84 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { AlertTriangle, Ban, PowerOff } from "lucide-react";
+import { requireWorkspace, isSuperAdmin } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { totalCredits } from "@/lib/credits";
+import { env } from "@/lib/env";
+import { getI18n } from "@/lib/i18n-server";
+import { addTestCreditsAction } from "@/server/actions/channels";
+import { AppShell } from "@/components/app-shell/app-shell";
+import { ActionButton } from "@/components/shared/action-button";
+import { Button } from "@/components/ui/button";
+
+export const dynamic = "force-dynamic";
+
+function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon: ReactNode; children: ReactNode; action?: ReactNode }) {
+  const cls =
+    tone === "red"
+      ? "border-rose-500/30 bg-gradient-to-r from-rose-500/15 to-rose-500/5 text-rose-100"
+      : "border-amber-400/30 bg-gradient-to-r from-amber-400/15 to-amber-400/5 text-amber-100";
+  return (
+    <div className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm backdrop-blur ${cls}`}>
+      <span className="flex items-start gap-2.5 [&_svg]:mt-0.5 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0">
+        {icon}
+        <span>{children}</span>
+      </span>
+      {action}
+    </div>
+  );
+}
+
+export default async function DashboardLayout({ children }: { children: ReactNode }) {
+  const { user, workspace } = await requireWorkspace();
+  const { lang, t } = await getI18n();
+  const unread = await prisma.conversation.count({ where: { workspaceId: workspace.id, unreadCount: { gt: 0 } } });
+  const credits = totalCredits(workspace);
+
+  return (
+    <AppShell
+      variant="merchant"
+      lang={lang}
+      allowTestCredits={env.allowTestCredits}
+      user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
+      workspace={{ name: workspace.name, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
+      unread={unread}
+    >
+      {workspace.status === "SUSPENDED" && (
+        <Banner tone="red" icon={<Ban />}>
+          <strong>{t.banner.suspended}</strong> {t.banner.suspendedBody}
+          {workspace.suspendedReason ? ` ${t.banner.reason} ${workspace.suspendedReason}` : ""} {t.banner.contact}
+        </Banner>
+      )}
+      {workspace.status === "ACTIVE" && (workspace.needsCreditTopUp || credits === 0) && (
+        <Banner
+          tone="red"
+          icon={<AlertTriangle />}
+          action={
+            env.allowTestCredits ? (
+              <ActionButton action={addTestCreditsAction} payload={undefined} variant="destructive">
+                {t.bar.addTest}
+              </ActionButton>
+            ) : undefined
+          }
+        >
+          <strong>{t.banner.noCredits}</strong> {t.banner.noCreditsBody}
+        </Banner>
+      )}
+      {workspace.status === "ACTIVE" && !workspace.aiEnabled && (
+        <Banner
+          tone="amber"
+          icon={<PowerOff />}
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link href="/dashboard/settings">{t.banner.enableAi}</Link>
+            </Button>
+          }
+        >
+          {t.banner.aiOff}
+        </Banner>
+      )}
+      {children}
+    </AppShell>
+  );
+}

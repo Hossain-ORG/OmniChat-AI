@@ -1,0 +1,72 @@
+export type AiProvider = "openai" | "gemini";
+
+function optional(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() !== "" ? value.trim() : undefined;
+}
+
+function required(name: string): string {
+  const value = optional(name);
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+/** Lazily-read, validated environment configuration. */
+export const env = {
+  get authSecret(): string {
+    const secret = required("AUTH_SECRET");
+    if (secret.length < 32) throw new Error("AUTH_SECRET must be at least 32 characters long");
+    return secret;
+  },
+  get appUrl(): string {
+    return (optional("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
+  },
+  get aiProvider(): AiProvider {
+    const provider = (optional("AI_PROVIDER") ?? "openai").toLowerCase();
+    if (provider !== "openai" && provider !== "gemini") {
+      throw new Error(`AI_PROVIDER must be "openai" or "gemini", got "${provider}"`);
+    }
+    return provider;
+  },
+  get openaiApiKey(): string | undefined {
+    return optional("OPENAI_API_KEY");
+  },
+  get openaiModel(): string {
+    return optional("OPENAI_MODEL") ?? "gpt-4o-mini";
+  },
+  get geminiApiKey(): string | undefined {
+    return optional("GEMINI_API_KEY");
+  },
+  get geminiModel(): string {
+    return optional("GEMINI_MODEL") ?? "gemini-2.5-flash";
+  },
+  get metaVerifyToken(): string | undefined {
+    return optional("META_VERIFY_TOKEN");
+  },
+  get metaAppSecret(): string | undefined {
+    return optional("META_APP_SECRET");
+  },
+  get metaGraphVersion(): string {
+    return optional("META_GRAPH_VERSION") ?? "v21.0";
+  },
+  get googleClientId(): string | undefined {
+    return optional("GOOGLE_CLIENT_ID");
+  },
+  get googleClientSecret(): string | undefined {
+    return optional("GOOGLE_CLIENT_SECRET");
+  },
+  get googleOAuthEnabled(): boolean {
+    return Boolean(optional("GOOGLE_CLIENT_ID") && optional("GOOGLE_CLIENT_SECRET"));
+  },
+  /** Must be registered in Google Cloud Console → Credentials → Authorized redirect URIs. */
+  get googleRedirectUri(): string {
+    return `${this.appUrl}/api/auth/google/callback`;
+  },
+  get defaultFreeCredits(): number {
+    const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "100");
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 100;
+  },
+  get allowTestCredits(): boolean {
+    return optional("ALLOW_TEST_CREDITS") !== "false";
+  },
+};

@@ -1,0 +1,234 @@
+import Link from "next/link";
+import { z } from "zod";
+import { MapPin, MessagesSquare, Phone } from "lucide-react";
+import type { ChannelType } from "@prisma/client";
+import { requireWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { cn, formatDateTime, formatMoney, initials, timeAgo, truncate } from "@/lib/utils";
+import { idSchema } from "@/lib/validations/common";
+import { PageHeader } from "@/components/shared/page-header";
+import { EmptyState } from "@/components/shared/empty-state";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
+import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
+import { ReplyBox } from "@/components/merchant/reply-box";
+import { ThreadScroller } from "@/components/merchant/thread-scroller";
+import { TakeoverSwitch } from "@/components/merchant/takeover-switch";
+import { OrderStatusSelect } from "@/components/merchant/order-status-select";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+
+export const metadata = { title: "Inbox" };
+
+const CHANNELS: ChannelType[] = ["MESSENGER", "INSTAGRAM", "WEB"];
+const inboxParamsSchema = z.object({
+  c: idSchema.optional().catch(undefined),
+  channel: z.enum(["MESSENGER", "INSTAGRAM", "WEB"]).optional().catch(undefined),
+});
+
+const AVATAR_TONE: Record<ChannelType, string> = {
+  MESSENGER: "bg-sky-100 text-sky-300",
+  INSTAGRAM: "bg-fuchsia-100 text-fuchsia-300",
+  WEB: "bg-brand-100 text-brand-200",
+};
+
+export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const { workspace } = await requireWorkspace();
+  const { c, channel: channelFilter } = inboxParamsSchema.parse(await searchParams);
+
+  const conversations = await prisma.conversation.findMany({
+    where: { workspaceId: workspace.id, ...(channelFilter ? { channel: { type: channelFilter } } : {}) },
+    orderBy: { lastMessageAt: "desc" },
+    take: 100,
+    include: {
+      channel: { select: { type: true, name: true } },
+      messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 },
+    },
+  });
+
+  const selectedId = c ?? conversations[0]?.id;
+  const selected = selectedId
+    ? await prisma.conversation.findFirst({
+        where: { id: selectedId, workspaceId: workspace.id },
+        include: { channel: true, orders: { orderBy: { createdAt: "desc" }, include: { items: true } } },
+      })
+    : null;
+  const thread = selected
+    ? (await prisma.message.findMany({ where: { conversationId: selected.id }, orderBy: { createdAt: "desc" }, take: 200 })).reverse()
+    : [];
+
+  if (selected && selected.unreadCount > 0) {
+    await prisma.conversation.update({ where: { id: selected.id }, data: { unreadCount: 0 } });
+  }
+
+  const filterHref = (ch?: ChannelType) => (ch ? `/dashboard/inbox?channel=${ch}` : "/dashboard/inbox");
+  const convHref = (id: string) => `/dashboard/inbox?${new URLSearchParams({ ...(channelFilter ? { channel: channelFilter } : {}), c: id })}`;
+  const displayName = (conv: { customerName: string | null; externalUserId: string }) => conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
+
+  return (
+    <div className="animate-fade-up">
+      <AutoRefresh intervalMs={5000} />
+      <PageHeader
+        eyebrow="Unified inbox"
+        title="Conversations"
+        description="Messenger and Instagram chats in one place — updates live."
+        actions={
+          <div className="flex flex-wrap gap-1 rounded-lg bg-white/[0.06] p-1">
+            {[undefined, ...CHANNELS].map((ch) => (
+              <Link
+                key={ch ?? "all"}
+                href={filterHref(ch)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition-all",
+                  channelFilter === ch ? "bg-white/10 text-white shadow-soft" : "text-muted-foreground hover:text-white",
+                )}
+              >
+                {ch ? CHANNEL_LABEL[ch] : "All"}
+              </Link>
+            ))}
+          </div>
+        }
+      />
+
+      {conversations.length === 0 ? (
+        <EmptyState icon={<MessagesSquare />} title="No conversations yet" description="Connect Messenger or Instagram from Channels, then message your Page to test the AI." />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[320px_1fr] 2xl:grid-cols-[320px_1fr_320px]">
+          <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto">
+            <ul className="divide-y">
+              {conversations.map((conv) => {
+                const last = conv.messages[0];
+                const isSelected = selected?.id === conv.id;
+                return (
+                  <li key={conv.id}>
+                    <Link href={convHref(conv.id)} className={cn("flex gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]", isSelected && "bg-brand-500/10 hover:bg-brand-500/15")}>
+                      <Avatar className="h-9 w-9">
+                        <AvatarFallback className={AVATAR_TONE[conv.channel.type]}>{initials(displayName(conv))}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={cn("truncate text-sm", conv.unreadCount > 0 ? "font-semibold text-white" : "font-medium")}>{displayName(conv)}</span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(conv.lastMessageAt)}</span>
+                        </div>
+                        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          {last ? `${last.role === "AI" ? "🤖 " : last.role === "AGENT" ? "You: " : ""}${truncate(last.content, 70)}` : "—"}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <ChannelBadge type={conv.channel.type} />
+                          {conv.humanTakeover && <Badge variant="warning">Human</Badge>}
+                          {conv.unreadCount > 0 && <Badge variant="default">{conv.unreadCount} new</Badge>}
+                        </div>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+
+          {selected ? (
+            <Card className="flex h-[calc(100vh-220px)] min-h-[480px] flex-col overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <Avatar className="h-9 w-9">
+                    <AvatarFallback className={AVATAR_TONE[selected.channel.type]}>{initials(displayName(selected))}</AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="font-semibold leading-tight">{displayName(selected)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {CHANNEL_LABEL[selected.channel.type]} · {selected.channel.name}
+                    </p>
+                  </div>
+                </div>
+                <TakeoverSwitch conversationId={selected.id} enabled={selected.humanTakeover} />
+              </div>
+
+              <ThreadScroller watchKey={`${selected.id}:${thread.length}`}>
+                {thread.map((m) =>
+                  m.role === "SYSTEM" ? (
+                    <div key={m.id} className="flex justify-center">
+                      <span className="rounded-full bg-white/[0.06] px-3 py-1 text-center text-[11px] text-muted-foreground ring-1 ring-white/10">
+                        {m.content} · {formatDateTime(m.createdAt)}
+                      </span>
+                    </div>
+                  ) : (
+                    <div key={m.id} className={cn("flex", m.role === "CUSTOMER" ? "justify-start" : "justify-end")}>
+                      <div
+                        className={cn(
+                          "max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm shadow-soft",
+                          m.role === "CUSTOMER" && "rounded-bl-md bg-white/[0.07] text-slate-100 ring-1 ring-white/10",
+                          m.role === "AI" && "rounded-br-md bg-brand-600 text-white",
+                          m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
+                        )}
+                      >
+                        {m.content}
+                        <p className={cn("mt-1 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
+                          {m.role === "AI" ? "AI assistant" : m.role === "AGENT" ? "You" : "Customer"} · {formatDateTime(m.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                )}
+              </ThreadScroller>
+
+              <ReplyBox conversationId={selected.id} />
+            </Card>
+          ) : (
+            <EmptyState title="Select a conversation" />
+          )}
+
+          {selected && (
+            <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto p-4 lg:col-span-2 2xl:col-span-1">
+              <h3 className="font-semibold">Customer & orders</h3>
+              {selected.humanTakeover && selected.takeoverReason && (
+                <p className="mt-3 rounded-lg bg-amber-400/10 p-2.5 text-xs text-amber-200 ring-1 ring-amber-200">Handoff: {selected.takeoverReason}</p>
+              )}
+              <Separator className="my-4" />
+              {selected.orders.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No orders from this chat yet.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {selected.orders.map((o) => (
+                    <li key={o.id} className="rounded-xl border p-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">#{o.orderNumber}</span>
+                        <OrderStatusSelect orderId={o.id} status={o.status} />
+                      </div>
+                      <p className="mt-2 font-medium">{o.customerName}</p>
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Phone className="h-3 w-3" /> {o.phone}
+                      </p>
+                      <p className="flex gap-1 text-xs text-muted-foreground">
+                        <MapPin className="mt-0.5 h-3 w-3 shrink-0" /> {o.address}
+                      </p>
+                      <ul className="mt-2 space-y-0.5 border-t pt-2 text-xs text-slate-300">
+                        {o.items.map((i) => (
+                          <li key={i.id} className="flex justify-between gap-2">
+                            <span>
+                              {i.productTitle}
+                              {i.variant ? ` (${i.variant})` : ""} × {i.quantity}
+                            </span>
+                            <span className="tabular-nums">{formatMoney(i.lineTotal, workspace.currency)}</span>
+                          </li>
+                        ))}
+                        <li className="flex justify-between">
+                          <span>Delivery</span>
+                          <span className="tabular-nums">{formatMoney(o.deliveryCharge, workspace.currency)}</span>
+                        </li>
+                      </ul>
+                      <div className="mt-2 flex items-center justify-between">
+                        <OrderStatusBadge status={o.status} />
+                        <span className="font-semibold tabular-nums">{formatMoney(o.total, workspace.currency)}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

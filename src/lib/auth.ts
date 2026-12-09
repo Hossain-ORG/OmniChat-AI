@@ -1,0 +1,183 @@
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
+import type { MembershipRole, User, Workspace } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { env } from "@/lib/env";
+
+const SESSION_COOKIE = "oc_session";
+const WORKSPACE_COOKIE = "oc_workspace";
+const OAUTH_COOKIE = "oc_oauth";
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
+const OAUTH_MAX_AGE_SECONDS = 60 * 10;
+
+const cookieBase = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+};
+
+// ---------------------------------------------------------------------------
+// Signed cookie payloads (HMAC-SHA256 with AUTH_SECRET)
+// ---------------------------------------------------------------------------
+
+function sign(value: string): string {
+  return createHmac("sha256", env.authSecret).update(value).digest("base64url");
+}
+
+function encodeSigned(payload: object): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${body}.${sign(body)}`;
+}
+
+function decodeSigned<T extends { exp: number }>(token: string | undefined): T | null {
+  if (!token) return null;
+  const [body, signature] = token.split(".");
+  if (!body || !signature) return null;
+  const expected = Buffer.from(sign(body));
+  const actual = Buffer.from(signature);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
+    if (typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+interface SessionPayload {
+  uid: string;
+  exp: number;
+}
+
+interface OAuthPayload {
+  state: string;
+  verifier: string;
+  exp: number;
+}
+
+// ---------------------------------------------------------------------------
+// Passwords & sessions
+// ---------------------------------------------------------------------------
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 12);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export async function createSession(userId: string): Promise<void> {
+  const store = await cookies();
+  store.set(SESSION_COOKIE, encodeSigned({ uid: userId, exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+}
+
+export async function destroySession(): Promise<void> {
+  const store = await cookies();
+  store.delete(SESSION_COOKIE);
+  store.delete(WORKSPACE_COOKIE);
+}
+
+export async function setActiveWorkspace(workspaceId: string): Promise<void> {
+  const store = await cookies();
+  store.set(WORKSPACE_COOKIE, workspaceId, { ...cookieBase, maxAge: SESSION_MAX_AGE_SECONDS });
+}
+
+// ---------------------------------------------------------------------------
+// Google OAuth state (CSRF protection + PKCE verifier), stored in a signed short-lived cookie
+// ---------------------------------------------------------------------------
+
+export async function storeOAuthState(state: string, verifier: string): Promise<void> {
+  const store = await cookies();
+  store.set(OAUTH_COOKIE, encodeSigned({ state, verifier, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: OAUTH_MAX_AGE_SECONDS,
+  });
+}
+
+/** Returns the PKCE verifier when `state` matches the stored one; always clears the cookie. */
+export async function consumeOAuthState(state: string): Promise<string | null> {
+  const store = await cookies();
+  const payload = decodeSigned<OAuthPayload>(store.get(OAUTH_COOKIE)?.value);
+  store.delete(OAUTH_COOKIE);
+  if (!payload) return null;
+  const a = Buffer.from(payload.state);
+  const b = Buffer.from(state);
+  return a.length === b.length && timingSafeEqual(a, b) ? payload.verifier : null;
+}
+
+// ---------------------------------------------------------------------------
+// Current user / workspace / role guards
+// ---------------------------------------------------------------------------
+
+export const getCurrentUser = cache(async (): Promise<User | null> => {
+  const store = await cookies();
+  const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
+  if (!session || typeof session.uid !== "string") return null;
+  return prisma.user.findUnique({ where: { id: session.uid } });
+});
+
+export async function requireUser(): Promise<User> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  return user;
+}
+
+export function isSuperAdmin(user: Pick<User, "platformRole"> | null | undefined): boolean {
+  return user?.platformRole === "SUPER_ADMIN";
+}
+
+/** Where to send a user right after signing in (null: the account has no workspace to open). */
+export async function homePathFor(user: Pick<User, "id" | "platformRole">): Promise<string | null> {
+  const memberships = await prisma.membership.count({ where: { userId: user.id } });
+  if (memberships > 0) return "/dashboard";
+  return isSuperAdmin(user) ? "/admin" : null;
+}
+
+export interface WorkspaceContext {
+  user: User;
+  workspace: Workspace;
+  role: MembershipRole;
+}
+
+/**
+ * Resolve the active workspace for the logged-in user. Every merchant dashboard query and
+ * server action goes through this so data stays tenant-scoped.
+ */
+export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
+  const user = await requireUser();
+  const store = await cookies();
+  const preferredId = store.get(WORKSPACE_COOKIE)?.value;
+
+  const memberships = await prisma.membership.findMany({
+    where: { userId: user.id },
+    include: { workspace: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (memberships.length === 0) redirect(isSuperAdmin(user) ? "/admin" : "/login?error=no_workspace");
+
+  const active = memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0];
+  return { user, workspace: active.workspace, role: active.role };
+});
+
+/** Guard for /admin pages: redirects non-admins away. */
+export const requireSuperAdmin = cache(async (): Promise<User> => {
+  const user = await requireUser();
+  if (!isSuperAdmin(user)) redirect("/dashboard");
+  return user;
+});
+
+/** Guard for admin server actions: returns the admin user or null (never redirects). */
+export async function getSuperAdminOrNull(): Promise<User | null> {
+  const user = await getCurrentUser();
+  return isSuperAdmin(user) ? user : null;
+}

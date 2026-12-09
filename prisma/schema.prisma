@@ -1,0 +1,340 @@
+// Multi-tenant omnichannel AI chatbot & order automation SaaS
+// Every tenant-owned row carries `workspaceId` so queries are always tenant-scoped.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Language {
+  AUTO // mirror the customer's language
+  BANGLA
+  BANGLISH
+  ENGLISH
+}
+
+enum PlatformRole {
+  USER
+  SUPER_ADMIN // can access /admin and manage every workspace
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  SUSPENDED // AI replies and widget disabled by a platform admin
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+enum ChannelType {
+  MESSENGER
+  INSTAGRAM
+  WEB
+}
+
+enum MessageRole {
+  CUSTOMER
+  AI
+  AGENT // human merchant / staff reply
+  SYSTEM // internal notes (handoff, errors, credit warnings)
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum DeliveryArea {
+  INSIDE_DHAKA
+  OUTSIDE_DHAKA
+}
+
+enum CreditTxType {
+  USAGE
+  TOPUP
+  GRANT
+  ADMIN_GRANT
+  ADMIN_DEDUCT
+}
+
+enum CommentReplyStatus {
+  PENDING // being processed
+  REPLIED // every enabled action succeeded
+  PARTIAL // public reply or inbox message failed, the other succeeded
+  SKIPPED // nothing sent on purpose (AI off, no credits, spam, ...)
+  FAILED // every attempted action failed
+}
+
+enum CreditBucket {
+  FREE
+  PAID
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  /// Null for accounts created through Google sign-in only
+  passwordHash String?
+  /// Google "sub" claim, set when the account is linked to Google
+  googleId     String?      @unique
+  image        String?
+  platformRole PlatformRole @default(USER)
+  lastLoginAt  DateTime?
+  createdAt    DateTime     @default(now())
+
+  memberships       Membership[]
+  creditAdjustments CreditTransaction[]
+}
+
+model Workspace {
+  id        String @id @default(cuid())
+  name      String
+  slug      String @unique
+  /// Public key used by the website chat widget (safe to expose in <script> tags)
+  publicKey String @unique
+
+  // Business profile
+  language                   Language @default(AUTO)
+  businessDescription        String?
+  deliveryChargeInsideDhaka  Int      @default(60)
+  deliveryChargeOutsideDhaka Int      @default(120)
+  returnPolicy               String?
+  paymentPolicy              String?
+  /// Extra instructions the merchant wants the AI to follow
+  aiInstructions             String?
+  currency                   String   @default("BDT")
+  aiEnabled                  Boolean  @default(true)
+
+  // Facebook / Instagram comment automation
+  /// Reply publicly under the comment, addressing the commenter by name
+  commentPublicReply   Boolean @default(true)
+  /// Send the commenter a private reply in Messenger / Instagram DM
+  commentInboxMessage  Boolean @default(true)
+  /// Optional fixed public reply. `{name}` is replaced by the commenter's first name. Null → AI writes it.
+  commentReplyTemplate String?
+
+  // Platform moderation
+  status          WorkspaceStatus @default(ACTIVE)
+  suspendedReason String?
+  suspendedAt     DateTime?
+
+  // Message credits
+  freeCredits      Int     @default(100)
+  paidCredits      Int     @default(0)
+  needsCreditTopUp Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships        Membership[]
+  channels           Channel[]
+  products           Product[]
+  conversations      Conversation[]
+  messages           Message[]
+  orders             Order[]
+  creditTransactions CreditTransaction[]
+  comments           Comment[]
+}
+
+model Membership {
+  id          String         @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        MembershipRole @default(OWNER)
+  createdAt   DateTime       @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model Channel {
+  id          String      @id @default(cuid())
+  workspaceId String
+  type        ChannelType
+  name        String
+  /// Facebook Page ID (MESSENGER) or Instagram professional account ID (INSTAGRAM). Null for WEB.
+  externalId  String?
+  /// Page access token used for the Meta Send API
+  accessToken String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  comments      Comment[]
+
+  @@unique([type, externalId])
+  @@index([workspaceId])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  description String?
+  /// Price in whole currency units (BDT taka)
+  price       Int
+  stock       Int      @default(0)
+  imageUrl    String?
+  /// Free-text variants / notes, e.g. "Colors: Black, White | Warranty: 6 months"
+  variants    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([workspaceId, isActive])
+}
+
+model Conversation {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  channelId      String
+  /// Messenger PSID / Instagram IGSID / website visitor id
+  externalUserId String
+  customerName   String?
+  humanTakeover  Boolean  @default(false)
+  takeoverReason String?
+  unreadCount    Int      @default(0)
+  lastMessageAt  DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  orders    Order[]
+  comments  Comment[]
+
+  @@unique([channelId, externalUserId])
+  @@index([workspaceId, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  workspaceId    String
+  conversationId String
+  role           MessageRole
+  content        String
+  /// Meta message id (mid) – used for webhook de-duplication
+  externalId     String?     @unique
+  /// SENT | FAILED (outbound messages only)
+  deliveryStatus String?
+  createdAt      DateTime    @default(now())
+
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+model Order {
+  id             String       @id @default(cuid())
+  orderNumber    Int          @unique @default(autoincrement())
+  workspaceId    String
+  conversationId String?
+  channelType    ChannelType
+  customerName   String
+  phone          String
+  address        String
+  deliveryArea   DeliveryArea
+  subtotal       Int
+  deliveryCharge Int
+  total          Int
+  status         OrderStatus  @default(PENDING)
+  note           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  items        OrderItem[]
+
+  @@index([workspaceId, createdAt])
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String?
+  /// Snapshot of title/price at order time
+  productTitle String
+  unitPrice    Int
+  quantity     Int
+  variant      String?
+  lineTotal    Int
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model CreditTransaction {
+  id          String       @id @default(cuid())
+  workspaceId String
+  type        CreditTxType
+  bucket      CreditBucket
+  /// Positive for top-ups / grants, negative for usage
+  amount      Int
+  messageId   String?
+  note        String?
+  /// Platform admin who made a manual adjustment (ADMIN_GRANT / ADMIN_DEDUCT)
+  actorUserId String?
+  createdAt   DateTime     @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([createdAt])
+  @@index([type, createdAt])
+}
+
+/// A Facebook Page / Instagram comment that the comment automation handled.
+model Comment {
+  id             String             @id @default(cuid())
+  workspaceId    String
+  channelId      String
+  /// Meta comment id – used for webhook de-duplication
+  externalId     String             @unique
+  postId         String?
+  /// Commenter's id as sent in the comment webhook (not the Messenger PSID)
+  authorId       String
+  authorName     String?
+  text           String
+  publicReply    String?
+  publicReplyId  String?
+  inboxMessage   String?
+  /// Conversation the private reply was filed under (Messenger PSID / Instagram IGSID)
+  conversationId String?
+  status         CommentReplyStatus @default(PENDING)
+  /// Why it was skipped, or the delivery errors
+  note           String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel      Channel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([conversationId])
+}
