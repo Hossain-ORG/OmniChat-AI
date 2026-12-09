@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { CheckCircle2, ChevronDown, Plug, Sparkles, Trash2, Webhook } from "lucide-react";
-import { getMetaPickToken, requireWorkspace } from "@/lib/auth";
+import { getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { getPendingMetaPages } from "@/lib/meta-pending";
+import type { MetaManagedPage } from "@/lib/meta";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
@@ -26,20 +26,18 @@ import { Separator } from "@/components/ui/separator";
 export const metadata = { title: "Channels" };
 
 export default async function ChannelsPage() {
-  const { workspace, user } = await requireWorkspace();
+  const { workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
   const c = t.channels;
 
-  const [channels, pickToken] = await Promise.all([
+  const [channels, pendingPages] = await Promise.all([
     prisma.channel.findMany({
       where: { workspaceId: workspace.id, type: { in: ["MESSENGER", "INSTAGRAM"] } },
       orderBy: { createdAt: "asc" },
       include: { _count: { select: { conversations: true } } },
     }),
-    getMetaPickToken(),
+    getMetaPickPages<MetaManagedPage[]>(),
   ]);
-
-  const pendingPages = pickToken ? getPendingMetaPages(pickToken, user.id, workspace.id) : null;
   const connectedIds = new Set(channels.map((ch) => ch.externalId).filter(Boolean));
   const pickablePages = pendingPages?.map((p) => ({
     id: p.id,

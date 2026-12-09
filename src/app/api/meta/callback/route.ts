@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { consumeMetaOAuthState, getCurrentUser, setMetaPickToken } from "@/lib/auth";
+import { consumeMetaOAuthState, getCurrentUser, setMetaPickPages } from "@/lib/auth";
 import { exchangeMetaCodeForLongLivedToken, fetchMetaManagedPages } from "@/lib/meta";
-import { savePendingMetaPages } from "@/lib/meta-pending";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -53,8 +52,7 @@ export async function GET(req: NextRequest) {
       return toChannels({ error: "meta_no_pages" });
     }
 
-    const pickToken = savePendingMetaPages(user.id, membership.workspaceId, pages);
-    await setMetaPickToken(pickToken);
+    await setMetaPickPages(pages);
     return toChannels({ pick: "1" });
   } catch (error) {
     console.error("[meta-oauth] Callback failed:", error);

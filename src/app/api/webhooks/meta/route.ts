@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
   if (appSecret) {
     const signature = req.headers.get("x-hub-signature-256");
     if (!verifyMetaSignature(rawBody, signature, appSecret)) {
+      console.warn("[meta-webhook] Invalid X-Hub-Signature-256 — check META_APP_SECRET.");
       return new NextResponse("Invalid signature", { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {

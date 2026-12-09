@@ -3,11 +3,10 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { clearMetaPickToken, getMetaPickToken, requireWorkspace } from "@/lib/auth";
+import { clearMetaPickToken, getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { addPaidCredits } from "@/lib/credits";
 import { env } from "@/lib/env";
-import { MetaApiError, subscribePageToApp, verifyPageAccessToken } from "@/lib/meta";
-import { clearPendingMetaPages, getPendingMetaPages } from "@/lib/meta-pending";
+import { MetaApiError, subscribePageToApp, verifyPageAccessToken, type MetaManagedPage } from "@/lib/meta";
 import { generatePublicKey } from "@/lib/tokens";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { channelIdSchema, metaChannelSchema } from "@/lib/validations/channel";
@@ -50,14 +49,11 @@ export async function verifyChannelTokenAction(input: unknown): Promise<ActionRe
 }
 
 export async function connectSelectedMetaPagesAction(input: unknown): Promise<ActionResult<{ count: number }>> {
-  const { workspace, user } = await requireWorkspace();
+  const { workspace } = await requireWorkspace();
   const v = validate(selectPagesSchema, input);
   if (!v.success) return v.result;
 
-  const pickToken = await getMetaPickToken();
-  if (!pickToken) return fail("Page selection session expired. Please click Continue with Facebook again.");
-
-  const pages = getPendingMetaPages(pickToken, user.id, workspace.id);
+  const pages = await getMetaPickPages<MetaManagedPage[]>();
   if (!pages) return fail("Page selection session expired. Please click Continue with Facebook again.");
 
   const selectedSet = new Set(v.data.pageIds);
@@ -118,7 +114,6 @@ export async function connectSelectedMetaPagesAction(input: unknown): Promise<Ac
     }
   }
 
-  clearPendingMetaPages(pickToken);
   await clearMetaPickToken();
   revalidatePath("/dashboard/channels");
   revalidatePath("/dashboard");
@@ -130,8 +125,6 @@ export async function connectSelectedMetaPagesAction(input: unknown): Promise<Ac
 }
 
 export async function cancelMetaPageSelectionAction(): Promise<ActionResult> {
-  const pickToken = await getMetaPickToken();
-  if (pickToken) clearPendingMetaPages(pickToken);
   await clearMetaPickToken();
   revalidatePath("/dashboard/channels");
   return { ok: true, message: "Selection cancelled" };

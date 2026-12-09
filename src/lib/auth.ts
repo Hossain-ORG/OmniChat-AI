@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 import bcrypt from "bcryptjs";
 import type { MembershipRole, User, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -159,18 +160,25 @@ export async function getActiveWorkspaceIdForUser(userId: string): Promise<strin
   return (memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0]).workspaceId;
 }
 
-export async function setMetaPickToken(token: string): Promise<void> {
+export async function setMetaPickPages(pages: unknown): Promise<void> {
   const store = await cookies();
-  store.set(META_PICK_COOKIE, encodeSigned({ token, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
+  const compressed = gzipSync(Buffer.from(JSON.stringify(pages), "utf8")).toString("base64url");
+  store.set(META_PICK_COOKIE, encodeSigned({ d: compressed, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
     ...cookieBase,
     maxAge: OAUTH_MAX_AGE_SECONDS,
   });
 }
 
-export async function getMetaPickToken(): Promise<string | null> {
+export async function getMetaPickPages<T>(): Promise<T | null> {
   const store = await cookies();
-  const payload = decodeSigned<{ token: string; exp: number }>(store.get(META_PICK_COOKIE)?.value);
-  return payload?.token ?? null;
+  const payload = decodeSigned<{ d: string; exp: number }>(store.get(META_PICK_COOKIE)?.value);
+  if (!payload?.d) return null;
+  try {
+    const json = gunzipSync(Buffer.from(payload.d, "base64url")).toString("utf8");
+    return JSON.parse(json) as T;
+  } catch {
+    return null;
+  }
 }
 
 export async function clearMetaPickToken(): Promise<void> {
