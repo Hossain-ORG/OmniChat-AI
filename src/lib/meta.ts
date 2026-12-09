@@ -257,10 +257,11 @@ export async function sendMetaProductCarousel(params: {
   accessToken: string;
   recipientId: string;
   products: MetaProductCard[];
+  quickReplies?: string[];
 }): Promise<void> {
   const elements = params.products.slice(0, 10).map((p) => ({
     title: p.title.slice(0, 80),
-    subtitle: `${p.priceText}${p.stock > 0 ? ` · স্টক: ${p.stock}` : " · স্টক শেষ"}`.slice(0, 80),
+    subtitle: `${p.priceText}${p.stock <= 0 ? " · স্টক শেষ" : ""}`.slice(0, 80),
     ...(p.imageUrl ? { image_url: p.imageUrl } : {}),
     buttons: [
       {
@@ -277,6 +278,14 @@ export async function sendMetaProductCarousel(params: {
   }));
   if (elements.length === 0) return;
 
+  const quickReplies = params.quickReplies?.length
+    ? params.quickReplies
+        .map((q) => q.trim().slice(0, 20))
+        .filter(Boolean)
+        .slice(0, 11)
+        .map((title) => ({ content_type: "text", title, payload: title }))
+    : undefined;
+
   await graphFetch(graphUrl("me/messages", params.accessToken), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -291,6 +300,7 @@ export async function sendMetaProductCarousel(params: {
             elements,
           },
         },
+        ...(quickReplies?.length ? { quick_replies: quickReplies } : {}),
       },
     }),
   });

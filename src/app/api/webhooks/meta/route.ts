@@ -140,18 +140,20 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     customerAvatar: profile?.avatar ?? null,
     deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
+      const hasCards = event.channelType === "MESSENGER" && Boolean(extras?.productCards?.length);
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
         accessToken,
         recipientId: event.senderId,
         text,
-        quickReplies: extras?.quickReplies,
+        quickReplies: hasCards ? undefined : extras?.quickReplies,
       });
-      if (event.channelType === "MESSENGER" && extras?.productCards?.length) {
+      if (hasCards && extras?.productCards) {
         await sendMetaProductCarousel({
           accessToken,
           recipientId: event.senderId,
           products: extras.productCards,
+          quickReplies: extras.quickReplies,
         }).catch((err) => console.error("[meta-webhook] Product carousel send failed:", err));
       }
       return { externalId: sent.messageId };
