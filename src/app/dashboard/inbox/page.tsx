@@ -287,9 +287,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                       </div>
                     );
                   }
-                  const meta = m.metadata as { productCards?: MetaProductCard[]; quickReplies?: string[] } | null;
+                  const meta = m.metadata as {
+                    productCards?: MetaProductCard[];
+                    quickReplies?: string[];
+                    imageUrls?: string[];
+                  } | null;
                   const cards = meta?.productCards ?? [];
                   const quickReplies = meta?.quickReplies ?? [];
+                  const customerImages = meta?.imageUrls ?? [];
+                  const cleanText = m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "");
+                  const hideAutoImageTag =
+                    customerImages.length > 0 && cleanText.trim() === "[Customer sent an image]";
                   return (
                     <div key={m.id} className={cn("flex flex-col gap-2", m.role === "CUSTOMER" ? "items-start" : "items-end")}>
                       <div
@@ -300,7 +308,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                           m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
                         )}
                       >
-                        {m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "")}
+                        {customerImages.length > 0 && (
+                          <div className={cn("grid gap-2", customerImages.length > 1 ? "grid-cols-2" : "grid-cols-1", !hideAutoImageTag && "mb-2")}>
+                            {customerImages.map((url, idx) => (
+                              <a key={`${m.id}-img-${idx}`} href={url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-white/10">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={url}
+                                  alt={bn ? "কাস্টমারের পাঠানো ছবি" : "Customer image"}
+                                  referrerPolicy="no-referrer"
+                                  className="max-h-60 w-full object-cover transition-transform hover:scale-[1.02]"
+                                  loading="lazy"
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        {!hideAutoImageTag && cleanText}
                         <p className={cn("mt-1 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
                           {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (bn ? "আপনি" : "You") : bn ? "কাস্টমার" : "Customer"} · {formatDateTime(m.createdAt)}
                         </p>

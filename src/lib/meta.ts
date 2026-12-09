@@ -157,7 +157,13 @@ export function parseMetaComments(payload: MetaWebhookPayload): NormalizedMetaCo
     for (const change of entry.changes ?? []) {
       if (payload.object === "page" && change.field === "feed") {
         const parsed = facebookCommentChangeSchema.safeParse(change.value);
-        if (!parsed.success) continue; // likes, posts, reactions, ...
+        if (!parsed.success) {
+          const val = change.value as { item?: string } | null;
+          if (val?.item === "comment") {
+            console.warn("[meta-webhook] Comment payload failed schema:", JSON.stringify(change.value).slice(0, 400));
+          }
+          continue; // likes, posts, reactions, ...
+        }
         const v = parsed.data;
         const text = v.message?.trim();
         if (v.verb !== "add" || !text || v.from.id === entry.id) continue;
@@ -302,6 +308,7 @@ export async function sendMetaProductCarousel(params: {
           type: "template",
           payload: {
             template_type: "generic",
+            image_aspect_ratio: "square",
             elements,
           },
         },
@@ -496,6 +503,8 @@ const META_OAUTH_SCOPES = [
   "pages_show_list",
   "pages_messaging",
   "pages_manage_metadata",
+  "pages_read_engagement",
+  "pages_manage_engagement",
   "business_management",
 ].join(",");
 

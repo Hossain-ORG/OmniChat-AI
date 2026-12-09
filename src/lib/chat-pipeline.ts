@@ -79,6 +79,9 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         role: "CUSTOMER",
         content: text,
         externalId: input.externalMessageId ?? null,
+        ...(input.imageUrls?.length
+          ? { metadata: { imageUrls: input.imageUrls } as unknown as Prisma.InputJsonValue }
+          : {}),
       },
     });
   } catch (error) {
