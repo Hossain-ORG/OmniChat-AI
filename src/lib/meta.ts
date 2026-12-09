@@ -81,6 +81,42 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
   return events;
 }
 
+export interface NormalizedMetaDotCommand {
+  channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
+  accountId: string;
+  recipientId: string;
+  messageId: string;
+}
+
+/**
+ * Detect when a Page admin/owner sends a single "." message from Meta Business Suite /
+ * Messenger / Instagram (echo message) to toggle 1-hour AI pause for that customer.
+ */
+export function parseMetaEchoDotCommands(payload: MetaWebhookPayload): NormalizedMetaDotCommand[] {
+  if (payload.object !== "page" && payload.object !== "instagram") return [];
+  const channelType = payload.object === "instagram" ? "INSTAGRAM" : "MESSENGER";
+  const commands: NormalizedMetaDotCommand[] = [];
+
+  for (const entry of payload.entry ?? []) {
+    for (const event of entry.messaging ?? []) {
+      const accountId = entry.id;
+      const isEcho = Boolean(event.message?.is_echo) || event.sender?.id === accountId;
+      if (!isEcho) continue;
+      if (event.message?.text?.trim() !== ".") continue;
+      const recipientId = event.recipient?.id;
+      if (!recipientId || recipientId === accountId) continue;
+
+      commands.push({
+        channelType,
+        accountId,
+        recipientId,
+        messageId: event.message.mid,
+      });
+    }
+  }
+  return commands;
+}
+
 export interface NormalizedMetaComment {
   channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
   /** Page id (Facebook) or Instagram account id that owns the post */
@@ -267,4 +303,123 @@ export async function fetchMetaUserName(params: {
 /** Validate a Page access token and return the Page id/name it belongs to. */
 export async function verifyPageAccessToken(accessToken: string): Promise<{ id: string; name: string }> {
   return graphFetch<{ id: string; name: string }>(graphUrl("me", accessToken, { fields: "id,name" }));
+}
+
+// ---------------------------------------------------------------------------
+// 1-Click Facebook & Instagram OAuth helpers
+// ---------------------------------------------------------------------------
+
+const META_OAUTH_SCOPES = [
+  "pages_show_list",
+  "pages_messaging",
+  "pages_manage_metadata",
+  "business_management",
+].join(",");
+
+/** Build the Facebook OAuth consent URL for connecting Pages & Instagram accounts. */
+export function createMetaAuthorizationUrl(state: string): string {
+  const appId = env.metaAppId;
+  if (!appId) throw new Error("META_APP_ID is not configured");
+
+  const url = new URL(`https://www.facebook.com/${env.metaGraphVersion}/dialog/oauth`);
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("redirect_uri", env.metaRedirectUri);
+  url.searchParams.set("state", state);
+  url.searchParams.set("scope", META_OAUTH_SCOPES);
+  url.searchParams.set("response_type", "code");
+  return url.toString();
+}
+
+/** Exchange the OAuth `code` for a short-lived token, then exchange it for a 60-day long-lived token. */
+export async function exchangeMetaCodeForLongLivedToken(code: string): Promise<string> {
+  const appId = env.metaAppId;
+  const appSecret = env.metaAppSecret;
+  if (!appId || !appSecret) throw new Error("Meta OAuth is not configured");
+
+  const shortUrl = new URL(`https://graph.facebook.com/${env.metaGraphVersion}/oauth/access_token`);
+  shortUrl.searchParams.set("client_id", appId);
+  shortUrl.searchParams.set("redirect_uri", env.metaRedirectUri);
+  shortUrl.searchParams.set("client_secret", appSecret);
+  shortUrl.searchParams.set("code", code);
+
+  const shortRes = await graphFetch<{ access_token?: string }>(shortUrl.toString());
+  if (!shortRes.access_token) throw new Error("Meta did not return an access token");
+
+  const longUrl = new URL(`https://graph.facebook.com/${env.metaGraphVersion}/oauth/access_token`);
+  longUrl.searchParams.set("grant_type", "fb_exchange_token");
+  longUrl.searchParams.set("client_id", appId);
+  longUrl.searchParams.set("client_secret", appSecret);
+  longUrl.searchParams.set("fb_exchange_token", shortRes.access_token);
+
+  const longRes = await graphFetch<{ access_token?: string }>(longUrl.toString());
+  return longRes.access_token ?? shortRes.access_token;
+}
+
+export interface MetaManagedPage {
+  id: string;
+  name: string;
+  accessToken: string;
+  pictureUrl: string | null;
+  instagram: {
+    id: string;
+    username: string | null;
+    profilePictureUrl: string | null;
+  } | null;
+}
+
+/** Fetch all Facebook Pages the user manages along with their Page Access Tokens and linked Instagram Business Accounts. */
+export async function fetchMetaManagedPages(userAccessToken: string): Promise<MetaManagedPage[]> {
+  const data = await graphFetch<{
+    data?: Array<{
+      id?: string;
+      name?: string;
+      access_token?: string;
+      picture?: { data?: { url?: string } };
+      instagram_business_account?: {
+        id?: string;
+        username?: string;
+        profile_picture_url?: string;
+      };
+    }>;
+  }>(
+    graphUrl("me/accounts", userAccessToken, {
+      fields: "id,name,access_token,picture,instagram_business_account{id,username,profile_picture_url}",
+      limit: "100",
+    }),
+  );
+
+  const pages: MetaManagedPage[] = [];
+  for (const row of data.data ?? []) {
+    if (!row.id || !row.name || !row.access_token) continue;
+    pages.push({
+      id: row.id,
+      name: row.name,
+      accessToken: row.access_token,
+      pictureUrl: row.picture?.data?.url ?? null,
+      instagram: row.instagram_business_account?.id
+        ? {
+            id: row.instagram_business_account.id,
+            username: row.instagram_business_account.username ?? null,
+            profilePictureUrl: row.instagram_business_account.profile_picture_url ?? null,
+          }
+        : null,
+    });
+  }
+  return pages;
+}
+
+/** Automatically subscribe a Facebook Page to this app's webhook fields. */
+export async function subscribePageToApp(pageId: string, pageAccessToken: string): Promise<boolean> {
+  try {
+    const res = await graphFetch<{ success?: boolean }>(
+      graphUrl(`${pageId}/subscribed_apps`, pageAccessToken, {
+        subscribed_fields: "messages,messaging_postbacks,feed",
+      }),
+      { method: "POST" },
+    );
+    return Boolean(res.success);
+  } catch (error) {
+    console.warn(`[meta-oauth] Failed to subscribe page ${pageId} to webhook fields:`, error);
+    return false;
+  }
 }

@@ -15,3 +15,6 @@ export type ProductInput = z.infer<typeof productSchema>;
 export const productUpdateSchema = productSchema.extend({ id: idSchema });
 export const productIdSchema = z.object({ id: idSchema });
 export const productToggleSchema = z.object({ id: idSchema, isActive: z.boolean() });
+export const csvImportSchema = z.object({
+  products: z.array(productSchema).min(1, "Add at least one valid product row").max(200, "Maximum 200 products per import"),
+});

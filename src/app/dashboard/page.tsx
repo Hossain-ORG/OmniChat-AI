@@ -14,6 +14,8 @@ import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
+import { SetupChecklist } from "@/components/merchant/setup-checklist";
+import { SandboxChat, SandboxChatPanel } from "@/components/merchant/sandbox-chat";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,7 +34,7 @@ export default async function OverviewPage() {
   const wsId = workspace.id;
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [totalMessages, aiReplies, conversations, ordersCount, revenue, messages7d, recentOrders, channelBreakdown, creditsUsed, msgSeries, orderSeries, commentSeries] =
+  const [totalMessages, aiReplies, conversations, ordersCount, revenue, messages7d, recentOrders, channelBreakdown, creditsUsed, msgSeries, orderSeries, commentSeries, activeProductsCount, metaChannelsCount] =
     await Promise.all([
       prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] } } }),
       prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
@@ -46,11 +48,16 @@ export default async function OverviewPage() {
       dailyMessages(wsId),
       dailyOrders(wsId),
       dailyComments(wsId),
+      prisma.product.count({ where: { workspaceId: wsId, isActive: true } }),
+      prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
     ]);
   const credits = totalCredits(workspace);
   const channels: ChannelType[] = ["MESSENGER", "INSTAGRAM"];
   const metaOrders = channels.reduce((sum, c) => sum + (channelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0), 0);
   const comments14 = commentSeries.comments.reduce((a, b) => a + b, 0);
+  const hasProducts = activeProductsCount > 0;
+  const hasBusinessInfo = Boolean(workspace.businessDescription || workspace.paymentPolicy || workspace.supportPhone);
+  const hasChannel = metaChannelsCount > 0 || conversations > 0;
 
   return (
     <div className="animate-fade-up">
@@ -59,12 +66,23 @@ export default async function OverviewPage() {
         title={`${o.welcome} ${user.name.split(" ")[0]}`}
         description={o.sub(workspace.name)}
         actions={
-          <Button asChild>
-            <Link href="/dashboard/inbox">
-              {o.openInbox} <ArrowRight />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <SandboxChat publicKey={workspace.publicKey} workspaceName={workspace.name} />
+            <Button asChild>
+              <Link href="/dashboard/inbox">
+                {o.openInbox} <ArrowRight />
+              </Link>
+            </Button>
+          </div>
         }
+      />
+
+      <SetupChecklist
+        hasProducts={hasProducts}
+        hasBusinessInfo={hasBusinessInfo}
+        hasChannel={hasChannel}
+        publicKey={workspace.publicKey}
+        workspaceName={workspace.name}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -81,75 +99,79 @@ export default async function OverviewPage() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader className="pb-2">
-            <CardTitle>{o.activity}</CardTitle>
-            <CardDescription>{o.activitySub}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <TrendChart
-              lang={lang}
-              days={msgSeries.days}
-              height={260}
-              series={[
-                { key: "customer", label: o.customer, color: "#338ced", values: msgSeries.customer },
-                { key: "ai", label: o.ai, color: "#e24d8b", values: msgSeries.ai },
-              ]}
-            />
-          </CardContent>
-        </Card>
+        <div className="space-y-6 xl:col-span-2">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle>{o.activity}</CardTitle>
+              <CardDescription>{o.activitySub}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <TrendChart
+                lang={lang}
+                days={msgSeries.days}
+                height={260}
+                series={[
+                  { key: "customer", label: o.customer, color: "#338ced", values: msgSeries.customer },
+                  { key: "ai", label: o.ai, color: "#e24d8b", values: msgSeries.ai },
+                ]}
+              />
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{o.byChannel}</CardTitle>
-            <CardDescription>{o.byChannelSub}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {channels.map((type) => {
-              const count = channelBreakdown.find((c) => c.channelType === type)?._count._all ?? 0;
-              const pct = metaOrders > 0 ? Math.round((count / metaOrders) * 100) : 0;
-              const style = CHANNEL_STYLE[type];
-              return (
-                <div key={type}>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="flex items-center gap-2 text-slate-200">
-                      {style?.icon}
-                      {CHANNEL_LABEL[type]}
-                    </span>
-                    <span className="font-semibold tabular-nums text-white">
-                      {n(count)} <span className="font-normal text-slate-400">· {localDigits(pct, lang)}%</span>
-                    </span>
+          <Card>
+            <CardHeader>
+              <CardTitle>{o.byChannel}</CardTitle>
+              <CardDescription>{o.byChannelSub}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {channels.map((type) => {
+                const count = channelBreakdown.find((c) => c.channelType === type)?._count._all ?? 0;
+                const pct = metaOrders > 0 ? Math.round((count / metaOrders) * 100) : 0;
+                const style = CHANNEL_STYLE[type];
+                return (
+                  <div key={type}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="flex items-center gap-2 text-slate-200">
+                        {style?.icon}
+                        {CHANNEL_LABEL[type]}
+                      </span>
+                      <span className="font-semibold tabular-nums text-white">
+                        {n(count)} <span className="font-normal text-slate-400">· {localDigits(pct, lang)}%</span>
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
+                      <div className={`h-full rounded-full bg-gradient-to-r ${style?.bar}`} style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/[0.06]">
-                    <div className={`h-full rounded-full bg-gradient-to-r ${style?.bar}`} style={{ width: `${pct}%` }} />
-                  </div>
+                );
+              })}
+              <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#8b5cff]/15 to-[#ff4f8b]/10 p-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#8b5cff] to-[#d946ef] text-white">
+                  <MessageSquareText className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-slate-400">{o.commentsTotal} · 14d</p>
+                  <p className="text-lg font-semibold tabular-nums text-white">{n(comments14)}</p>
                 </div>
-              );
-            })}
-            <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#8b5cff]/15 to-[#ff4f8b]/10 p-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#8b5cff] to-[#d946ef] text-white">
-                <MessageSquareText className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-slate-400">{o.commentsTotal} · 14d</p>
-                <p className="text-lg font-semibold tabular-nums text-white">{n(comments14)}</p>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/dashboard/comments">
+                    <ArrowRight />
+                  </Link>
+                </Button>
               </div>
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard/comments">
-                  <ArrowRight />
+              <div className="flex flex-wrap gap-4 border-t border-white/[0.06] pt-4 text-sm">
+                <Link href="/dashboard/channels" className="font-medium text-[#7db4ff] hover:text-white">
+                  {o.connect}
                 </Link>
-              </Button>
-            </div>
-            <div className="space-y-1.5 border-t border-white/[0.06] pt-4 text-sm">
-              <Link href="/dashboard/channels" className="block font-medium text-[#7db4ff] hover:text-white">
-                {o.connect}
-              </Link>
-              <Link href="/dashboard/products" className="block font-medium text-[#7db4ff] hover:text-white">
-                {o.catalog}
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+                <Link href="/dashboard/products" className="font-medium text-[#7db4ff] hover:text-white">
+                  {o.catalog}
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <SandboxChatPanel publicKey={workspace.publicKey} workspaceName={workspace.name} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">

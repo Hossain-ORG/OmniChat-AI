@@ -1,12 +1,62 @@
 "use client";
 
 import { toast } from "sonner";
-import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
+import type { FieldErrors, FieldValues, Path, UseFormReturn } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
 
 /**
+ * Smoothly scroll to and focus the first invalid field in the active form.
+ */
+export function scrollToFirstError(fieldNames?: string[]): void {
+  if (typeof document === "undefined") return;
+  requestAnimationFrame(() => {
+    let target: HTMLElement | null = null;
+    if (fieldNames?.length) {
+      for (const name of fieldNames) {
+        const el = document.querySelector<HTMLElement>(
+          `[name="${CSS.escape(name)}"], [data-field="${CSS.escape(name)}"]`,
+        );
+        if (el) {
+          target = el;
+          break;
+        }
+      }
+    }
+    if (!target) {
+      target = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+    }
+    if (!target) return;
+    const details = target.closest("details");
+    if (details && !details.open) details.open = true;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (typeof target.focus === "function") {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        // Ignore non-focusable elements
+      }
+    }
+  });
+}
+
+/**
+ * Use as the second argument to `form.handleSubmit(onValid, onInvalid)` so client-side
+ * validation errors show a toast and scroll smoothly into view.
+ */
+export function handleInvalidForm<TFieldValues extends FieldValues>(errors: FieldErrors<TFieldValues>): void {
+  const keys = Object.keys(errors);
+  const first = keys[0] ? errors[keys[0] as keyof TFieldValues] : undefined;
+  const msg =
+    first && typeof first === "object" && "message" in first && typeof first.message === "string"
+      ? first.message
+      : "Please fix the highlighted fields.";
+  toast.error(msg);
+  scrollToFirstError(keys);
+}
+
+/**
  * Apply a server action result to a react-hook-form instance: server-side field errors are shown
- * beneath the matching inputs, and a toast reports overall success/failure.
+ * beneath the matching inputs, the page scrolls to the first error, and a toast reports overall status.
  */
 export function handleActionResult<TFieldValues extends FieldValues, TContext, TTransformed>(
   result: ActionResult<unknown>,
@@ -17,11 +67,16 @@ export function handleActionResult<TFieldValues extends FieldValues, TContext, T
     toast.success(result.message ?? successFallback);
     return true;
   }
+  const errorKeys: string[] = [];
   if (form && result.fieldErrors) {
     for (const [field, messages] of Object.entries(result.fieldErrors)) {
-      if (messages?.length) form.setError(field as Path<TFieldValues>, { type: "server", message: messages[0] });
+      if (messages?.length) {
+        errorKeys.push(field);
+        form.setError(field as Path<TFieldValues>, { type: "server", message: messages[0] });
+      }
     }
   }
+  if (errorKeys.length > 0) scrollToFirstError(errorKeys);
   toast.error(result.message);
   return false;
 }

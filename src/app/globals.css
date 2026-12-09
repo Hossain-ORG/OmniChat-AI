@@ -16,8 +16,8 @@
     --card-foreground: 220 25% 94%;
     --popover: 230 24% 8%;
     --popover-foreground: 220 25% 94%;
-    /* Messenger blue #1A7BFF */
-    --primary: 215 100% 55%;
+    /* Indigo #4F46E5 */
+    --primary: 243 75% 59%;
     --primary-foreground: 0 0% 100%;
     --secondary: 230 20% 13%;
     --secondary-foreground: 220 20% 90%;
@@ -33,7 +33,7 @@
     --warning-foreground: 26 83% 10%;
     --border: 230 18% 15%;
     --input: 230 18% 17%;
-    --ring: 215 100% 60%;
+    --ring: 243 75% 65%;
     --radius: 0.75rem;
 
     --sidebar: 232 30% 5%;

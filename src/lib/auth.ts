@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 const SESSION_COOKIE = "oc_session";
 const WORKSPACE_COOKIE = "oc_workspace";
 const OAUTH_COOKIE = "oc_oauth";
+const META_OAUTH_COOKIE = "oc_meta_oauth";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
 const OAUTH_MAX_AGE_SECONDS = 60 * 10;
 
@@ -57,6 +58,13 @@ interface SessionPayload {
 interface OAuthPayload {
   state: string;
   verifier: string;
+  exp: number;
+}
+
+interface MetaOAuthPayload {
+  state: string;
+  workspaceId: string;
+  userId: string;
   exp: number;
 }
 
@@ -113,6 +121,41 @@ export async function consumeOAuthState(state: string): Promise<string | null> {
   const a = Buffer.from(payload.state);
   const b = Buffer.from(state);
   return a.length === b.length && timingSafeEqual(a, b) ? payload.verifier : null;
+}
+
+// ---------------------------------------------------------------------------
+// Meta OAuth state (CSRF protection + workspace binding)
+// ---------------------------------------------------------------------------
+
+export async function storeMetaOAuthState(state: string, workspaceId: string, userId: string): Promise<void> {
+  const store = await cookies();
+  store.set(META_OAUTH_COOKIE, encodeSigned({ state, workspaceId, userId, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: OAUTH_MAX_AGE_SECONDS,
+  });
+}
+
+export async function consumeMetaOAuthState(state: string): Promise<{ workspaceId: string; userId: string } | null> {
+  const store = await cookies();
+  const payload = decodeSigned<MetaOAuthPayload>(store.get(META_OAUTH_COOKIE)?.value);
+  store.delete(META_OAUTH_COOKIE);
+  if (!payload) return null;
+  const a = Buffer.from(payload.state);
+  const b = Buffer.from(state);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return { workspaceId: payload.workspaceId, userId: payload.userId };
+}
+
+export async function getActiveWorkspaceIdForUser(userId: string): Promise<string | null> {
+  const store = await cookies();
+  const preferredId = store.get(WORKSPACE_COOKIE)?.value;
+  const memberships = await prisma.membership.findMany({
+    where: { userId },
+    select: { workspaceId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (memberships.length === 0) return null;
+  return (memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0]).workspaceId;
 }
 
 // ---------------------------------------------------------------------------

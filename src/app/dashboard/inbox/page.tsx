@@ -141,7 +141,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     </p>
                   </div>
                 </div>
-                <TakeoverSwitch conversationId={selected.id} enabled={selected.humanTakeover} />
+                <TakeoverSwitch
+                  conversationId={selected.id}
+                  enabled={selected.humanTakeover || Boolean(selected.aiPausedUntil && selected.aiPausedUntil > new Date())}
+                />
               </div>
 
               <ThreadScroller watchKey={`${selected.id}:${thread.length}`}>

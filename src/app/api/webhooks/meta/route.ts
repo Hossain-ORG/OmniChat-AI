@@ -1,15 +1,17 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { handleInboundMessage } from "@/lib/chat-pipeline";
+import { handleInboundMessage, toggleDotPause } from "@/lib/chat-pipeline";
 import { handleMetaComment } from "@/lib/comment-pipeline";
 import {
   fetchMetaUserName,
   parseMetaComments,
+  parseMetaEchoDotCommands,
   parseMetaEvents,
   sendMetaTextMessage,
   verifyMetaSignature,
   type NormalizedMetaComment,
+  type NormalizedMetaDotCommand,
   type NormalizedMetaEvent,
 } from "@/lib/meta";
 import { metaVerifyQuerySchema, metaWebhookPayloadSchema } from "@/lib/validations/meta";
@@ -55,11 +57,19 @@ export async function POST(req: NextRequest) {
   }
 
   const events = parseMetaEvents(payload.data);
+  const dotCommands = parseMetaEchoDotCommands(payload.data);
   const comments = parseMetaComments(payload.data);
 
   // Meta expects a fast 200; AI generation runs after the response is sent.
   // Comments and messages are handled independently so a slow one never blocks the other.
   after(async () => {
+    for (const cmd of dotCommands) {
+      try {
+        await processMetaDotCommand(cmd);
+      } catch (error) {
+        console.error("[meta-webhook] Failed to process dot command", cmd.messageId, error);
+      }
+    }
     for (const event of events) {
       try {
         await processMetaEvent(event);
@@ -79,6 +89,18 @@ export async function POST(req: NextRequest) {
   });
 
   return new NextResponse("EVENT_RECEIVED", { status: 200 });
+}
+
+async function processMetaDotCommand(cmd: NormalizedMetaDotCommand): Promise<void> {
+  const channel = await prisma.channel.findFirst({
+    where: { type: cmd.channelType, externalId: cmd.accountId, isActive: true },
+  });
+  if (!channel) return;
+  await toggleDotPause({
+    workspaceId: channel.workspaceId,
+    channelId: channel.id,
+    externalUserId: cmd.recipientId,
+  });
 }
 
 async function processMetaComment(comment: NormalizedMetaComment): Promise<void> {

@@ -15,11 +15,16 @@ export async function setHumanTakeoverAction(input: unknown): Promise<ActionResu
 
   const conversation = await prisma.conversation.findFirst({ where: { id: conversationId, workspaceId: workspace.id } });
   if (!conversation) return fail("Conversation not found");
-  if (conversation.humanTakeover !== enabled) {
+  const isPaused = conversation.humanTakeover || Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
+  if (isPaused !== enabled) {
     await prisma.$transaction([
       prisma.conversation.update({
         where: { id: conversation.id },
-        data: { humanTakeover: enabled, takeoverReason: enabled ? `Taken over by ${user.name}` : null },
+        data: {
+          humanTakeover: enabled,
+          aiPausedUntil: null,
+          takeoverReason: enabled ? `Taken over by ${user.name}` : null,
+        },
       }),
       prisma.message.create({
         data: {

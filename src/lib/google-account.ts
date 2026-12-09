@@ -43,7 +43,7 @@ export async function signInWithGoogleProfile(profile: GoogleUserInfo): Promise<
     const created = await tx.user.create({
       data: { email, name, googleId: profile.sub, image: profile.picture ?? null },
     });
-    await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Shop` });
+    await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Store` });
     return created;
   });
   return { user, isNew: true };

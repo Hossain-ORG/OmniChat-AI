@@ -38,13 +38,22 @@ export const env = {
     return optional("GEMINI_API_KEY");
   },
   get geminiModel(): string {
-    return optional("GEMINI_MODEL") ?? "gemini-2.5-flash";
+    return optional("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
   },
   get metaVerifyToken(): string | undefined {
     return optional("META_VERIFY_TOKEN");
   },
+  get metaAppId(): string | undefined {
+    return optional("META_APP_ID");
+  },
   get metaAppSecret(): string | undefined {
     return optional("META_APP_SECRET");
+  },
+  get metaOAuthEnabled(): boolean {
+    return Boolean(optional("META_APP_ID") && optional("META_APP_SECRET"));
+  },
+  get metaRedirectUri(): string {
+    return `${this.appUrl}/api/meta/callback`;
   },
   get metaGraphVersion(): string {
     return optional("META_GRAPH_VERSION") ?? "v21.0";
@@ -63,8 +72,8 @@ export const env = {
     return `${this.appUrl}/api/auth/google/callback`;
   },
   get defaultFreeCredits(): number {
-    const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "100");
-    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 100;
+    const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "50");
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 50;
   },
   get allowTestCredits(): boolean {
     return optional("ALLOW_TEST_CREDITS") !== "false";

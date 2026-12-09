@@ -17,6 +17,16 @@ enum Language {
   ENGLISH
 }
 
+enum BusinessType {
+  PRODUCT_STORE
+  SERVICE_BUSINESS
+}
+
+enum CustomerTone {
+  FRIENDLY // ভাইয়া / আপু
+  FORMAL   // স্যার / ম্যাম
+}
+
 enum PlatformRole {
   USER
   SUPER_ADMIN // can access /admin and manage every workspace
@@ -61,6 +71,7 @@ enum CreditTxType {
   USAGE
   TOPUP
   GRANT
+  BONUS
   ADMIN_GRANT
   ADMIN_DEDUCT
 }
@@ -103,16 +114,22 @@ model Workspace {
   publicKey String @unique
 
   // Business profile
-  language                   Language @default(AUTO)
+  language                   Language     @default(AUTO)
+  businessType               BusinessType @default(PRODUCT_STORE)
+  customerTone               CustomerTone @default(FRIENDLY)
   businessDescription        String?
-  deliveryChargeInsideDhaka  Int      @default(60)
-  deliveryChargeOutsideDhaka Int      @default(120)
+  deliveryChargeInsideDhaka  Int          @default(60)
+  deliveryChargeOutsideDhaka Int          @default(120)
+  deliveryTimeInsideDhaka    String       @default("1-2 days")
+  deliveryTimeOutsideDhaka   String       @default("2-3 days")
   returnPolicy               String?
   paymentPolicy              String?
+  supportPhone               String?
+  fallbackMessage            String?
   /// Extra instructions the merchant wants the AI to follow
   aiInstructions             String?
-  currency                   String   @default("BDT")
-  aiEnabled                  Boolean  @default(true)
+  currency                   String       @default("BDT")
+  aiEnabled                  Boolean      @default(true)
 
   // Facebook / Instagram comment automation
   /// Reply publicly under the comment, addressing the commenter by name
@@ -128,7 +145,7 @@ model Workspace {
   suspendedAt     DateTime?
 
   // Message credits
-  freeCredits      Int     @default(100)
+  freeCredits      Int     @default(50)
   paidCredits      Int     @default(0)
   needsCreditTopUp Boolean @default(false)
 
@@ -207,9 +224,10 @@ model Conversation {
   /// Messenger PSID / Instagram IGSID / website visitor id
   externalUserId String
   customerName   String?
-  humanTakeover  Boolean  @default(false)
+  humanTakeover  Boolean   @default(false)
   takeoverReason String?
-  unreadCount    Int      @default(0)
+  aiPausedUntil  DateTime?
+  unreadCount    Int       @default(0)
   lastMessageAt  DateTime @default(now())
   createdAt      DateTime @default(now())
 

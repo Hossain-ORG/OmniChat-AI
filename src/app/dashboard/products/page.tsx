@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatCard } from "@/components/shared/stat-card";
 import { ProductDialog } from "@/components/merchant/product-dialog";
+import { CsvImportDialog } from "@/components/merchant/csv-import-dialog";
 import { ProductActiveSwitch, ProductRowActions } from "@/components/merchant/product-row-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,13 +26,16 @@ export default async function ProductsPage() {
   const outOfStock = products.filter((p) => p.isActive && p.stock === 0).length;
 
   const addButton = (
-    <ProductDialog
-      trigger={
-        <Button>
-          <Plus /> Add product
-        </Button>
-      }
-    />
+    <div className="flex flex-wrap items-center gap-2">
+      <CsvImportDialog />
+      <ProductDialog
+        trigger={
+          <Button>
+            <Plus /> Add product
+          </Button>
+        }
+      />
+    </div>
   );
 
   return (

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { emptyToNull } from "@/lib/validations/common";
-import { productIdSchema, productSchema, productToggleSchema, productUpdateSchema } from "@/lib/validations/product";
+import { csvImportSchema, productIdSchema, productSchema, productToggleSchema, productUpdateSchema } from "@/lib/validations/product";
 
 const OPTIONAL_TEXT = ["description", "imageUrl", "variants"] as const;
 
@@ -55,4 +55,24 @@ export async function deleteProductAction(input: unknown): Promise<ActionResult>
   if (result.count === 0) return fail("Product not found");
   revalidatePath("/dashboard/products");
   return { ok: true, message: "Product deleted" };
+}
+
+export async function importProductsCsvAction(input: unknown): Promise<ActionResult<{ count: number }>> {
+  const { workspace } = await requireWorkspace();
+  const v = validate(csvImportSchema, input);
+  if (!v.success) return v.result;
+
+  await prisma.product.createMany({
+    data: v.data.products.map((item) => ({
+      ...emptyToNull(item, OPTIONAL_TEXT),
+      workspaceId: workspace.id,
+    })),
+  });
+  revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Imported ${v.data.products.length} product(s) into your catalog`,
+    data: { count: v.data.products.length },
+  };
 }

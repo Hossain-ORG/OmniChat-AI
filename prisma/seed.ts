@@ -11,7 +11,11 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-const SUPER_ADMIN = { name: "Platform Admin", email: "admin@omnichat.ai", password: "OmniAdmin@2026" };
+const SUPER_ADMIN = {
+  name: "Platform Admin",
+  email: process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || "admin@omnichat.ai",
+  password: process.env.SUPER_ADMIN_PASSWORD?.trim() || "OmniAdmin@2026",
+};
 const MERCHANT_PASSWORD = "password123";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -405,6 +409,9 @@ async function seedWorkspace(spec: WorkspaceSpec, passwordHash: string, adminId:
       businessDescription: spec.description,
       deliveryChargeInsideDhaka: spec.inside,
       deliveryChargeOutsideDhaka: spec.outside,
+      deliveryTimeInsideDhaka: "1-2 days",
+      deliveryTimeOutsideDhaka: "2-4 days",
+      supportPhone: "01700-112233",
       paymentPolicy: spec.paymentPolicy,
       returnPolicy: spec.returnPolicy,
       aiInstructions: spec.aiInstructions || null,

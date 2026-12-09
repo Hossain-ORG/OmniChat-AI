@@ -24,7 +24,7 @@ export async function provisionWorkspace(
   });
   if (credits > 0) {
     await tx.creditTransaction.create({
-      data: { workspaceId: workspace.id, type: "GRANT", bucket: "FREE", amount: credits, note: "Welcome free credits" },
+      data: { workspaceId: workspace.id, type: "BONUS", bucket: "FREE", amount: credits, note: "Welcome bonus free credits" },
     });
   }
   return { workspaceId: workspace.id };

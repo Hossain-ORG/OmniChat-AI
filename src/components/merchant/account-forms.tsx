@@ -42,7 +42,7 @@ export function ProfileForm({ lang, name, email }: { lang: Lang; name: string; e
     >
       <div className="space-y-2">
         <Label htmlFor="name">{t.name}</Label>
-        <Input id="name" name="name" defaultValue={name} aria-invalid={!!errors.name} />
+        <Input id="name" name="name" defaultValue={name} placeholder="e.g. Rakib Hasan" aria-invalid={!!errors.name} />
         <FieldError errors={errors} name="name" />
       </div>
       <div className="space-y-2">
@@ -85,19 +85,19 @@ export function PasswordForm({ lang, hasPassword }: { lang: Lang; hasPassword: b
       {hasPassword && (
         <div className="space-y-2">
           <Label htmlFor="currentPassword">{t.current}</Label>
-          <Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" aria-invalid={!!errors.currentPassword} />
+          <Input id="currentPassword" name="currentPassword" type="password" placeholder="Enter current password" autoComplete="current-password" aria-invalid={!!errors.currentPassword} />
           <FieldError errors={errors} name="currentPassword" />
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="newPassword">{t.next}</Label>
-          <Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" aria-invalid={!!errors.newPassword} />
+          <Input id="newPassword" name="newPassword" type="password" placeholder="Minimum 8 characters" autoComplete="new-password" aria-invalid={!!errors.newPassword} />
           <FieldError errors={errors} name="newPassword" />
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmPassword">{t.confirm}</Label>
-          <Input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" aria-invalid={!!errors.confirmPassword} />
+          <Input id="confirmPassword" name="confirmPassword" type="password" placeholder="Repeat new password" autoComplete="new-password" aria-invalid={!!errors.confirmPassword} />
           <FieldError errors={errors} name="confirmPassword" />
         </div>
       </div>

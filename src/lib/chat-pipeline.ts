@@ -89,9 +89,10 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     where: { id: input.workspaceId },
     select: { aiEnabled: true, status: true },
   });
-  if (workspace.status === "SUSPENDED") return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover };
-  if (!workspace.aiEnabled) return { ...base, status: "AI_DISABLED", humanTakeover: conversation.humanTakeover };
-  if (conversation.humanTakeover) return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
+  const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
+  if (workspace.status === "SUSPENDED") return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
+  if (!workspace.aiEnabled) return { ...base, status: "AI_DISABLED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
+  if (conversation.humanTakeover || isTemporarilyPaused) return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
 
   const bucket = await reserveCredit(input.workspaceId);
   if (!bucket) {
@@ -149,4 +150,59 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     });
     return { ...base, status: "ERROR", humanTakeover: conversation.humanTakeover, error: message };
   }
+}
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Toggle 1-hour AI pause when a Page admin sends a single "." message from Meta Business Suite.
+ * If AI is already paused (either via humanTakeover or active aiPausedUntil), resumes immediately.
+ */
+export async function toggleDotPause(params: {
+  workspaceId: string;
+  channelId: string;
+  externalUserId: string;
+}): Promise<"PAUSED" | "RESUMED" | "NOT_FOUND"> {
+  const conversation = await prisma.conversation.findUnique({
+    where: { channelId_externalUserId: { channelId: params.channelId, externalUserId: params.externalUserId } },
+  });
+  if (!conversation || conversation.workspaceId !== params.workspaceId) return "NOT_FOUND";
+
+  const now = new Date();
+  const currentlyPaused = conversation.humanTakeover || Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > now);
+
+  if (currentlyPaused) {
+    await prisma.$transaction([
+      prisma.conversation.update({
+        where: { id: conversation.id },
+        data: { humanTakeover: false, aiPausedUntil: null, takeoverReason: null },
+      }),
+      prisma.message.create({
+        data: {
+          workspaceId: params.workspaceId,
+          conversationId: conversation.id,
+          role: "SYSTEM",
+          content: "Admin sent '.' — AI auto-reply resumed immediately.",
+        },
+      }),
+    ]);
+    return "RESUMED";
+  }
+
+  const until = new Date(now.getTime() + ONE_HOUR_MS);
+  await prisma.$transaction([
+    prisma.conversation.update({
+      where: { id: conversation.id },
+      data: { aiPausedUntil: until, takeoverReason: "Paused for 1 hour via '.' command" },
+    }),
+    prisma.message.create({
+      data: {
+        workspaceId: params.workspaceId,
+        conversationId: conversation.id,
+        role: "SYSTEM",
+        content: "Admin sent '.' — AI paused for 1 hour.",
+      },
+    }),
+  ]);
+  return "PAUSED";
 }

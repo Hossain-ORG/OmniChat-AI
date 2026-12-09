@@ -61,6 +61,7 @@ const TX_LABEL: Record<CreditTxType, { label: string; variant: "muted" | "succes
   USAGE: { label: "AI usage", variant: "muted" },
   TOPUP: { label: "Top-up", variant: "success" },
   GRANT: { label: "Free grant", variant: "info" },
+  BONUS: { label: "Welcome bonus", variant: "info" },
   ADMIN_GRANT: { label: "Admin grant", variant: "brand" },
   ADMIN_DEDUCT: { label: "Admin deduct", variant: "destructive" },
 };
