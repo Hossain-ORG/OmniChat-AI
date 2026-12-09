@@ -444,6 +444,42 @@ export async function sendMetaPrivateReply(params: {
   return { recipientId: result.recipient_id ?? null, messageId: result.message_id ?? null, text };
 }
 
+/** Best-effort lookup of the post's caption and photo so comment replies match the exact product in the post. */
+export async function fetchMetaPostContext(params: {
+  channelType: "MESSENGER" | "INSTAGRAM";
+  accessToken: string;
+  postId: string;
+}): Promise<{ caption: string | null; imageUrl: string | null }> {
+  try {
+    if (params.channelType === "INSTAGRAM") {
+      const data = await graphFetch<{ caption?: string; media_url?: string; thumbnail_url?: string }>(
+        graphUrl(params.postId, params.accessToken, { fields: "caption,media_url,thumbnail_url" }),
+      );
+      return {
+        caption: data.caption?.trim() || null,
+        imageUrl: data.media_url ?? data.thumbnail_url ?? null,
+      };
+    }
+
+    const data = await graphFetch<{
+      message?: string;
+      story?: string;
+      full_picture?: string;
+      attachments?: { data?: Array<{ title?: string; description?: string; media?: { image?: { src?: string } } }> };
+    }>(
+      graphUrl(params.postId, params.accessToken, {
+        fields: "message,story,full_picture,attachments{title,description,media{image{src}}}",
+      }),
+    );
+    const att = data.attachments?.data?.[0];
+    const caption = [data.message, att?.title, att?.description, data.story].find((v) => v && v.trim())?.trim() ?? null;
+    const imageUrl = data.full_picture ?? att?.media?.image?.src ?? null;
+    return { caption, imageUrl };
+  } catch {
+    return { caption: null, imageUrl: null };
+  }
+}
+
 /** Best-effort lookup of the customer's display name and profile photo. Never throws. */
 export async function fetchMetaUserProfile(params: {
   channelType: "MESSENGER" | "INSTAGRAM";

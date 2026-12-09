@@ -316,7 +316,7 @@ export function buildSystemPrompt(params: {
     "",
     "## How to take an order",
     "1. Help the customer pick product(s); answer questions about price, stock, variants, fabric/specs, and delivery using ONLY the exact facts written in that product's catalog entry and the business rules above. STRICT RULE: NEVER invent, assume, or add any extra product details, sizes, colors, fabric/GSM, warranty, or discounts that are not explicitly written in that product's title, variants/notes, or details. If a customer asks about a detail not listed there, politely say you don't have that exact info (or call `requestHumanAgent` if needed).",
-    "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say only the listed options are available for it.",
+    "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
     "2. To book an order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options).",
     "3. Ask for anything missing — ideally all missing details in one short message (name, mobile number, full delivery address with area & district). Infer INSIDE_DHAKA vs OUTSIDE_DHAKA yourself from the address they provide (e.g. areas in Dhaka city = INSIDE_DHAKA; other districts/cities = OUTSIDE_DHAKA). DO NOT ask 'ঢাকার ভেতরে নাকি বাইরে?' upfront when asking for the address — only ask if they later give a vague address without a district/city.",
     "4. Call the `createOrder` tool ONLY after you have every required detail and the customer wants to order. Use product ids from the catalog.",
@@ -495,6 +495,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       return finalizeReply({
         rawReply,
         userText: recentMessagesDesc[0]?.content ?? "",
+        postbackProductId: input.postbackProductId,
         conversation,
         workspace,
         products,
@@ -641,6 +642,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   return finalizeReply({
     rawReply,
     userText: recentMessagesDesc[0]?.content ?? "",
+    postbackProductId: input.postbackProductId,
     conversation,
     workspace,
     products,
@@ -656,6 +658,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
 function finalizeReply(params: {
   rawReply: string;
   userText: string;
+  postbackProductId?: string;
   conversation: { customerName: string | null; channel: { type: ChannelType } };
   workspace: Workspace;
   products: Product[];
@@ -688,7 +691,7 @@ function finalizeReply(params: {
     } else {
       autoAttachMentionedCards(reply, params.userText, params.products, productCards, params.workspace.currency);
     }
-    const inferredQuickReplies = autoAttachQuickReplies(reply, params.products, productCards);
+    const inferredQuickReplies = autoAttachQuickReplies(reply, params.products, productCards, params.postbackProductId);
     if (quickReplies.length === 0) {
       quickReplies = inferredQuickReplies;
     } else if (inferredQuickReplies.length > 0) {
@@ -748,23 +751,54 @@ function extractVariantOptions(variants: string): string[] {
     .slice(0, 11);
 }
 
-function autoAttachQuickReplies(reply: string, products: Product[], cards: MetaProductCard[]): string[] {
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasWholeWord(text: string, term: string): boolean {
+  const clean = term.trim();
+  if (!clean) return false;
+  if (/^[a-z0-9\s-]+$/i.test(clean)) {
+    return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(clean)}(?:$|[^a-z0-9])`, "i").test(text);
+  }
+  return text.toLowerCase().includes(clean.toLowerCase());
+}
+
+function autoAttachQuickReplies(
+  reply: string,
+  products: Product[],
+  cards: MetaProductCard[],
+  postbackProductId?: string,
+): string[] {
   const asksVariant =
-    /(কোন কালার|কোন সাইজ|কোন রঙ|কোন ভ্যারিয়েন্ট|কোনটি নিতে|কোনটা নিতে|কালারটি|সাইজটি|which color|which size|what size|what color)/i.test(
+    /(কোন কালার|কোন সাইজ|কোন রঙ|কোন ভ্যারিয়েন্ট|কোনটি নিতে|কোনটা নিতে|কালারটি|সাইজটি|পছন্দের কালার|পছন্দের সাইজ|which color|which size|what size|what color)/i.test(
       reply,
     );
 
   if (asksVariant) {
     const lowerReply = reply.toLowerCase();
+    const postbackProduct = postbackProductId ? products.find((p) => p.id === postbackProductId) : undefined;
     const cardProduct = cards.length === 1 ? products.find((p) => p.id === cards[0].id) : undefined;
-    const matched =
-      cardProduct ??
-      products.find((p) => p.variants && lowerReply.includes(p.title.toLowerCase())) ??
-      products.find((p) => {
-        if (!p.variants) return false;
-        const opts = extractVariantOptions(p.variants);
-        return opts.some((o) => lowerReply.includes(o.toLowerCase()));
-      });
+    const titleMatched = products.find((p) => p.variants && lowerReply.includes(p.title.toLowerCase()));
+
+    let bestByVariants: Product | undefined;
+    let bestScore = 0;
+    for (const p of products) {
+      if (!p.variants) continue;
+      const opts = extractVariantOptions(p.variants);
+      const score = opts.filter((o) => hasWholeWord(reply, o)).length;
+      if (score > bestScore) {
+        bestScore = score;
+        bestByVariants = p;
+      }
+    }
+
+    const hoodieFallback =
+      /(হুডি|hoodie)/i.test(reply) ? products.find((p) => p.variants && /hoodie/i.test(p.title)) : undefined;
+    const kurtiFallback =
+      /(কুর্তি|kurti)/i.test(reply) ? products.find((p) => p.variants && /kurti/i.test(p.title)) : undefined;
+
+    const matched = postbackProduct ?? cardProduct ?? titleMatched ?? bestByVariants ?? hoodieFallback ?? kurtiFallback;
 
     if (matched?.variants) {
       const opts = extractVariantOptions(matched.variants);
@@ -851,6 +885,8 @@ export interface CommentReplyInput {
   /** Commenter's first name (Facebook) or username (Instagram) */
   name: string | null;
   comment: string;
+  postCaption?: string | null;
+  postImageUrl?: string | null;
   writePublicReply: boolean;
   writeInboxMessage: boolean;
 }
@@ -869,7 +905,7 @@ export interface CommentReplyResult {
  *  - inboxMessage: the full answer, sent privately to their Messenger / Instagram inbox
  */
 export async function generateCommentReplies(input: CommentReplyInput): Promise<CommentReplyResult> {
-  const { workspace, channelType, name, comment, writePublicReply, writeInboxMessage } = input;
+  const { workspace, channelType, name, comment, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
   const products = await prisma.product.findMany({
     where: { workspaceId: workspace.id, isActive: true },
     orderBy: [{ stock: "desc" }, { title: "asc" }],
@@ -890,10 +926,20 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
       ? `- "publicReply": a short public reply (1–2 sentences, max 200 characters). Start by addressing the commenter by name${channelType === "INSTAGRAM" ? "" : " in the reply language, e.g. \"Rahim bhai,\" / \"Rahim apu,\" only if the gender is obvious from the name, otherwise just the name"}. ${writeInboxMessage ? `Tell them the details have been sent to their ${inbox}. Do not put prices, phone numbers or addresses in the public reply.` : "Answer briefly and invite them to message the page to order."} Never ask for their phone or address in public.`
       : '- "publicReply": null',
     writeInboxMessage
-      ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, answer the question fully from the catalog and business rules (price, stock, variants, delivery charge), and end by inviting them to order here (ask for name, phone and full address). If it is unclear which product they mean, list the most relevant 1–3 products with prices and ask which one.`
+      ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and if the post caption or post photo matches ONE specific product in our catalog, answer ONLY about THAT product (price, variants, delivery charge) and invite them to order by sharing name, phone and full address. Only list multiple products if the post is a general catalog post or does not match a single product.`
       : '- "inboxMessage": null',
     "Use the language rules above for both texts. Plain text only, no markdown.",
   ].join("\n");
+
+  const userParts: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> = [];
+  if (postCaption) {
+    userParts.push({ type: "text", text: `Post caption: ${postCaption.slice(0, 1000)}` });
+  }
+  if (postImageUrl && /^https?:\/\//i.test(postImageUrl)) {
+    userParts.push({ type: "text", text: "Post photo (identify which catalog product this post is showing):" });
+    userParts.push({ type: "image_url", image_url: { url: postImageUrl } });
+  }
+  userParts.push({ type: "text", text: `Customer comment: ${comment.slice(0, 2000)}` });
 
   const { client, model } = getLlm();
   const completion = await createCompletionWithRetry(client, {
@@ -902,7 +948,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: system },
-      { role: "user", content: `Comment: ${comment.slice(0, 2000)}` },
+      { role: "user", content: userParts.length === 1 && userParts[0].type === "text" ? userParts[0].text : userParts },
     ],
   });
   const raw = completion.choices[0]?.message?.content ?? "";

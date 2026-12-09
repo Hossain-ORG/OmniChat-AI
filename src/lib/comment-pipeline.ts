@@ -2,7 +2,13 @@ import type { Channel, CommentReplyStatus } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { generateCommentReplies } from "@/lib/ai-engine";
 import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
-import { MetaApiError, replyToMetaComment, sendMetaPrivateReply, type NormalizedMetaComment } from "@/lib/meta";
+import {
+  fetchMetaPostContext,
+  MetaApiError,
+  replyToMetaComment,
+  sendMetaPrivateReply,
+  type NormalizedMetaComment,
+} from "@/lib/meta";
 
 function firstName(fullName: string | null): string | null {
   const first = fullName?.trim().split(/\s+/)[0];
@@ -76,11 +82,17 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     bucket = await reserveCredit(workspace.id);
     if (!bucket) return void (await finish("SKIPPED", { note: "Message credits are exhausted" }));
     try {
+      const postContext = comment.postId
+        ? await fetchMetaPostContext({ channelType: comment.channelType, accessToken, postId: comment.postId })
+        : { caption: null, imageUrl: null };
+
       const ai = await generateCommentReplies({
         workspace,
         channelType: comment.channelType,
         name: comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName),
         comment: comment.text,
+        postCaption: postContext.caption,
+        postImageUrl: postContext.imageUrl,
         writePublicReply: aiWritesPublic,
         writeInboxMessage: workspace.commentInboxMessage,
       });

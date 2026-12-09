@@ -1,5 +1,5 @@
 import Pusher from "pusher";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
