@@ -24,6 +24,7 @@ export interface NormalizedMetaEvent {
   messageId: string;
   text: string;
   imageUrls?: string[];
+  postbackProductId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -73,10 +74,13 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
         const title = (event.postback.title ?? "").trim();
         const payload = (event.postback.payload ?? "").trim();
         let text = title || payload;
+        let postbackProductId: string | undefined;
         if (payload.startsWith("ORDER_PRODUCT:")) {
-          text = `${title || "এটি নিতে চাই"} [Product ID: ${payload.slice("ORDER_PRODUCT:".length)}]`;
+          text = title || "এটি নিতে চাই";
+          postbackProductId = payload.slice("ORDER_PRODUCT:".length);
         } else if (payload.startsWith("DETAILS_PRODUCT:")) {
-          text = `${title || "বিস্তারিত"} [Product ID: ${payload.slice("DETAILS_PRODUCT:".length)}]`;
+          text = title || "বিস্তারিত";
+          postbackProductId = payload.slice("DETAILS_PRODUCT:".length);
         }
         if (!text) continue;
         events.push({
@@ -85,6 +89,7 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
           senderId,
           messageId: event.postback.mid ?? `postback_${senderId}_${event.timestamp}`,
           text,
+          postbackProductId,
         });
       }
     }

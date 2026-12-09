@@ -105,13 +105,20 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
   }
   const accessToken = channel.accessToken;
   if (accessToken) {
-    // Show Messenger "..." typing indicator immediately while AI prepares the reply
+    // Mark the message as seen and show Messenger "..." typing indicator immediately
     void sendMetaSenderAction({
       channelType: event.channelType,
       accessToken,
       recipientId: event.senderId,
-      action: "typing_on",
-    });
+      action: "mark_seen",
+    }).then(() =>
+      sendMetaSenderAction({
+        channelType: event.channelType,
+        accessToken,
+        recipientId: event.senderId,
+        action: "typing_on",
+      }),
+    );
   }
 
   const existing = await prisma.conversation.findUnique({
@@ -136,6 +143,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     externalMessageId: event.messageId,
     text: event.text,
     imageUrls: event.imageUrls,
+    postbackProductId: event.postbackProductId,
     customerName: profile?.name ?? null,
     customerAvatar: profile?.avatar ?? null,
     deliver: async (text, extras) => {

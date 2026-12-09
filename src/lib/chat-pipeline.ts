@@ -1,4 +1,4 @@
-import type { ChannelType } from "@prisma/client";
+import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine } from "@/lib/ai-engine";
 import type { MetaProductCard } from "@/lib/meta";
@@ -21,6 +21,7 @@ export interface InboundMessageInput {
   externalUserId: string;
   text: string;
   imageUrls?: string[];
+  postbackProductId?: string;
   externalMessageId?: string | null;
   customerName?: string | null;
   customerAvatar?: string | null;
@@ -140,6 +141,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       workspaceId: input.workspaceId,
       conversationId: conversation.id,
       imageUrls: input.imageUrls,
+      postbackProductId: input.postbackProductId,
     });
 
     let externalId: string | null = null;
@@ -151,6 +153,14 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       externalId = delivered?.externalId ?? null;
     }
 
+    const metadata =
+      result.productCards.length > 0 || result.quickReplies.length > 0
+        ? ({
+            ...(result.productCards.length > 0 ? { productCards: result.productCards } : {}),
+            ...(result.quickReplies.length > 0 ? { quickReplies: result.quickReplies } : {}),
+          } as unknown as Prisma.InputJsonValue)
+        : undefined;
+
     const reply = await prisma.message.create({
       data: {
         workspaceId: input.workspaceId,
@@ -159,6 +169,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         content: result.reply,
         externalId,
         deliveryStatus: "SENT",
+        ...(metadata ? { metadata } : {}),
       },
     });
     await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: reply.createdAt } });

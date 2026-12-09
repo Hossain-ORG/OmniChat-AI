@@ -256,6 +256,8 @@ model Message {
   externalId     String?     @unique
   /// SENT | FAILED (outbound messages only)
   deliveryStatus String?
+  /// Optional structured attachments (product cards, quick replies)
+  metadata       Json?
   createdAt      DateTime    @default(now())
 
   workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

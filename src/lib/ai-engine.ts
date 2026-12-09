@@ -18,6 +18,7 @@ export interface AiEngineInput {
   workspaceId: string;
   conversationId: string;
   imageUrls?: string[];
+  postbackProductId?: string;
 }
 
 export interface AiEngineResult {
@@ -315,22 +316,24 @@ export function buildSystemPrompt(params: {
     .join("\n");
 }
 
-function toChatHistory(messages: Message[], latestImageUrls?: string[]): ChatCompletionMessageParam[] {
+function toChatHistory(messages: Message[], latestImageUrls?: string[], postbackProductId?: string): ChatCompletionMessageParam[] {
   const history: ChatCompletionMessageParam[] = [];
   const lastIdx = messages.length - 1;
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     if (m.role === "CUSTOMER") {
+      const contentText =
+        i === lastIdx && postbackProductId ? `${m.content} (Customer tapped button for Product ID: ${postbackProductId})` : m.content;
       if (i === lastIdx && latestImageUrls && latestImageUrls.length > 0) {
         history.push({
           role: "user",
           content: [
-            { type: "text", text: m.content },
+            { type: "text", text: contentText },
             ...latestImageUrls.slice(0, 3).map((url) => ({ type: "image_url" as const, image_url: { url } })),
           ],
         });
       } else {
-        history.push({ role: "user", content: m.content });
+        history.push({ role: "user", content: contentText });
       }
     } else if (m.role === "AI") history.push({ role: "assistant", content: m.content });
     else if (m.role === "AGENT") history.push({ role: "assistant", content: `(Human team member replied) ${m.content}` });
@@ -397,7 +400,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         shouldWelcome,
       }),
     },
-    ...toChatHistory(recentMessagesDesc.reverse(), input.imageUrls),
+    ...toChatHistory(recentMessagesDesc.reverse(), input.imageUrls, input.postbackProductId),
   ];
 
   const { client, model } = getLlm();

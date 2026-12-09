@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Bot, FlaskConical, Headset, MailWarning, MapPin, MessagesSquare, Phone } from "lucide-react";
+import { Bot, FlaskConical, Headset, MailWarning, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { fetchMetaUserProfile } from "@/lib/meta";
+import { fetchMetaUserProfile, type MetaProductCard } from "@/lib/meta";
 import { cn, formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -277,15 +277,21 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               </div>
 
               <ThreadScroller watchKey={`${selected.id}:${thread.length}`}>
-                {thread.map((m) =>
-                  m.role === "SYSTEM" ? (
-                    <div key={m.id} className="flex justify-center">
-                      <span className="rounded-full bg-white/[0.06] px-3 py-1 text-center text-[11px] text-muted-foreground ring-1 ring-white/10">
-                        {m.content} · {formatDateTime(m.createdAt)}
-                      </span>
-                    </div>
-                  ) : (
-                    <div key={m.id} className={cn("flex", m.role === "CUSTOMER" ? "justify-start" : "justify-end")}>
+                {thread.map((m) => {
+                  if (m.role === "SYSTEM") {
+                    return (
+                      <div key={m.id} className="flex justify-center">
+                        <span className="rounded-full bg-white/[0.06] px-3 py-1 text-center text-[11px] text-muted-foreground ring-1 ring-white/10">
+                          {m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "")} · {formatDateTime(m.createdAt)}
+                        </span>
+                      </div>
+                    );
+                  }
+                  const meta = m.metadata as { productCards?: MetaProductCard[]; quickReplies?: string[] } | null;
+                  const cards = meta?.productCards ?? [];
+                  const quickReplies = meta?.quickReplies ?? [];
+                  return (
+                    <div key={m.id} className={cn("flex flex-col gap-2", m.role === "CUSTOMER" ? "items-start" : "items-end")}>
                       <div
                         className={cn(
                           "max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm shadow-soft",
@@ -294,14 +300,53 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                           m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
                         )}
                       >
-                        {m.content}
+                        {m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "")}
                         <p className={cn("mt-1 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
                           {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (bn ? "আপনি" : "You") : bn ? "কাস্টমার" : "Customer"} · {formatDateTime(m.createdAt)}
                         </p>
                       </div>
+
+                      {cards.length > 0 && (
+                        <div className="scrollbar-thin flex max-w-[85%] gap-2.5 overflow-x-auto pb-1">
+                          {cards.map((card) => (
+                            <div
+                              key={card.id}
+                              className="w-44 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#121626] shadow-soft"
+                            >
+                              {card.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={card.imageUrl} alt={card.title} className="h-28 w-full object-cover" loading="lazy" />
+                              ) : (
+                                <div className="flex h-28 w-full items-center justify-center bg-white/[0.03] text-muted-foreground">
+                                  <Package className="h-6 w-6" />
+                                </div>
+                              )}
+                              <div className="space-y-1 p-2.5">
+                                <p className="line-clamp-2 text-xs font-semibold text-white" title={card.title}>
+                                  {card.title}
+                                </p>
+                                <p className="text-[11px] font-medium text-indigo-300">{card.priceText}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {quickReplies.length > 0 && (
+                        <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
+                          {quickReplies.map((opt) => (
+                            <span
+                              key={opt}
+                              className="rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200"
+                            >
+                              {opt}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ),
-                )}
+                  );
+                })}
               </ThreadScroller>
 
               <ReplyBox conversationId={selected.id} lang={lang} />
