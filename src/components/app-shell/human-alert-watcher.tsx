@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pusher from "pusher-js";
 import { Bell, BellPlus, MessageSquareWarning } from "lucide-react";
@@ -120,6 +120,9 @@ export function HumanAlertWatcher({
 }) {
   const bn = lang === "bn";
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = `${pathname}?${searchParams.toString()}`;
   const [humanUnread, setHumanUnread] = useState(0);
   const [alerts, setAlerts] = useState<HumanAlert[]>([]);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("unsupported");
@@ -243,7 +246,7 @@ export function HumanAlertWatcher({
     }
   }
 
-  // Initial sync once on mount; only poll (every 8s) if Pusher is not configured
+  // Sync counts once on mount and on route/chat navigation; only poll (8s) if Pusher is not configured
   useEffect(() => {
     let active = true;
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
@@ -299,7 +302,7 @@ export function HumanAlertWatcher({
       active = false;
       if (fallbackTimer) clearInterval(fallbackTimer);
     };
-  }, []);
+  }, [routeKey]);
 
   // Real-time Pusher socket subscription
   useEffect(() => {

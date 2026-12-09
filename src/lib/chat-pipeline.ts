@@ -33,7 +33,7 @@ export interface InboundMessageInput {
    */
   deliver?: (
     text: string,
-    extras?: { followUpText?: string | null; productCards: MetaProductCard[]; quickReplies: string[] },
+    extras?: { followUpText?: string | null; productCards: MetaProductCard[]; imageUrls: string[]; quickReplies: string[] },
   ) => Promise<{ externalId?: string | null } | void>;
 }
 
@@ -114,7 +114,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
   if (!workspace.aiEnabled) return { ...base, status: "AI_DISABLED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
   if (conversation.humanTakeover || isTemporarilyPaused) {
     if (!input.isSandbox) {
-      void sendHumanAttentionNotifications({
+      await sendHumanAttentionNotifications({
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
         customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
@@ -152,15 +152,17 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       const delivered = await input.deliver(result.reply, {
         followUpText: result.followUpText,
         productCards: result.productCards,
+        imageUrls: result.imageUrls,
         quickReplies: result.quickReplies,
       });
       externalId = delivered?.externalId ?? null;
     }
 
     const metadata =
-      result.productCards.length > 0 || result.quickReplies.length > 0
+      result.productCards.length > 0 || result.quickReplies.length > 0 || result.imageUrls.length > 0
         ? ({
             ...(result.productCards.length > 0 ? { productCards: result.productCards } : {}),
+            ...(result.imageUrls.length > 0 ? { imageUrls: result.imageUrls } : {}),
             ...(result.quickReplies.length > 0 ? { quickReplies: result.quickReplies } : {}),
           } as unknown as Prisma.InputJsonValue)
         : undefined;
@@ -180,7 +182,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     await commitCredit(input.workspaceId, bucket, reply.id, input.creditNote ?? "AI reply");
 
     if (result.handoffRequested && !input.isSandbox) {
-      void sendHumanAttentionNotifications({
+      await sendHumanAttentionNotifications({
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
         customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,

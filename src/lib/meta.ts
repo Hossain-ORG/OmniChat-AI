@@ -263,6 +263,28 @@ export interface MetaProductCard {
   imageUrl?: string | null;
 }
 
+/** Send a raw image attachment in Messenger. */
+export async function sendMetaImageMessage(params: {
+  accessToken: string;
+  recipientId: string;
+  imageUrl: string;
+}): Promise<void> {
+  await graphFetch(graphUrl("me/messages", params.accessToken), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      recipient: { id: params.recipientId },
+      messaging_type: "RESPONSE",
+      message: {
+        attachment: {
+          type: "image",
+          payload: { url: params.imageUrl, is_reusable: true },
+        },
+      },
+    }),
+  });
+}
+
 /** Send a Messenger Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons. */
 export async function sendMetaProductCarousel(params: {
   accessToken: string;
@@ -297,25 +319,48 @@ export async function sendMetaProductCarousel(params: {
         .map((title) => ({ content_type: "text", title, payload: title }))
     : undefined;
 
-  await graphFetch(graphUrl("me/messages", params.accessToken), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      recipient: { id: params.recipientId },
-      messaging_type: "RESPONSE",
-      message: {
-        attachment: {
-          type: "template",
-          payload: {
-            template_type: "generic",
-            image_aspect_ratio: "square",
-            elements,
+  try {
+    await graphFetch(graphUrl("me/messages", params.accessToken), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient: { id: params.recipientId },
+        messaging_type: "RESPONSE",
+        message: {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "generic",
+              image_aspect_ratio: "square",
+              elements,
+            },
           },
+          ...(quickReplies?.length ? { quick_replies: quickReplies } : {}),
         },
-        ...(quickReplies?.length ? { quick_replies: quickReplies } : {}),
-      },
-    }),
-  });
+      }),
+    });
+  } catch (err) {
+    console.warn("[meta] Carousel with images failed, retrying without image_url:", err);
+    const noImageElements = elements.map(({ image_url: _ignored, ...rest }) => rest);
+    await graphFetch(graphUrl("me/messages", params.accessToken), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient: { id: params.recipientId },
+        messaging_type: "RESPONSE",
+        message: {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "generic",
+              elements: noImageElements,
+            },
+          },
+          ...(quickReplies?.length ? { quick_replies: quickReplies } : {}),
+        },
+      }),
+    });
+  }
 }
 
 export async function sendMetaTextMessage(params: {

@@ -7,6 +7,7 @@ import {
   fetchMetaUserProfile,
   parseMetaComments,
   parseMetaEvents,
+  sendMetaImageMessage,
   sendMetaProductCarousel,
   sendMetaSenderAction,
   sendMetaTextMessage,
@@ -149,14 +150,24 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
       const hasCards = event.channelType === "MESSENGER" && Boolean(extras?.productCards?.length);
+      const hasImages = event.channelType === "MESSENGER" && Boolean(extras?.imageUrls?.length);
       const hasFollowUp = event.channelType === "MESSENGER" && Boolean(extras?.followUpText);
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
         accessToken,
         recipientId: event.senderId,
         text,
-        quickReplies: !hasCards && !hasFollowUp ? extras?.quickReplies : undefined,
+        quickReplies: !hasCards && !hasImages && !hasFollowUp ? extras?.quickReplies : undefined,
       });
+      if (hasImages && extras?.imageUrls) {
+        for (const imageUrl of extras.imageUrls) {
+          await sendMetaImageMessage({
+            accessToken,
+            recipientId: event.senderId,
+            imageUrl,
+          }).catch((err) => console.error("[meta-webhook] Product image send failed:", err));
+        }
+      }
       if (hasCards && extras?.productCards) {
         await sendMetaProductCarousel({
           accessToken,
