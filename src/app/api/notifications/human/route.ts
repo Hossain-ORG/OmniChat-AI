@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import { getActiveWorkspaceIdForUser, getCurrentUser } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
+
+/** Returns unread counts and recent conversations requiring human attention (human takeover / AI handoff). */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
+  if (!workspaceId) {
+    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, alerts: [] });
+  }
+
+  const now = new Date();
+  const baseWhere = {
+    workspaceId,
+    NOT: { externalUserId: { startsWith: "sandbox_" } },
+    unreadCount: { gt: 0 },
+  };
+
+  const [totalUnread, humanConversations] = await Promise.all([
+    prisma.conversation.count({ where: baseWhere }),
+    prisma.conversation.findMany({
+      where: {
+        ...baseWhere,
+        OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }],
+      },
+      orderBy: { lastMessageAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        customerName: true,
+        externalUserId: true,
+        takeoverReason: true,
+        unreadCount: true,
+        lastMessageAt: true,
+        channel: { select: { type: true } },
+        messages: {
+          where: { role: { in: ["CUSTOMER", "SYSTEM"] } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { id: true, role: true, content: true, createdAt: true },
+        },
+      },
+    }),
+  ]);
+
+  const humanUnreadCount = humanConversations.reduce((sum, c) => sum + c.unreadCount, 0);
+
+  const alerts = humanConversations.map((c) => {
+    const latest = c.messages[0];
+    return {
+      id: c.id,
+      customerName: c.customerName ?? `Visitor ${c.externalUserId.slice(-5)}`,
+      channelType: c.channel.type,
+      unreadCount: c.unreadCount,
+      takeoverReason: c.takeoverReason,
+      preview: latest?.content ?? "",
+      eventKey: `${c.id}:${latest?.id ?? c.lastMessageAt.toISOString()}`,
+      lastMessageAt: c.lastMessageAt.toISOString(),
+    };
+  });
+
+  return NextResponse.json({
+    workspaceId,
+    pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
+    vapidPublicKey: env.vapidPublicKey ?? null,
+    totalUnread,
+    humanUnreadCount,
+    alerts,
+  });
+}

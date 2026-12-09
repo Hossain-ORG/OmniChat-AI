@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { Bot, Headset, MailWarning, MapPin, MessagesSquare, Phone } from "lucide-react";
+import { Bot, FlaskConical, Headset, MailWarning, MapPin, MessagesSquare, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getI18n } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
+import { fetchMetaUserProfile } from "@/lib/meta";
 import { cn, formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,7 +18,7 @@ import { ReplyBox } from "@/components/merchant/reply-box";
 import { ThreadScroller } from "@/components/merchant/thread-scroller";
 import { TakeoverSwitch } from "@/components/merchant/takeover-switch";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -23,19 +26,29 @@ import { Separator } from "@/components/ui/separator";
 export const metadata = { title: "Inbox" };
 
 const AVATAR_TONE: Record<ChannelType, string> = {
-  MESSENGER: "bg-sky-100 text-sky-300",
-  INSTAGRAM: "bg-fuchsia-100 text-fuchsia-300",
-  WEB: "bg-brand-100 text-brand-200",
+  MESSENGER: "bg-sky-500/20 text-sky-300",
+  INSTAGRAM: "bg-fuchsia-500/20 text-fuchsia-300",
+  WEB: "bg-brand-500/20 text-brand-200",
 };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { workspace } = await requireWorkspace();
+  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const { c, q, channel: channelFilter, state: stateFilter } = merchantInboxFilterSchema.parse(await searchParams);
 
   const now = new Date();
+  const channelWhere: Prisma.ConversationWhereInput =
+    channelFilter === "SANDBOX"
+      ? { externalUserId: { startsWith: "sandbox_" } }
+      : channelFilter === "WEB"
+        ? { channel: { type: "WEB" }, NOT: { externalUserId: { startsWith: "sandbox_" } } }
+        : channelFilter
+          ? { channel: { type: channelFilter } }
+          : {};
   const where: Prisma.ConversationWhereInput = {
     workspaceId: workspace.id,
-    ...(channelFilter ? { channel: { type: channelFilter } } : {}),
+    ...channelWhere,
     ...(stateFilter === "UNREAD"
       ? { unreadCount: { gt: 0 } }
       : stateFilter === "HUMAN"
@@ -80,6 +93,33 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     ? (await prisma.message.findMany({ where: { conversationId: selected.id }, orderBy: { createdAt: "desc" }, take: 200 })).reverse()
     : [];
 
+  if (selected && (!selected.customerName || !selected.customerAvatar) && selected.channel.accessToken && (selected.channel.type === "MESSENGER" || selected.channel.type === "INSTAGRAM")) {
+    const profile = await fetchMetaUserProfile({
+      channelType: selected.channel.type,
+      accessToken: selected.channel.accessToken,
+      userId: selected.externalUserId,
+      pageId: selected.channel.externalId,
+    });
+    if (profile.name || profile.avatar) {
+      const nextName = selected.customerName ?? profile.name;
+      const nextAvatar = selected.customerAvatar ?? profile.avatar;
+      await prisma.conversation.update({
+        where: { id: selected.id },
+        data: {
+          ...(profile.name && !selected.customerName ? { customerName: profile.name } : {}),
+          ...(profile.avatar && !selected.customerAvatar ? { customerAvatar: profile.avatar } : {}),
+        },
+      });
+      selected.customerName = nextName;
+      selected.customerAvatar = nextAvatar;
+      const item = conversations.find((conv) => conv.id === selected.id);
+      if (item) {
+        item.customerName = nextName;
+        item.customerAvatar = nextAvatar;
+      }
+    }
+  }
+
   if (selected && selected.unreadCount > 0) {
     await prisma.conversation.update({ where: { id: selected.id }, data: { unreadCount: 0 } });
   }
@@ -91,51 +131,71 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       ...(stateFilter ? { state: stateFilter } : {}),
       c: id,
     })}`;
-  const displayName = (conv: { customerName: string | null; externalUserId: string }) => conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
+  const isSandboxConv = (conv: { externalUserId: string }) => conv.externalUserId.startsWith("sandbox_");
+  const displayName = (conv: { customerName: string | null; externalUserId: string }) => {
+    if (isSandboxConv(conv)) return bn ? "টেস্ট কাস্টমার" : "Test Customer";
+    return conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
+  };
 
   return (
     <div className="animate-fade-up space-y-5">
       <AutoRefresh intervalMs={5000} />
       <PageHeader
-        eyebrow="Unified inbox"
-        title="Conversations"
-        description="Messenger, Instagram and Website chats in one place — updates live."
+        eyebrow={bn ? "ইউনিফাইড ইনবক্স" : "Unified inbox"}
+        title={bn ? "কনভারসেশন" : "Conversations"}
+        description={
+          bn
+            ? "Messenger, Instagram ও ওয়েবসাইট চ্যাট এক জায়গায় — লাইভ আপডেট হয়।"
+            : "Messenger, Instagram and Website chats in one place — updates live."
+        }
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total conversations" value={formatNumber(totalChats)} hint="All channels" icon={<MessagesSquare />} tone="brand" />
-        <StatCard label="Unread chats" value={formatNumber(unreadChats)} hint="Needs attention" icon={<MailWarning />} tone={unreadChats > 0 ? "amber" : "sky"} />
-        <StatCard label="AI active" value={formatNumber(aiChats)} hint="Auto-replying" icon={<Bot />} tone="emerald" />
-        <StatCard label="Human takeover" value={formatNumber(humanChats)} hint="Paused for agent" icon={<Headset />} tone="violet" />
+        <StatCard label={bn ? "মোট কনভারসেশন" : "Total conversations"} value={n(totalChats)} hint={bn ? "সব চ্যানেল" : "All channels"} icon={<MessagesSquare />} tone="brand" />
+        <StatCard label={bn ? "অপঠিত চ্যাট" : "Unread chats"} value={n(unreadChats)} hint={bn ? "রিপ্লাই প্রয়োজন" : "Needs attention"} icon={<MailWarning />} tone={unreadChats > 0 ? "amber" : "sky"} />
+        <StatCard label={bn ? "AI চালু" : "AI active"} value={n(aiChats)} hint={bn ? "অটো-রিপ্লাই দিচ্ছে" : "Auto-replying"} icon={<Bot />} tone="emerald" />
+        <StatCard label={bn ? "হিউম্যান টেকওভার" : "Human takeover"} value={n(humanChats)} hint={bn ? "এজেন্টের জন্য থামানো" : "Paused for agent"} icon={<Headset />} tone="violet" />
       </div>
 
       <UrlFilters
+        lang={lang}
         searchKey="q"
-        searchPlaceholder="Search customer name or ID…"
+        searchPlaceholder={bn ? "কাস্টমারের নাম বা আইডি খুঁজুন…" : "Search customer name or ID…"}
         filters={[
           {
             key: "channel",
-            label: "Channels",
+            label: bn ? "চ্যানেল" : "Channels",
+            allLabel: bn ? "সব চ্যানেল" : "All channels",
             options: [
               { value: "MESSENGER", label: "Messenger" },
               { value: "INSTAGRAM", label: "Instagram" },
-              { value: "WEB", label: "Website" },
+              { value: "WEB", label: bn ? "ওয়েবসাইট" : "Website" },
+              { value: "SANDBOX", label: bn ? "পরীক্ষা চ্যাট (Test AI)" : "Test AI (Sandbox)" },
             ],
           },
           {
             key: "state",
-            label: "States",
+            label: bn ? "অবস্থা" : "States",
+            allLabel: bn ? "সব অবস্থা" : "All states",
             options: [
-              { value: "UNREAD", label: "Unread" },
-              { value: "AI", label: "AI active" },
-              { value: "HUMAN", label: "Human takeover" },
+              { value: "UNREAD", label: bn ? "অপঠিত" : "Unread" },
+              { value: "AI", label: bn ? "AI চালু" : "AI active" },
+              { value: "HUMAN", label: bn ? "হিউম্যান টেকওভার" : "Human takeover" },
             ],
           },
         ]}
       />
 
       {conversations.length === 0 ? (
-        <EmptyState icon={<MessagesSquare />} title="No conversations yet" description="Connect Messenger or Instagram from Channels, then message your Page to test the AI." />
+        <EmptyState
+          icon={<MessagesSquare />}
+          title={bn ? "এখনো কোনো কনভারসেশন নেই" : "No conversations yet"}
+          description={
+            bn
+              ? "চ্যানেল পেজ থেকে Messenger বা Instagram কানেক্ট করে পেজে মেসেজ দিয়ে AI টেস্ট করুন।"
+              : "Connect Messenger or Instagram from Channels, then message your Page to test the AI."
+          }
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr] 2xl:grid-cols-[320px_1fr_320px]">
           <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto">
@@ -146,7 +206,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 return (
                   <li key={conv.id}>
                     <Link href={convHref(conv.id)} className={cn("flex gap-3 px-4 py-3 transition-colors hover:bg-white/[0.03]", isSelected && "bg-brand-500/10 hover:bg-brand-500/15")}>
-                      <Avatar className="h-9 w-9">
+                      <Avatar className="h-9 w-9 border border-white/10">
+                        <AvatarImage src={conv.customerAvatar ?? undefined} alt={displayName(conv)} />
                         <AvatarFallback className={AVATAR_TONE[conv.channel.type]}>{initials(displayName(conv))}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0 flex-1">
@@ -155,12 +216,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                           <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(conv.lastMessageAt)}</span>
                         </div>
                         <p className="mt-0.5 truncate text-sm text-muted-foreground">
-                          {last ? `${last.role === "AI" ? "🤖 " : last.role === "AGENT" ? "You: " : ""}${truncate(last.content, 70)}` : "—"}
+                          {last ? `${last.role === "AI" ? "🤖 " : last.role === "AGENT" ? (bn ? "আপনি: " : "You: ") : ""}${truncate(last.content, 70)}` : "—"}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <ChannelBadge type={conv.channel.type} />
-                          {conv.humanTakeover && <Badge variant="warning">Human</Badge>}
-                          {conv.unreadCount > 0 && <Badge variant="default">{conv.unreadCount} new</Badge>}
+                          {isSandboxConv(conv) ? (
+                            <Badge className="gap-1 border border-violet-400/30 bg-violet-500/15 text-violet-200 hover:bg-violet-500/20">
+                              <FlaskConical className="h-3 w-3" />
+                              {bn ? "পরীক্ষা চ্যাট" : "Test AI"}
+                            </Badge>
+                          ) : (
+                            <ChannelBadge type={conv.channel.type} />
+                          )}
+                          {conv.humanTakeover && <Badge variant="warning">{bn ? "হিউম্যান" : "Human"}</Badge>}
+                          {conv.unreadCount > 0 && (
+                            <Badge variant="default">
+                              {localDigits(conv.unreadCount, lang)} {bn ? "নতুন" : "new"}
+                            </Badge>
+                          )}
                         </div>
                       </div>
                     </Link>
@@ -174,19 +246,33 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             <Card className="flex h-[calc(100vh-220px)] min-h-[480px] flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <Avatar className="h-9 w-9">
+                  <Avatar className="h-9 w-9 border border-white/10">
+                    <AvatarImage src={selected.customerAvatar ?? undefined} alt={displayName(selected)} />
                     <AvatarFallback className={AVATAR_TONE[selected.channel.type]}>{initials(displayName(selected))}</AvatarFallback>
                   </Avatar>
                   <div>
-                    <p className="font-semibold leading-tight">{displayName(selected)}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold leading-tight">{displayName(selected)}</p>
+                      {isSandboxConv(selected) && (
+                        <Badge className="gap-1 border border-violet-400/30 bg-violet-500/15 text-violet-200">
+                          <FlaskConical className="h-3 w-3" />
+                          {bn ? "পরীক্ষা চ্যাট" : "Test AI"}
+                        </Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      {CHANNEL_LABEL[selected.channel.type]} · {selected.channel.name}
+                      {isSandboxConv(selected)
+                        ? bn
+                          ? "পরীক্ষা করে দেখুন (Sandbox)"
+                          : "Test AI Sandbox"
+                        : `${CHANNEL_LABEL[selected.channel.type]} · ${selected.channel.name}`}
                     </p>
                   </div>
                 </div>
                 <TakeoverSwitch
                   conversationId={selected.id}
                   enabled={selected.humanTakeover || Boolean(selected.aiPausedUntil && selected.aiPausedUntil > new Date())}
+                  lang={lang}
                 />
               </div>
 
@@ -202,15 +288,15 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     <div key={m.id} className={cn("flex", m.role === "CUSTOMER" ? "justify-start" : "justify-end")}>
                       <div
                         className={cn(
-                          "max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm shadow-soft",
-                          m.role === "CUSTOMER" && "rounded-bl-md bg-white/[0.07] text-slate-100 ring-1 ring-white/10",
-                          m.role === "AI" && "rounded-br-md bg-brand-600 text-white",
+                          "max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm shadow-soft",
+                          m.role === "CUSTOMER" && "rounded-bl-md bg-[#161b2c] text-slate-100 ring-1 ring-white/10",
+                          m.role === "AI" && "rounded-br-md bg-gradient-to-br from-[#4f46e5] to-[#6366f1] text-white",
                           m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
                         )}
                       >
                         {m.content}
                         <p className={cn("mt-1 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
-                          {m.role === "AI" ? "AI assistant" : m.role === "AGENT" ? "You" : "Customer"} · {formatDateTime(m.createdAt)}
+                          {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (bn ? "আপনি" : "You") : bn ? "কাস্টমার" : "Customer"} · {formatDateTime(m.createdAt)}
                         </p>
                       </div>
                     </div>
@@ -218,21 +304,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 )}
               </ThreadScroller>
 
-              <ReplyBox conversationId={selected.id} />
+              <ReplyBox conversationId={selected.id} lang={lang} />
             </Card>
           ) : (
-            <EmptyState title="Select a conversation" />
+            <EmptyState title={bn ? "একটি কনভারসেশন সিলেক্ট করুন" : "Select a conversation"} />
           )}
 
           {selected && (
             <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto p-4 lg:col-span-2 2xl:col-span-1">
-              <h3 className="font-semibold">Customer & orders</h3>
+              <h3 className="font-semibold">{bn ? "কাস্টমার ও অর্ডার" : "Customer & orders"}</h3>
               {selected.humanTakeover && selected.takeoverReason && (
-                <p className="mt-3 rounded-lg bg-amber-400/10 p-2.5 text-xs text-amber-200 ring-1 ring-amber-200">Handoff: {selected.takeoverReason}</p>
+                <p className="mt-3 rounded-lg bg-amber-400/10 p-2.5 text-xs text-amber-200 ring-1 ring-amber-200">
+                  {bn ? "হ্যান্ডঅফ:" : "Handoff:"} {selected.takeoverReason}
+                </p>
               )}
               <Separator className="my-4" />
               {selected.orders.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No orders from this chat yet.</p>
+                <p className="text-sm text-muted-foreground">{bn ? "এই চ্যাট থেকে এখনো কোনো অর্ডার আসেনি।" : "No orders from this chat yet."}</p>
               ) : (
                 <ul className="space-y-3">
                   {selected.orders.map((o) => (

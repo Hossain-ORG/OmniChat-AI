@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface ChatMsg {
@@ -15,13 +16,20 @@ interface ChatMsg {
   content: string;
 }
 
-const SAMPLE_PROMPTS = [
+const SAMPLE_PROMPTS_BN = [
   "দাম কত? ঢাকার ভেতরে ডেলিভারি চার্জ?",
-  "Dam koto? Cash on delivery hobe?",
-  "Ami ekta order korte chai",
+  "ক্যাশ অন ডেলিভারি হবে?",
+  "আমি একটি অর্ডার করতে চাই",
 ];
 
-function SandboxChatBody({ publicKey, workspaceName }: { publicKey: string; workspaceName: string }) {
+const SAMPLE_PROMPTS_EN = [
+  "How much is it? Delivery charge inside Dhaka?",
+  "Is cash on delivery available?",
+  "I want to place an order",
+];
+
+function SandboxChatBody({ publicKey, workspaceName, lang = "en" }: { publicKey: string; workspaceName: string; lang?: Lang }) {
+  const bn = lang === "bn";
   const router = useRouter();
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -29,7 +37,9 @@ function SandboxChatBody({ publicKey, workspaceName }: { publicKey: string; work
     {
       id: "welcome",
       role: "AI",
-      content: `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে প্রোডাক্টের দাম জিজ্ঞেস করুন অথবা নাম, ফোন ও ঠিকানা দিয়ে একটি টেস্ট অর্ডার করে দেখুন।`,
+      content: bn
+        ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে প্রোডাক্টের দাম জিজ্ঞেস করুন অথবা নাম, ফোন ও ঠিকানা দিয়ে একটি টেস্ট অর্ডার করে দেখুন।`
+        : `Welcome! I'm ${workspaceName}'s AI assistant. Ask about products or provide your name, phone, and address to test booking an order.`,
     },
   ]);
   const visitorIdRef = useRef(`sandbox_${publicKey.slice(-10)}_${Date.now().toString(36)}`);
@@ -142,14 +152,14 @@ function SandboxChatBody({ publicKey, workspaceName }: { publicKey: string; work
         )}
         {sending && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI উত্তর লিখছে…
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {bn ? "AI উত্তর লিখছে…" : "AI is typing…"}
           </div>
         )}
       </div>
 
       <div className="border-t bg-card p-3">
         <div className="mb-2.5 flex flex-wrap gap-1.5">
-          {SAMPLE_PROMPTS.map((q) => (
+          {(bn ? SAMPLE_PROMPTS_BN : SAMPLE_PROMPTS_EN).map((q) => (
             <button
               key={q}
               type="button"
@@ -171,7 +181,7 @@ function SandboxChatBody({ publicKey, workspaceName }: { publicKey: string; work
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="কাস্টমার সেজে মেসেজ লিখুন (বাংলা / Banglish / English)…"
+            placeholder={bn ? "কাস্টমার সেজে মেসেজ লিখুন…" : "Type a test message as a customer…"}
             disabled={sending}
           />
           <Button type="submit" size="icon" disabled={sending || !input.trim()} aria-label="Send test message">
@@ -184,7 +194,8 @@ function SandboxChatBody({ publicKey, workspaceName }: { publicKey: string; work
 }
 
 /** Inline "পরীক্ষা করে দেখুন / Test Your AI" card shown directly on /dashboard. */
-export function SandboxChatPanel({ publicKey, workspaceName }: { publicKey: string; workspaceName: string }) {
+export function SandboxChatPanel({ publicKey, workspaceName, lang = "en" }: { publicKey: string; workspaceName: string; lang?: Lang }) {
+  const bn = lang === "bn";
   return (
     <Card className="flex h-[440px] flex-col overflow-hidden border-indigo-500/30">
       <CardHeader className="border-b pb-3">
@@ -192,14 +203,16 @@ export function SandboxChatPanel({ publicKey, workspaceName }: { publicKey: stri
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400">
             <Sparkles className="h-4 w-4" />
           </span>
-          <span>পরীক্ষা করে দেখুন · Test Your AI</span>
+          <span>{bn ? "পরীক্ষা করে দেখুন" : "Test Your AI"}</span>
         </CardTitle>
         <CardDescription>
-          আসল কাস্টমারদের ডিস্টার্ব না করে এখানেই আপনার AI বটের সাথে চ্যাট করে অর্ডার টেস্ট করুন।
+          {bn
+            ? "আসল কাস্টমারদের ডিস্টার্ব না করে এখানেই আপনার AI বটের সাথে চ্যাট করে অর্ডার টেস্ট করুন।"
+            : "Chat with your AI bot right here to test answers and order booking before going live."}
         </CardDescription>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 p-0">
-        <SandboxChatBody publicKey={publicKey} workspaceName={workspaceName} />
+        <SandboxChatBody publicKey={publicKey} workspaceName={workspaceName} lang={lang} />
       </CardContent>
     </Card>
   );
@@ -209,12 +222,15 @@ export function SandboxChatPanel({ publicKey, workspaceName }: { publicKey: stri
 export function SandboxChat({
   publicKey,
   workspaceName,
+  lang = "en",
   trigger,
 }: {
   publicKey: string;
   workspaceName: string;
+  lang?: Lang;
   trigger?: React.ReactNode;
 }) {
+  const bn = lang === "bn";
   const [open, setOpen] = useState(false);
 
   return (
@@ -222,7 +238,7 @@ export function SandboxChat({
       <SheetTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
-            <Sparkles className="h-4 w-4 text-indigo-400" /> Test Your AI
+            <Sparkles className="h-4 w-4 text-indigo-400" /> {bn ? "পরীক্ষা করে দেখুন" : "Test Your AI"}
           </Button>
         )}
       </SheetTrigger>
@@ -232,14 +248,16 @@ export function SandboxChat({
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400">
               <Bot className="h-4 w-4" />
             </span>
-            পরীক্ষা করে দেখুন · {workspaceName}
+            {bn ? `পরীক্ষা করে দেখুন · ${workspaceName}` : `Test Your AI · ${workspaceName}`}
           </SheetTitle>
           <SheetDescription>
-            আসল কাস্টমারদের ডিস্টার্ব না করে এখানেই আপনার AI বটের উত্তর ও অর্ডার নেওয়া পরীক্ষা করুন।
+            {bn
+              ? "আসল কাস্টমারদের ডিস্টার্ব না করে এখানেই আপনার AI বটের উত্তর ও অর্ডার নেওয়া পরীক্ষা করুন।"
+              : "Test your AI bot's replies and order booking here without messaging real customers."}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1">
-          <SandboxChatBody publicKey={publicKey} workspaceName={workspaceName} />
+          <SandboxChatBody publicKey={publicKey} workspaceName={workspaceName} lang={lang} />
         </div>
       </SheetContent>
     </Sheet>

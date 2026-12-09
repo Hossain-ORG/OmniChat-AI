@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { cancelMetaPageSelectionAction, connectSelectedMetaPagesAction } from "@/server/actions/channels";
+import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface PickableMetaPage {
@@ -19,7 +20,8 @@ export interface PickableMetaPage {
   instagram: { id: string; username: string | null } | null;
 }
 
-export function MetaPagePicker({ pages }: { pages: PickableMetaPage[] }) {
+export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage[]; lang?: Lang }) {
+  const bn = lang === "bn";
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>(() =>
     pages.filter((p) => p.alreadyConnected).map((p) => p.id),
@@ -32,13 +34,13 @@ export function MetaPagePicker({ pages }: { pages: PickableMetaPage[] }) {
 
   function handleConnect() {
     if (selected.length === 0) {
-      toast.error("কমপক্ষে ১টি Facebook Page সিলেক্ট করুন।");
+      toast.error(bn ? "কমপক্ষে ১টি Facebook Page সিলেক্ট করুন।" : "Select at least one Facebook Page.");
       return;
     }
     startTransition(async () => {
       const res = await connectSelectedMetaPagesAction({ pageIds: selected });
       if (res.ok) {
-        toast.success(res.message ?? "Connected!");
+        toast.success(res.message ?? (bn ? "কানেক্ট হয়েছে!" : "Connected!"));
         router.replace("/dashboard/channels");
         router.refresh();
       } else {
@@ -60,10 +62,14 @@ export function MetaPagePicker({ pages }: { pages: PickableMetaPage[] }) {
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <Badge variant="brand">Step 2 of 2</Badge>
-            <CardTitle className="mt-2 text-lg text-white">Select Facebook Page(s) to Connect</CardTitle>
-            <CardDescription lang="bn">
-              আপনার যে পেজগুলোতে AI বট চালু করতে চান শুধু সেগুলো টিক দিন।
+            <Badge variant="brand">{bn ? "ধাপ ২ / ২" : "Step 2 of 2"}</Badge>
+            <CardTitle className="mt-2 text-lg text-white">
+              {bn ? "কানেক্ট করার জন্য Facebook পেজ সিলেক্ট করুন" : "Select Facebook Page(s) to Connect"}
+            </CardTitle>
+            <CardDescription>
+              {bn
+                ? "আপনার যে পেজগুলোতে AI বট চালু করতে চান শুধু সেগুলো টিক দিন।"
+                : "Tick only the Pages where you want the AI assistant to reply."}
             </CardDescription>
           </div>
           <Button type="button" variant="ghost" size="icon" onClick={handleCancel} disabled={pending} aria-label="Cancel selection">
@@ -125,11 +131,13 @@ export function MetaPagePicker({ pages }: { pages: PickableMetaPage[] }) {
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <Button type="button" variant="outline" onClick={handleCancel} disabled={pending}>
-            Cancel
+            {bn ? "বাতিল" : "Cancel"}
           </Button>
           <Button type="button" onClick={handleConnect} disabled={pending || selected.length === 0}>
             {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Connect {selected.length > 0 ? `(${selected.length})` : ""} Selected Page{selected.length === 1 ? "" : "s"}
+            {bn
+              ? `সিলেক্ট করা (${selected.length}) পেজ কানেক্ট করুন`
+              : `Connect ${selected.length > 0 ? `(${selected.length})` : ""} Selected Page${selected.length === 1 ? "" : "s"}`}
           </Button>
         </div>
       </CardContent>

@@ -55,8 +55,8 @@ export function CreditAdjustDialog({
         if (next) form.reset(defaults);
       }}
     >
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
           <DialogTitle>Adjust credits</DialogTitle>
           <DialogDescription>
             {workspace.name} · balance {formatNumber(workspace.freeCredits + workspace.paidCredits)} ({formatNumber(workspace.freeCredits)} free,{" "}
@@ -64,7 +64,8 @@ export function CreditAdjustDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
+            <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-6 py-4">
             <FormField
               control={form.control}
               name="direction"
@@ -137,7 +138,8 @@ export function CreditAdjustDialog({
                 </FormItem>
               )}
             />
-            <DialogFooter>
+            </div>
+            <DialogFooter className="shrink-0 border-t border-white/[0.08] bg-background/95 px-6 py-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>

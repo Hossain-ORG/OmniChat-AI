@@ -14,7 +14,7 @@ import { chunkText } from "@/lib/utils";
 // ---------------------------------------------------------------------------
 
 export type MetaWebhookPayload = z.infer<typeof metaWebhookPayloadSchema>;
-type MetaAttachment = { type: string };
+type MetaAttachment = { type: string; payload?: { url?: string } };
 
 export interface NormalizedMetaEvent {
   channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
@@ -23,6 +23,7 @@ export interface NormalizedMetaEvent {
   senderId: string;
   messageId: string;
   text: string;
+  imageUrls?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -59,14 +60,24 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
       if (!senderId || senderId === accountId) continue;
 
       if (event.message) {
+        const imageUrls = (event.message.attachments ?? [])
+          .filter((a) => a.type === "image" && typeof a.payload?.url === "string" && a.payload.url.length > 0)
+          .map((a) => a.payload!.url!);
         const text = [event.message.text?.trim(), describeAttachments(event.message.attachments)]
           .filter(Boolean)
           .join(" ")
           .trim();
         if (!text) continue;
-        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text });
+        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text, imageUrls });
       } else if (event.postback) {
-        const text = (event.postback.title ?? event.postback.payload ?? "").trim();
+        const title = (event.postback.title ?? "").trim();
+        const payload = (event.postback.payload ?? "").trim();
+        let text = title || payload;
+        if (payload.startsWith("ORDER_PRODUCT:")) {
+          text = `${title || "এটি নিতে চাই"} [Product ID: ${payload.slice("ORDER_PRODUCT:".length)}]`;
+        } else if (payload.startsWith("DETAILS_PRODUCT:")) {
+          text = `${title || "বিস্তারিত"} [Product ID: ${payload.slice("DETAILS_PRODUCT:".length)}]`;
+        }
         if (!text) continue;
         events.push({
           channelType,
@@ -211,23 +222,112 @@ async function graphFetch<T>(url: string, init?: RequestInit): Promise<T> {
  * Long messages are split into chunks (Messenger: 2000 chars, Instagram: 1000 chars).
  * Returns the id of the last sent message.
  */
+/** Send a Messenger typing indicator ("typing_on" | "typing_off" | "mark_seen"). Best-effort; never throws. */
+export async function sendMetaSenderAction(params: {
+  channelType: "MESSENGER" | "INSTAGRAM";
+  accessToken: string;
+  recipientId: string;
+  action: "typing_on" | "typing_off" | "mark_seen";
+}): Promise<void> {
+  if (params.channelType !== "MESSENGER") return;
+  try {
+    await graphFetch(graphUrl("me/messages", params.accessToken), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        recipient: { id: params.recipientId },
+        sender_action: params.action,
+      }),
+    });
+  } catch {
+    // Best-effort typing indicator
+  }
+}
+
+export interface MetaProductCard {
+  id: string;
+  title: string;
+  priceText: string;
+  stock: number;
+  imageUrl?: string | null;
+}
+
+/** Send a Messenger Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons. */
+export async function sendMetaProductCarousel(params: {
+  accessToken: string;
+  recipientId: string;
+  products: MetaProductCard[];
+}): Promise<void> {
+  const elements = params.products.slice(0, 10).map((p) => ({
+    title: p.title.slice(0, 80),
+    subtitle: `${p.priceText}${p.stock > 0 ? ` · স্টক: ${p.stock}` : " · স্টক শেষ"}`.slice(0, 80),
+    ...(p.imageUrl ? { image_url: p.imageUrl } : {}),
+    buttons: [
+      {
+        type: "postback",
+        title: "এটি নিতে চাই",
+        payload: `ORDER_PRODUCT:${p.id}`,
+      },
+      {
+        type: "postback",
+        title: "বিস্তারিত",
+        payload: `DETAILS_PRODUCT:${p.id}`,
+      },
+    ],
+  }));
+  if (elements.length === 0) return;
+
+  await graphFetch(graphUrl("me/messages", params.accessToken), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      recipient: { id: params.recipientId },
+      messaging_type: "RESPONSE",
+      message: {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "generic",
+            elements,
+          },
+        },
+      },
+    }),
+  });
+}
+
 export async function sendMetaTextMessage(params: {
   channelType: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   recipientId: string;
   text: string;
   messagingType?: "RESPONSE" | "UPDATE";
+  quickReplies?: string[];
 }): Promise<{ messageId: string | null }> {
   const limit = params.channelType === "INSTAGRAM" ? 1000 : 2000;
+  const chunks = chunkText(params.text, limit);
+  const quickReplies =
+    params.channelType === "MESSENGER" && params.quickReplies?.length
+      ? params.quickReplies
+          .map((q) => q.trim().slice(0, 20))
+          .filter(Boolean)
+          .slice(0, 11)
+          .map((title) => ({ content_type: "text", title, payload: title }))
+      : undefined;
+
   let lastId: string | null = null;
-  for (const chunk of chunkText(params.text, limit)) {
+  for (let i = 0; i < chunks.length; i++) {
+    const isLast = i === chunks.length - 1;
     const result = await graphFetch<{ message_id?: string }>(graphUrl("me/messages", params.accessToken), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         recipient: { id: params.recipientId },
         messaging_type: params.messagingType ?? "RESPONSE",
-        message: { text: chunk },
+        message: {
+          text: chunks[i],
+          ...(isLast && quickReplies?.length ? { quick_replies: quickReplies } : {}),
+        },
       }),
     });
     lastId = result.message_id ?? lastId;
@@ -277,27 +377,83 @@ export async function sendMetaPrivateReply(params: {
   return { recipientId: result.recipient_id ?? null, messageId: result.message_id ?? null, text };
 }
 
+/** Best-effort lookup of the customer's display name and profile photo. Never throws. */
+export async function fetchMetaUserProfile(params: {
+  channelType: "MESSENGER" | "INSTAGRAM";
+  accessToken: string;
+  userId: string;
+  pageId?: string | null;
+}): Promise<{ name: string | null; avatar: string | null }> {
+  let name: string | null = null;
+  let avatar: string | null = null;
+
+  try {
+    if (params.channelType === "INSTAGRAM") {
+      const data = await graphFetch<{ name?: string; username?: string; profile_pic?: string }>(
+        graphUrl(params.userId, params.accessToken, { fields: "name,username,profile_pic" }),
+      );
+      name = data.name ?? data.username ?? null;
+      avatar = data.profile_pic ?? null;
+      return { name, avatar };
+    }
+
+    const data = await graphFetch<{ first_name?: string; last_name?: string; name?: string; profile_pic?: string }>(
+      graphUrl(params.userId, params.accessToken, { fields: "first_name,last_name,name,profile_pic" }),
+    );
+    name = [data.first_name, data.last_name].filter(Boolean).join(" ") || data.name || null;
+    avatar = data.profile_pic ?? null;
+  } catch {
+    // Fall through to conversations participants fallback below if pageId is available
+  }
+
+  if (!avatar && params.channelType === "MESSENGER") {
+    try {
+      const pic = await graphFetch<{ data?: { url?: string } }>(
+        graphUrl(`${params.userId}/picture`, params.accessToken, { redirect: "false", type: "normal" }),
+      );
+      if (pic.data?.url) avatar = pic.data.url;
+    } catch {
+      // Best-effort only
+    }
+  }
+
+  if ((!name || !avatar) && params.channelType === "MESSENGER" && params.pageId) {
+    try {
+      const convs = await graphFetch<{
+        data?: Array<{ participants?: { data?: Array<{ id?: string; name?: string; picture?: { data?: { url?: string } } }> } }>;
+      }>(graphUrl(`${params.pageId}/conversations`, params.accessToken, { user_id: params.userId, fields: "participants{id,name,picture{url}}" }));
+      const participant = convs.data?.[0]?.participants?.data?.find((p) => p.id === params.userId);
+      if (!name && participant?.name) name = participant.name;
+      if (!avatar && participant?.picture?.data?.url) avatar = participant.picture.data.url;
+    } catch {
+      try {
+        const convs = await graphFetch<{
+          data?: Array<{ participants?: { data?: Array<{ id?: string; name?: string }> } }>;
+        }>(graphUrl(`${params.pageId}/conversations`, params.accessToken, { user_id: params.userId, fields: "participants" }));
+        const participant = convs.data?.[0]?.participants?.data?.find((p) => p.id === params.userId);
+        if (!name && participant?.name) name = participant.name;
+      } catch {
+        // Best-effort only
+      }
+    }
+  }
+
+  if (!avatar) {
+    console.warn(`[meta] Could not fetch profile_pic for ${params.channelType} user ${params.userId}`);
+  }
+
+  return { name, avatar };
+}
+
 /** Best-effort lookup of the customer's display name. Never throws. */
 export async function fetchMetaUserName(params: {
   channelType: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   userId: string;
+  pageId?: string | null;
 }): Promise<string | null> {
-  try {
-    if (params.channelType === "INSTAGRAM") {
-      const data = await graphFetch<{ name?: string; username?: string }>(
-        graphUrl(params.userId, params.accessToken, { fields: "name,username" }),
-      );
-      return data.name ?? data.username ?? null;
-    }
-    const data = await graphFetch<{ first_name?: string; last_name?: string }>(
-      graphUrl(params.userId, params.accessToken, { fields: "first_name,last_name" }),
-    );
-    const name = [data.first_name, data.last_name].filter(Boolean).join(" ");
-    return name || null;
-  } catch {
-    return null;
-  }
+  const { name } = await fetchMetaUserProfile(params);
+  return name;
 }
 
 /** Validate a Page access token without requiring `pages_read_engagement`. */

@@ -104,6 +104,7 @@ model User {
 
   memberships       Membership[]
   creditAdjustments CreditTransaction[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Workspace {
@@ -114,6 +115,7 @@ model Workspace {
   publicKey String @unique
 
   // Business profile
+  logoUrl                    String?
   language                   Language     @default(AUTO)
   businessType               BusinessType @default(PRODUCT_STORE)
   customerTone               CustomerTone @default(FRIENDLY)
@@ -160,6 +162,7 @@ model Workspace {
   orders             Order[]
   creditTransactions CreditTransaction[]
   comments           Comment[]
+  pushSubscriptions  PushSubscription[]
 }
 
 model Membership {
@@ -224,6 +227,7 @@ model Conversation {
   /// Messenger PSID / Instagram IGSID / website visitor id
   externalUserId String
   customerName   String?
+  customerAvatar String?
   humanTakeover  Boolean   @default(false)
   takeoverReason String?
   aiPausedUntil  DateTime?
@@ -355,4 +359,21 @@ model Comment {
 
   @@index([workspaceId, createdAt])
   @@index([conversationId])
+}
+
+model PushSubscription {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  endpoint    String   @unique
+  p256dh      String
+  auth        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([userId])
 }

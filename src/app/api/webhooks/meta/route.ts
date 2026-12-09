@@ -1,17 +1,17 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { handleInboundMessage, toggleDotPause } from "@/lib/chat-pipeline";
+import { handleInboundMessage } from "@/lib/chat-pipeline";
 import { handleMetaComment } from "@/lib/comment-pipeline";
 import {
-  fetchMetaUserName,
+  fetchMetaUserProfile,
   parseMetaComments,
-  parseMetaEchoDotCommands,
   parseMetaEvents,
+  sendMetaProductCarousel,
+  sendMetaSenderAction,
   sendMetaTextMessage,
   verifyMetaSignature,
   type NormalizedMetaComment,
-  type NormalizedMetaDotCommand,
   type NormalizedMetaEvent,
 } from "@/lib/meta";
 import { metaVerifyQuerySchema, metaWebhookPayloadSchema } from "@/lib/validations/meta";
@@ -58,19 +58,11 @@ export async function POST(req: NextRequest) {
   }
 
   const events = parseMetaEvents(payload.data);
-  const dotCommands = parseMetaEchoDotCommands(payload.data);
   const comments = parseMetaComments(payload.data);
 
   // Meta expects a fast 200; AI generation runs after the response is sent.
   // Comments and messages are handled independently so a slow one never blocks the other.
   after(async () => {
-    for (const cmd of dotCommands) {
-      try {
-        await processMetaDotCommand(cmd);
-      } catch (error) {
-        console.error("[meta-webhook] Failed to process dot command", cmd.messageId, error);
-      }
-    }
     for (const event of events) {
       try {
         await processMetaEvent(event);
@@ -90,18 +82,6 @@ export async function POST(req: NextRequest) {
   });
 
   return new NextResponse("EVENT_RECEIVED", { status: 200 });
-}
-
-async function processMetaDotCommand(cmd: NormalizedMetaDotCommand): Promise<void> {
-  const channel = await prisma.channel.findFirst({
-    where: { type: cmd.channelType, externalId: cmd.accountId, isActive: true },
-  });
-  if (!channel) return;
-  await toggleDotPause({
-    workspaceId: channel.workspaceId,
-    channelId: channel.id,
-    externalUserId: cmd.recipientId,
-  });
 }
 
 async function processMetaComment(comment: NormalizedMetaComment): Promise<void> {
@@ -124,14 +104,28 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     return;
   }
   const accessToken = channel.accessToken;
+  if (accessToken) {
+    // Show Messenger "..." typing indicator immediately while AI prepares the reply
+    void sendMetaSenderAction({
+      channelType: event.channelType,
+      accessToken,
+      recipientId: event.senderId,
+      action: "typing_on",
+    });
+  }
 
   const existing = await prisma.conversation.findUnique({
     where: { channelId_externalUserId: { channelId: channel.id, externalUserId: event.senderId } },
-    select: { customerName: true },
+    select: { customerName: true, customerAvatar: true },
   });
-  const customerName =
-    !existing?.customerName && accessToken
-      ? await fetchMetaUserName({ channelType: event.channelType, accessToken, userId: event.senderId })
+  const profile =
+    (!existing?.customerName || !existing?.customerAvatar) && accessToken
+      ? await fetchMetaUserProfile({
+          channelType: event.channelType,
+          accessToken,
+          userId: event.senderId,
+          pageId: channel.externalId,
+        })
       : null;
 
   const result = await handleInboundMessage({
@@ -141,15 +135,25 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     externalUserId: event.senderId,
     externalMessageId: event.messageId,
     text: event.text,
-    customerName,
-    deliver: async (text) => {
+    imageUrls: event.imageUrls,
+    customerName: profile?.name ?? null,
+    customerAvatar: profile?.avatar ?? null,
+    deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
         accessToken,
         recipientId: event.senderId,
         text,
+        quickReplies: extras?.quickReplies,
       });
+      if (event.channelType === "MESSENGER" && extras?.productCards?.length) {
+        await sendMetaProductCarousel({
+          accessToken,
+          recipientId: event.senderId,
+          products: extras.productCards,
+        }).catch((err) => console.error("[meta-webhook] Product carousel send failed:", err));
+      }
       return { externalId: sent.messageId };
     },
   });

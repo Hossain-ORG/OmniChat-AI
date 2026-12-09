@@ -13,16 +13,17 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { CreditTxBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Credits" };
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 export default async function CreditsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace } = await requireWorkspace();
   const filters = merchantCreditFilterSchema.parse(await searchParams);
   const { lang, t } = await getI18n();
+  const bn = lang === "bn";
   const c = t.credits;
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -52,25 +53,28 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <UrlFilters
+        lang={lang}
         filters={[
           {
             key: "type",
-            label: "Types",
+            label: bn ? "ধরন" : "Types",
+            allLabel: bn ? "সব ধরন" : "All types",
             options: [
-              { value: "USAGE", label: "AI usage" },
-              { value: "BONUS", label: "Welcome bonus" },
-              { value: "TOPUP", label: "Top-up" },
-              { value: "GRANT", label: "Free grant" },
-              { value: "ADMIN_GRANT", label: "Admin grant" },
-              { value: "ADMIN_DEDUCT", label: "Admin deduct" },
+              { value: "USAGE", label: bn ? "AI ব্যবহার" : "AI usage" },
+              { value: "BONUS", label: bn ? "স্বাগতম বোনাস" : "Welcome bonus" },
+              { value: "TOPUP", label: bn ? "টপ-আপ" : "Top-up" },
+              { value: "GRANT", label: bn ? "ফ্রি ক্রেডিট" : "Free grant" },
+              { value: "ADMIN_GRANT", label: bn ? "অ্যাডমিন গ্রান্ট" : "Admin grant" },
+              { value: "ADMIN_DEDUCT", label: bn ? "অ্যাডমিন কর্তন" : "Admin deduct" },
             ],
           },
           {
             key: "bucket",
-            label: "Buckets",
+            label: bn ? "ক্রেডিট ধরন" : "Buckets",
+            allLabel: bn ? "সব ক্রেডিট" : "All buckets",
             options: [
-              { value: "FREE", label: "Free credits" },
-              { value: "PAID", label: "Paid credits" },
+              { value: "FREE", label: bn ? "ফ্রি ক্রেডিট" : "Free credits" },
+              { value: "PAID", label: bn ? "পেইড ক্রেডিট" : "Paid credits" },
             ],
           },
         ]}
@@ -80,7 +84,6 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
         <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle>{c.ledger}</CardTitle>
-            <CardDescription>{c.ledgerSub}</CardDescription>
           </CardHeader>
           {ledger.length === 0 ? (
             <CardContent>
@@ -102,9 +105,15 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
                     <TableRow key={tx.id}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(tx.createdAt)}</TableCell>
                       <TableCell>
-                        <CreditTxBadge type={tx.type} />
+                        <CreditTxBadge type={tx.type} lang={lang} />
                       </TableCell>
-                      <TableCell className="max-w-[340px] truncate text-slate-300">{tx.note ?? "—"}</TableCell>
+                      <TableCell className="max-w-[340px] truncate text-slate-300">
+                        {tx.note === "AI test chat (Sandbox)"
+                          ? bn
+                            ? "AI পরীক্ষা চ্যাট (টেস্ট)"
+                            : "AI test chat (Sandbox)"
+                          : (tx.note ?? "—")}
+                      </TableCell>
                       <TableCell className={`text-right font-semibold tabular-nums ${tx.amount < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                         {tx.amount > 0 ? "+" : ""}
                         {n(tx.amount)}

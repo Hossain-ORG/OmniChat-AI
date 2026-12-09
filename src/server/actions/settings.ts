@@ -3,32 +3,42 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
+import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
+import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { emptyToNull } from "@/lib/validations/common";
 import { settingsSchema } from "@/lib/validations/settings";
 
 export async function updateSettingsAction(input: unknown): Promise<ActionResult> {
-  const { workspace } = await requireWorkspace();
+  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const bn = lang === "bn";
   const v = validate(settingsSchema, input);
   if (!v.success) return v.result;
 
   try {
+    const cleaned = emptyToNull(v.data, [
+      "logoUrl",
+      "businessDescription",
+      "paymentPolicy",
+      "returnPolicy",
+      "supportPhone",
+      "fallbackMessage",
+      "aiInstructions",
+      "commentReplyTemplate",
+    ] as const);
+
     await prisma.workspace.update({
       where: { id: workspace.id },
-      data: emptyToNull(v.data, [
-        "businessDescription",
-        "paymentPolicy",
-        "returnPolicy",
-        "supportPhone",
-        "fallbackMessage",
-        "aiInstructions",
-        "commentReplyTemplate",
-      ] as const),
+      data: cleaned,
     });
+
+    if (workspace.logoUrl && workspace.logoUrl !== cleaned.logoUrl) {
+      await deleteCloudinaryImageByUrl(workspace.logoUrl);
+    }
   } catch (error) {
     console.error("[settings] Failed to update workspace settings:", error);
-    return fail(error instanceof Error ? error.message : "Could not save settings. Please try again.");
+    return fail(error instanceof Error ? error.message : bn ? "সেটিংস সেভ করা যায়নি। আবার চেষ্টা করুন।" : "Could not save settings. Please try again.");
   }
   revalidatePath("/dashboard", "layout");
-  return { ok: true, message: "Business settings saved" };
+  return { ok: true, message: bn ? "বিজনেস সেটিংস সেভ হয়েছে" : "Business settings saved" };
 }

@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { withTopLoader } from "@/components/shared/top-loader";
 import type { ActionResult } from "@/lib/action-result";
 
 interface ActionButtonProps<P> {
@@ -28,7 +29,7 @@ export function ActionButton<P>({ action, payload, children, variant = "outline"
 
   const run = () =>
     startTransition(async () => {
-      const result = await action(payload);
+      const result = await withTopLoader(() => action(payload));
       if (result.ok) toast.success(result.message ?? "Done");
       else toast.error(result.message);
       setOpen(false);

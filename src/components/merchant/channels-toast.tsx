@@ -3,18 +3,41 @@
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import type { Lang } from "@/lib/i18n";
 
-const ERROR_MESSAGES: Record<string, string> = {
-  meta_not_configured: "META_APP_ID and META_APP_SECRET are not configured on this server.",
-  meta_cancelled: "Facebook connection was cancelled.",
-  meta_state_mismatch: "Security check expired. Please click Continue with Facebook again.",
-  meta_invalid_response: "Invalid response received from Facebook.",
-  meta_no_pages: "No Facebook Pages were found on your account. Make sure you are an admin of at least one Page.",
-  meta_failed: "Could not connect to Facebook. Please try again.",
-  no_workspace: "No active workspace found.",
+const ERROR_MESSAGES: Record<string, { en: string; bn: string }> = {
+  meta_not_configured: {
+    en: "META_APP_ID and META_APP_SECRET are not configured on this server.",
+    bn: "সার্ভারে META_APP_ID এবং META_APP_SECRET সেট করা নেই।",
+  },
+  meta_cancelled: {
+    en: "Facebook connection was cancelled.",
+    bn: "Facebook কানেকশন বাতিল করা হয়েছে।",
+  },
+  meta_state_mismatch: {
+    en: "Security check expired. Please click Continue with Facebook again.",
+    bn: "সিকিউরিটি সেশন শেষ হয়েছে। অনুগ্রহ করে আবার Continue with Facebook-এ ক্লিক করুন।",
+  },
+  meta_invalid_response: {
+    en: "Invalid response received from Facebook.",
+    bn: "Facebook থেকে সঠিক তথ্য পাওয়া যায়নি।",
+  },
+  meta_no_pages: {
+    en: "No Facebook Pages were found on your account. Make sure you are an admin of at least one Page.",
+    bn: "আপনার অ্যাকাউন্টে কোনো Facebook Page পাওয়া যায়নি। আপনি পেজের অ্যাডমিন কিনা নিশ্চিত করুন।",
+  },
+  meta_failed: {
+    en: "Could not connect to Facebook. Please try again.",
+    bn: "Facebook-এর সাথে কানেক্ট করা যায়নি। আবার চেষ্টা করুন।",
+  },
+  no_workspace: {
+    en: "No active workspace found.",
+    bn: "কোনো অ্যাক্টিভ ওয়ার্কস্পেস পাওয়া যায়নি।",
+  },
 };
 
-export function ChannelsToast() {
+export function ChannelsToast({ lang = "en" }: { lang?: Lang }) {
+  const bn = lang === "bn";
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -27,14 +50,19 @@ export function ChannelsToast() {
       const count = Number(connected);
       toast.success(
         count > 0
-          ? `${count} channel(s) connected & webhook activated automatically!`
-          : "Facebook connected. Your existing channels are up to date.",
+          ? bn
+            ? `${count}টি চ্যানেল কানেক্ট ও ওয়েবহুক চালু হয়েছে!`
+            : `${count} channel(s) connected & webhook activated automatically!`
+          : bn
+            ? "Facebook কানেক্ট সম্পন্ন হয়েছে।"
+            : "Facebook connected. Your existing channels are up to date.",
       );
     } else if (error) {
-      toast.error(ERROR_MESSAGES[error] ?? "Could not connect channel.");
+      const msg = ERROR_MESSAGES[error];
+      toast.error(msg ? (bn ? msg.bn : msg.en) : bn ? "চ্যানেল কানেক্ট করা যায়নি।" : "Could not connect channel.");
     }
     router.replace("/dashboard/channels");
-  }, [searchParams, router]);
+  }, [searchParams, router, bn]);
 
   return null;
 }

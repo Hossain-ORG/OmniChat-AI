@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
   const lookup = await getWebChannel(workspacePublicKey);
   if (!lookup.ok) return corsJson({ error: lookup.error }, { status: lookup.status });
 
+  const isSandbox = visitorId.startsWith("sandbox_");
   const result = await handleInboundMessage({
     workspaceId: lookup.channel.workspaceId,
     channelId: lookup.channel.id,
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest) {
     externalUserId: visitorId,
     text: message,
     customerName: visitorName ?? null,
+    isSandbox,
+    creditNote: isSandbox ? "AI test chat (Sandbox)" : "AI reply",
   });
 
   return corsJson({

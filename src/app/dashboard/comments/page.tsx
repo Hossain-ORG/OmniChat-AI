@@ -3,6 +3,8 @@ import { CheckCircle2, CircleSlash, Clock, MessageSquareText, Send, TriangleAler
 import type { CommentReplyStatus, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getI18n } from "@/lib/i18n-server";
+import { localDigits, type Lang } from "@/lib/i18n";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { commentFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -19,43 +21,46 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export const metadata = { title: "Comments" };
 const PAGE_SIZE = 25;
 
-function CommentStatusBadge({ status }: { status: CommentReplyStatus }) {
+function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang }) {
+  const bn = lang === "bn";
   switch (status) {
     case "REPLIED":
       return (
         <Badge variant="success">
-          <CheckCircle2 /> Replied
+          <CheckCircle2 /> {bn ? "রিপ্লাই হয়েছে" : "Replied"}
         </Badge>
       );
     case "PARTIAL":
       return (
         <Badge variant="warning">
-          <TriangleAlert /> Partly sent
+          <TriangleAlert /> {bn ? "আংশিক পাঠানো" : "Partly sent"}
         </Badge>
       );
     case "FAILED":
       return (
         <Badge variant="destructive">
-          <XCircle /> Failed
+          <XCircle /> {bn ? "ব্যর্থ" : "Failed"}
         </Badge>
       );
     case "SKIPPED":
       return (
         <Badge variant="muted">
-          <CircleSlash /> Skipped
+          <CircleSlash /> {bn ? "বাদ দেওয়া" : "Skipped"}
         </Badge>
       );
     default:
       return (
         <Badge variant="info">
-          <Clock /> Processing
+          <Clock /> {bn ? "প্রসেসিং" : "Processing"}
         </Badge>
       );
   }
 }
 
 export default async function CommentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { workspace } = await requireWorkspace();
+  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = commentFilterSchema.parse(await searchParams);
 
   const where: Prisma.CommentWhereInput = {
@@ -91,66 +96,84 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="animate-fade-up space-y-5">
       <PageHeader
-        eyebrow="Social"
-        title="Comments"
-        description="Comments on your Facebook and Instagram posts. The AI replies under each one by name and sends the details to the person's inbox."
+        eyebrow={bn ? "সোশ্যাল" : "Social"}
+        title={bn ? "কমেন্ট" : "Comments"}
+        description={
+          bn
+            ? "আপনার Facebook ও Instagram পোস্টের কমেন্টগুলো। AI নাম ধরে কমেন্টে রিপ্লাই দেয় এবং ইনবক্সে বিস্তারিত পাঠায়।"
+            : "Comments on your Facebook and Instagram posts. The AI replies under each one by name and sends the details to the person's inbox."
+        }
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total comments" value={formatNumber(totalAll)} hint="Facebook & Instagram" icon={<MessageSquareText />} tone="violet" />
-        <StatCard label="Fully replied" value={formatNumber(repliedCount)} hint="Public + Inbox sent" icon={<CheckCircle2 />} tone="emerald" />
-        <StatCard label="Partly sent" value={formatNumber(partialCount)} hint="One channel succeeded" icon={<TriangleAlert />} tone="amber" />
-        <StatCard label="Skipped / failed" value={formatNumber(skippedOrFailedCount)} hint="Spam or delivery error" icon={<CircleSlash />} tone={skippedOrFailedCount ? "rose" : "sky"} />
+        <StatCard label={bn ? "মোট কমেন্ট" : "Total comments"} value={n(totalAll)} hint="Facebook & Instagram" icon={<MessageSquareText />} tone="violet" />
+        <StatCard label={bn ? "সম্পূর্ণ রিপ্লাই" : "Fully replied"} value={n(repliedCount)} hint={bn ? "পাবলিক + ইনবক্স পাঠানো" : "Public + Inbox sent"} icon={<CheckCircle2 />} tone="emerald" />
+        <StatCard label={bn ? "আংশিক পাঠানো" : "Partly sent"} value={n(partialCount)} hint={bn ? "একটিতে সফল" : "One channel succeeded"} icon={<TriangleAlert />} tone="amber" />
+        <StatCard label={bn ? "বাদ / ব্যর্থ" : "Skipped / failed"} value={n(skippedOrFailedCount)} hint={bn ? "স্প্যাম বা এরর" : "Spam or delivery error"} icon={<CircleSlash />} tone={skippedOrFailedCount ? "rose" : "sky"} />
       </div>
 
       {off && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
-          <span>Comment replies are turned off.</span>
+          <span>{bn ? "কমেন্ট অটো-রিপ্লাই বন্ধ করা আছে।" : "Comment replies are turned off."}</span>
           <Button asChild size="sm" variant="outline">
-            <Link href="/dashboard/settings">Turn on in settings</Link>
+            <Link href="/dashboard/settings">{bn ? "সেটিংস থেকে চালু করুন" : "Turn on in settings"}</Link>
           </Button>
         </div>
       )}
       <UrlFilters
+        lang={lang}
         searchKey="q"
-        searchPlaceholder="Search commenter or text…"
+        searchPlaceholder={bn ? "কমেন্টকারী বা লেখা খুঁজুন…" : "Search commenter or text…"}
         filters={[
           {
             key: "status",
-            label: "Statuses",
+            label: bn ? "অবস্থা" : "Statuses",
+            allLabel: bn ? "সব অবস্থা" : "All statuses",
             options: [
-              { value: "REPLIED", label: "Replied" },
-              { value: "PARTIAL", label: "Partly sent" },
-              { value: "FAILED", label: "Failed" },
-              { value: "SKIPPED", label: "Skipped" },
+              { value: "REPLIED", label: bn ? "রিপ্লাই হয়েছে" : "Replied" },
+              { value: "PARTIAL", label: bn ? "আংশিক পাঠানো" : "Partly sent" },
+              { value: "FAILED", label: bn ? "ব্যর্থ" : "Failed" },
+              { value: "SKIPPED", label: bn ? "বাদ দেওয়া" : "Skipped" },
             ],
           },
-          { key: "channel", label: "Channels", options: [{ value: "MESSENGER", label: "Facebook" }, { value: "INSTAGRAM", label: "Instagram" }] },
+          {
+            key: "channel",
+            label: bn ? "চ্যানেল" : "Channels",
+            allLabel: bn ? "সব চ্যানেল" : "All channels",
+            options: [
+              { value: "MESSENGER", label: "Facebook" },
+              { value: "INSTAGRAM", label: "Instagram" },
+            ],
+          },
         ]}
       />
 
       {comments.length === 0 ? (
         <EmptyState
           icon={<MessageSquareText />}
-          title="No comments yet"
-          description="Connect your Facebook Page in Channels. New comments on your posts will show up here automatically."
+          title={bn ? "এখনো কোনো কমেন্ট নেই" : "No comments yet"}
+          description={
+            bn
+              ? "চ্যানেল পেজ থেকে Facebook পেজ কানেক্ট করুন। পোস্টে নতুন কমেন্ট এলে এখানে অটোমেটিক দেখা যাবে।"
+              : "Connect your Facebook Page in Channels. New comments on your posts will show up here automatically."
+          }
         />
       ) : (
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Comment</TableHead>
-                <TableHead>Public reply</TableHead>
-                <TableHead>Inbox message</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{bn ? "কমেন্ট" : "Comment"}</TableHead>
+                <TableHead>{bn ? "পাবলিক রিপ্লাই" : "Public reply"}</TableHead>
+                <TableHead>{bn ? "ইনবক্স মেসেজ" : "Inbox message"}</TableHead>
+                <TableHead>{bn ? "অবস্থা" : "Status"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="align-top">
               {comments.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="max-w-[260px]">
-                    <p className="font-medium">{c.authorName ?? "Unknown"}</p>
+                    <p className="font-medium">{c.authorName ?? (bn ? "অজানা" : "Unknown")}</p>
                     <p className="mt-0.5 whitespace-pre-wrap text-sm text-slate-200">{c.text}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <ChannelBadge type={c.channel.type} />
@@ -164,12 +187,12 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
                     {c.inboxMessage ? <p className="line-clamp-5 whitespace-pre-wrap">{c.inboxMessage}</p> : <span className="text-muted-foreground">—</span>}
                     {c.conversationId && (
                       <Link href={`/dashboard/inbox?c=${c.conversationId}`} className="mt-1.5 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                        <Send className="h-3 w-3" /> Open chat →
+                        <Send className="h-3 w-3" /> {bn ? "চ্যাট দেখুন →" : "Open chat →"}
                       </Link>
                     )}
                   </TableCell>
                   <TableCell className="max-w-[220px]">
-                    <CommentStatusBadge status={c.status} />
+                    <CommentStatusBadge status={c.status} lang={lang} />
                     {c.note && <p className="mt-1.5 text-xs text-muted-foreground">{c.note}</p>}
                   </TableCell>
                 </TableRow>

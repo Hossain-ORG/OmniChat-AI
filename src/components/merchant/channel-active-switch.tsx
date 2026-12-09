@@ -4,9 +4,21 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
+import type { Lang } from "@/lib/i18n";
 import { toggleChannelAction } from "@/server/actions/channels";
 
-export function ChannelActiveSwitch({ id, name, isActive }: { id: string; name: string; isActive: boolean }) {
+export function ChannelActiveSwitch({
+  id,
+  name,
+  isActive,
+  lang = "en",
+}: {
+  id: string;
+  name: string;
+  isActive: boolean;
+  lang?: Lang;
+}) {
+  const bn = lang === "bn";
   const [checked, setChecked] = useState(isActive);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -30,7 +42,7 @@ export function ChannelActiveSwitch({ id, name, isActive }: { id: string; name: 
           });
         }}
       />
-      <span>{checked ? "Active" : "Paused"}</span>
+      <span>{checked ? (bn ? "চালু" : "Active") : bn ? "বন্ধ" : "Paused"}</span>
     </label>
   );
 }

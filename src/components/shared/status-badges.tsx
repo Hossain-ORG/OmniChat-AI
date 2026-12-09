@@ -2,6 +2,7 @@ import type { ChannelType, CreditTxType, OrderStatus, WorkspaceStatus } from "@p
 import { Ban, CheckCircle2, Clock, Globe, XCircle } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "./brand-icons";
 import { Badge } from "@/components/ui/badge";
+import type { Lang } from "@/lib/i18n";
 
 export const CHANNEL_LABEL: Record<ChannelType, string> = { MESSENGER: "Messenger", INSTAGRAM: "Instagram", WEB: "Website" };
 
@@ -57,16 +58,16 @@ export function WorkspaceStatusBadge({ status }: { status: WorkspaceStatus }) {
   );
 }
 
-const TX_LABEL: Record<CreditTxType, { label: string; variant: "muted" | "success" | "info" | "brand" | "destructive" }> = {
-  USAGE: { label: "AI usage", variant: "muted" },
-  TOPUP: { label: "Top-up", variant: "success" },
-  GRANT: { label: "Free grant", variant: "info" },
-  BONUS: { label: "Welcome bonus", variant: "info" },
-  ADMIN_GRANT: { label: "Admin grant", variant: "brand" },
-  ADMIN_DEDUCT: { label: "Admin deduct", variant: "destructive" },
+const TX_LABEL: Record<CreditTxType, { label: string; bnLabel: string; variant: "muted" | "success" | "info" | "brand" | "destructive" }> = {
+  USAGE: { label: "AI usage", bnLabel: "AI ব্যবহার", variant: "muted" },
+  TOPUP: { label: "Top-up", bnLabel: "টপ-আপ", variant: "success" },
+  GRANT: { label: "Free grant", bnLabel: "ফ্রি ক্রেডিট", variant: "info" },
+  BONUS: { label: "Welcome bonus", bnLabel: "স্বাগতম বোনাস", variant: "info" },
+  ADMIN_GRANT: { label: "Admin grant", bnLabel: "অ্যাডমিন গ্রান্ট", variant: "brand" },
+  ADMIN_DEDUCT: { label: "Admin deduct", bnLabel: "অ্যাডমিন কর্তন", variant: "destructive" },
 };
 
-export function CreditTxBadge({ type }: { type: CreditTxType }) {
+export function CreditTxBadge({ type, lang = "en" }: { type: CreditTxType; lang?: Lang }) {
   const t = TX_LABEL[type];
-  return <Badge variant={t.variant}>{t.label}</Badge>;
+  return <Badge variant={t.variant}>{lang === "bn" ? t.bnLabel : t.label}</Badge>;
 }

@@ -6,15 +6,29 @@ import { Loader2, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { doneTopLoader, startTopLoader } from "@/components/shared/top-loader";
+import type { Lang } from "@/lib/i18n";
 
 export interface FilterDef {
   key: string;
   label: string;
+  allLabel?: string;
   options: Array<{ value: string; label: string }>;
 }
 
 /** Search box + select filters kept in the URL query string (server components read them). */
-export function UrlFilters({ filters = [], searchKey, searchPlaceholder }: { filters?: FilterDef[]; searchKey?: string; searchPlaceholder?: string }) {
+export function UrlFilters({
+  filters = [],
+  searchKey,
+  searchPlaceholder,
+  lang = "en",
+}: {
+  filters?: FilterDef[];
+  searchKey?: string;
+  searchPlaceholder?: string;
+  lang?: Lang;
+}) {
+  const bn = lang === "bn";
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -28,8 +42,13 @@ export function UrlFilters({ filters = [], searchKey, searchPlaceholder }: { fil
       else next.set(k, v);
     }
     next.delete("page");
+    startTopLoader();
     startTransition(() => router.push(`${pathname}${next.size ? `?${next}` : ""}`));
   };
+
+  useEffect(() => {
+    if (!pending) doneTopLoader();
+  }, [pending, params]);
 
   useEffect(() => {
     if (!searchKey) return;
@@ -56,7 +75,7 @@ export function UrlFilters({ filters = [], searchKey, searchPlaceholder }: { fil
             <SelectValue placeholder={f.label} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All {f.label.toLowerCase()}</SelectItem>
+            <SelectItem value="ALL">{f.allLabel ?? (bn ? `সব ${f.label}` : `All ${f.label.toLowerCase()}`)}</SelectItem>
             {f.options.map((o) => (
               <SelectItem key={o.value} value={o.value}>
                 {o.label}
@@ -71,10 +90,11 @@ export function UrlFilters({ filters = [], searchKey, searchPlaceholder }: { fil
           size="sm"
           onClick={() => {
             setQuery("");
+            startTopLoader();
             startTransition(() => router.push(pathname));
           }}
         >
-          <X /> Reset
+          <X /> {bn ? "রিসেট" : "Reset"}
         </Button>
       )}
       {pending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}

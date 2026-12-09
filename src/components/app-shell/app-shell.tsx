@@ -29,6 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
+import { HumanAlertWatcher } from "@/components/app-shell/human-alert-watcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -107,6 +108,7 @@ export interface ShellUser {
 
 export interface ShellWorkspace {
   name: string;
+  logoUrl?: string | null;
   freeCredits: number;
   paidCredits: number;
 }
@@ -169,7 +171,7 @@ function NavLinks({ sections, unread, t, lang, onNavigate }: { sections: NavSect
   );
 }
 
-function SidebarBody({ variant, workspace, unread = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, unread = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -181,36 +183,10 @@ function SidebarBody({ variant, workspace, unread = 0, lang, onNavigate }: Pick<
         )}
       </div>
 
-      {variant === "merchant" && workspace && (
-        <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
-          <div aria-hidden className="absolute -right-6 -top-8 h-20 w-20 rounded-full bg-[#8b5cff]/30 blur-2xl" />
-          <p className="relative text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.bar.workspace}</p>
-          <p className="relative truncate text-sm font-semibold text-white">{workspace.name}</p>
-        </div>
-      )}
-
       <NavLinks sections={sections} unread={unread} t={t} lang={lang} onNavigate={onNavigate} />
 
-      <div className="mt-auto rounded-2xl border border-white/[0.07] bg-gradient-to-br from-[#1a7bff]/15 via-[#8b5cff]/10 to-[#ff4f8b]/10 p-4">
-        <p className="text-sm font-semibold text-white">{variant === "admin" ? "OmniChat AI" : t.nav.channels}</p>
-        <p className="mt-1 text-xs leading-relaxed text-slate-400">
-          {variant === "admin"
-            ? lang === "bn"
-              ? "সব মার্চেন্ট, অর্ডার ও ক্রেডিট এক জায়গা থেকে নিয়ন্ত্রণ করুন।"
-              : "Control every merchant, order and credit from one place."
-            : lang === "bn"
-              ? "Messenger ও Instagram কানেক্ট করে কমেন্ট + ইনবক্স অটোমেট করুন।"
-              : "Connect Messenger & Instagram to automate comments + inbox."}
-        </p>
-        {variant === "merchant" && (
-          <Link
-            href="/dashboard/channels"
-            onClick={onNavigate}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/15"
-          >
-            <Plug className="h-3.5 w-3.5" /> {t.channels.tabGuide}
-          </Link>
-        )}
+      <div className="mt-auto border-t border-white/[0.06] pt-4">
+        <LanguageToggle lang={lang} />
       </div>
     </div>
   );
@@ -230,24 +206,32 @@ function LanguageToggle({ lang }: { lang: Lang }) {
     <div
       role="group"
       aria-label="Language"
-      className={cn("flex items-center rounded-full border border-white/10 bg-white/[0.04] p-0.5 text-xs font-semibold", pending && "opacity-60")}
+      className={cn(
+        "grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1 text-xs font-semibold",
+        pending && "opacity-60",
+      )}
     >
-      <Languages className="ml-2 mr-1 hidden h-3.5 w-3.5 text-slate-400 sm:block" />
-      {(["bn", "en"] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          disabled={pending}
-          aria-pressed={lang === l}
-          onClick={() => choose(l)}
-          className={cn(
-            "rounded-full px-2.5 py-1 transition-all",
-            lang === l ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow" : "text-slate-400 hover:text-white",
-          )}
-        >
-          {l === "bn" ? "বাংলা" : "EN"}
-        </button>
-      ))}
+      {(["bn", "en"] as const).map((l) => {
+        const active = lang === l;
+        return (
+          <button
+            key={l}
+            type="button"
+            disabled={pending}
+            aria-pressed={active}
+            onClick={() => choose(l)}
+            className={cn(
+              "flex items-center justify-center gap-1.5 rounded-lg py-2 transition-all",
+              active
+                ? "bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] text-white shadow-sm"
+                : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
+            )}
+          >
+            <Languages className="h-3.5 w-3.5 opacity-80" />
+            <span>{l === "bn" ? "বাংলা" : "English"}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -381,8 +365,13 @@ function AccountMenu({ user, variant, lang }: { user: ShellUser; variant: "merch
   );
 }
 
-function TopBar(props: Omit<AppShellProps, "children"> & { onMenu: ReactNode }) {
-  const { variant, user, workspace, unread = 0, lang, allowTestCredits, onMenu } = props;
+function TopBar(
+  props: Omit<AppShellProps, "children"> & {
+    onMenu: ReactNode;
+    onUnreadChange?: (count: number) => void;
+  },
+) {
+  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -408,22 +397,7 @@ function TopBar(props: Omit<AppShellProps, "children"> & { onMenu: ReactNode }) 
         </div>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          {variant === "merchant" && (
-            <Link
-              href="/dashboard/inbox"
-              aria-label={`${unread} ${t.bar.unread}`}
-              title={`${localDigits(unread, lang)} ${t.bar.unread}`}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white"
-            >
-              <Inbox className="h-4 w-4" />
-              {unread > 0 && (
-                <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-[#06070b]">
-                  {localDigits(unread > 99 ? "99+" : unread, lang)}
-                </span>
-              )}
-            </Link>
-          )}
-          <LanguageToggle lang={lang} />
+          {variant === "merchant" && <HumanAlertWatcher lang={lang} onUnreadChange={onUnreadChange} />}
           {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} allowTestCredits={allowTestCredits} />}
           <AccountMenu user={user} variant={variant} lang={lang} />
         </div>
@@ -434,7 +408,9 @@ function TopBar(props: Omit<AppShellProps, "children"> & { onMenu: ReactNode }) 
 
 export function AppShell(props: AppShellProps) {
   const [open, setOpen] = useState(false);
+  const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
   const t = DICTS[props.lang];
+  const effectiveUnread = liveUnread || props.unread || 0;
   const menu = (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -450,7 +426,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -458,10 +434,10 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} />
+        <SidebarBody {...props} unread={effectiveUnread} />
       </aside>
       <div className="min-w-0 flex-1">
-        <TopBar {...props} onMenu={menu} />
+        <TopBar {...props} onMenu={menu} onUnreadChange={setLiveUnread} />
         <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{props.children}</main>
       </div>
     </div>

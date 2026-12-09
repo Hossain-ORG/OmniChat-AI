@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import type { FieldErrors, FieldValues, Path, UseFormReturn } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
+import { doneTopLoader } from "@/components/shared/top-loader";
 
 /**
  * Smoothly scroll to and focus the first invalid field in the active form.
@@ -39,6 +40,10 @@ export function scrollToFirstError(fieldNames?: string[]): void {
   });
 }
 
+export function isBanglaClient(): boolean {
+  return typeof document !== "undefined" && /(?:^|;\s*)lang=bn(?:;|$)/.test(document.cookie);
+}
+
 /**
  * Use as the second argument to `form.handleSubmit(onValid, onInvalid)` so client-side
  * validation errors show a toast and scroll smoothly into view.
@@ -46,10 +51,13 @@ export function scrollToFirstError(fieldNames?: string[]): void {
 export function handleInvalidForm<TFieldValues extends FieldValues>(errors: FieldErrors<TFieldValues>): void {
   const keys = Object.keys(errors);
   const first = keys[0] ? errors[keys[0] as keyof TFieldValues] : undefined;
+  const bn = isBanglaClient();
   const msg =
     first && typeof first === "object" && "message" in first && typeof first.message === "string"
       ? first.message
-      : "Please fix the highlighted fields.";
+      : bn
+        ? "অনুগ্রহ করে লাল চিহ্নিত ঘরগুলো ঠিক করুন।"
+        : "Please fix the highlighted fields.";
   toast.error(msg);
   scrollToFirstError(keys);
 }
@@ -61,10 +69,12 @@ export function handleInvalidForm<TFieldValues extends FieldValues>(errors: Fiel
 export function handleActionResult<TFieldValues extends FieldValues, TContext, TTransformed>(
   result: ActionResult<unknown>,
   form?: UseFormReturn<TFieldValues, TContext, TTransformed>,
-  successFallback = "Saved",
+  successFallback?: string,
 ): boolean {
+  doneTopLoader();
+  const bn = isBanglaClient();
   if (result.ok) {
-    toast.success(result.message ?? successFallback);
+    toast.success(result.message ?? successFallback ?? (bn ? "সংরক্ষণ করা হয়েছে" : "Saved"));
     return true;
   }
   const errorKeys: string[] = [];

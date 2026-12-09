@@ -3,6 +3,8 @@ import { CheckCircle2, CircleDollarSign, Clock, MapPin, Phone, ReceiptText } fro
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getI18n } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,7 +22,9 @@ export const metadata = { title: "Orders" };
 const PAGE_SIZE = 25;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { workspace } = await requireWorkspace();
+  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = merchantOrderFilterSchema.parse(await searchParams);
 
   const qNum = Number(filters.q);
@@ -52,46 +56,95 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="animate-fade-up space-y-5">
-      <PageHeader eyebrow="Sales" title="Orders" description="Orders booked by the AI across all channels. Cancelling an order restores stock automatically." />
+      <PageHeader
+        eyebrow={bn ? "বিক্রয়" : "Sales"}
+        title={bn ? "অর্ডার" : "Orders"}
+        description={
+          bn
+            ? "সব চ্যানেল থেকে AI-এর নেওয়া অর্ডার। অর্ডার ক্যানসেল করলে স্টক অটোমেটিক ফিরে আসে।"
+            : "Orders booked by the AI across all channels. Cancelling an order restores stock automatically."
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total orders" value={formatNumber(totalOrders)} hint="All channels" icon={<ReceiptText />} tone="brand" />
-        <StatCard label="Pending confirmation" value={formatNumber(pendingOrders)} hint="Awaiting team call" icon={<Clock />} tone="amber" />
-        <StatCard label="Confirmed orders" value={formatNumber(confirmedOrders)} hint="Ready for delivery" icon={<CheckCircle2 />} tone="emerald" />
-        <StatCard label="Gross revenue" value={formatMoney(revenueAgg._sum.total ?? 0, workspace.currency)} hint="Excludes cancelled" icon={<CircleDollarSign />} tone="violet" />
+        <StatCard label={bn ? "মোট অর্ডার" : "Total orders"} value={n(totalOrders)} hint={bn ? "সব চ্যানেল" : "All channels"} icon={<ReceiptText />} tone="brand" />
+        <StatCard label={bn ? "পেন্ডিং কনফার্মেশন" : "Pending confirmation"} value={n(pendingOrders)} hint={bn ? "টিম কলের অপেক্ষায়" : "Awaiting team call"} icon={<Clock />} tone="amber" />
+        <StatCard label={bn ? "কনফার্মড অর্ডার" : "Confirmed orders"} value={n(confirmedOrders)} hint={bn ? "ডেলিভারির জন্য প্রস্তুত" : "Ready for delivery"} icon={<CheckCircle2 />} tone="emerald" />
+        <StatCard
+          label={bn ? "মোট বিক্রয়" : "Gross revenue"}
+          value={localDigits(formatMoney(revenueAgg._sum.total ?? 0, workspace.currency), lang)}
+          hint={bn ? "ক্যানসেল বাদে" : "Excludes cancelled"}
+          icon={<CircleDollarSign />}
+          tone="violet"
+        />
       </div>
 
       <UrlFilters
+        lang={lang}
         searchKey="q"
-        searchPlaceholder="Search customer, phone, or #order…"
+        searchPlaceholder={bn ? "কাস্টমার, ফোন বা #অর্ডার খুঁজুন…" : "Search customer, phone, or #order…"}
         filters={[
-          { key: "status", label: "Statuses", options: [{ value: "PENDING", label: "Pending" }, { value: "CONFIRMED", label: "Confirmed" }, { value: "CANCELLED", label: "Cancelled" }] },
-          { key: "channel", label: "Channels", options: [{ value: "MESSENGER", label: "Messenger" }, { value: "INSTAGRAM", label: "Instagram" }, { value: "WEB", label: "Website" }] },
-          { key: "area", label: "Delivery areas", options: [{ value: "INSIDE_DHAKA", label: "Inside Dhaka" }, { value: "OUTSIDE_DHAKA", label: "Outside Dhaka" }] },
+          {
+            key: "status",
+            label: bn ? "অবস্থা" : "Statuses",
+            allLabel: bn ? "সব অবস্থা" : "All statuses",
+            options: [
+              { value: "PENDING", label: bn ? "পেন্ডিং" : "Pending" },
+              { value: "CONFIRMED", label: bn ? "কনফার্মড" : "Confirmed" },
+              { value: "CANCELLED", label: bn ? "ক্যানসেল" : "Cancelled" },
+            ],
+          },
+          {
+            key: "channel",
+            label: bn ? "চ্যানেল" : "Channels",
+            allLabel: bn ? "সব চ্যানেল" : "All channels",
+            options: [
+              { value: "MESSENGER", label: "Messenger" },
+              { value: "INSTAGRAM", label: "Instagram" },
+              { value: "WEB", label: bn ? "ওয়েবসাইট" : "Website" },
+            ],
+          },
+          {
+            key: "area",
+            label: bn ? "এলাকা" : "Delivery areas",
+            allLabel: bn ? "সব এলাকা" : "All areas",
+            options: [
+              { value: "INSIDE_DHAKA", label: bn ? "ঢাকার ভেতরে" : "Inside Dhaka" },
+              { value: "OUTSIDE_DHAKA", label: bn ? "ঢাকার বাইরে" : "Outside Dhaka" },
+            ],
+          },
         ]}
       />
 
       {orders.length === 0 ? (
-        <EmptyState icon={<ReceiptText />} title="No orders found" description="When a customer gives their name, phone, address and product, the AI books the order here." />
+        <EmptyState
+          icon={<ReceiptText />}
+          title={bn ? "কোনো অর্ডার পাওয়া যায়নি" : "No orders found"}
+          description={
+            bn
+              ? "কাস্টমার নাম, ফোন, ঠিকানা ও পণ্য দিলে AI এখানে অর্ডার বুক করে রাখে।"
+              : "When a customer gives their name, phone, address and product, the AI books the order here."
+          }
+        />
       ) : (
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Delivery address</TableHead>
-                <TableHead>Items</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{bn ? "অর্ডার" : "Order"}</TableHead>
+                <TableHead>{bn ? "কাস্টমার" : "Customer"}</TableHead>
+                <TableHead>{bn ? "ডেলিভারি ঠিকানা" : "Delivery address"}</TableHead>
+                <TableHead>{bn ? "পণ্যসমূহ" : "Items"}</TableHead>
+                <TableHead>{bn ? "মোট" : "Total"}</TableHead>
+                <TableHead>{bn ? "মাধ্যম" : "Source"}</TableHead>
+                <TableHead>{bn ? "অবস্থা" : "Status"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="align-top">
               {orders.map((o) => (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <p className="font-semibold">#{o.orderNumber}</p>
+                    <p className="font-semibold">#{localDigits(o.orderNumber, lang)}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
                   </TableCell>
                   <TableCell>
@@ -105,7 +158,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <MapPin className="mt-0.5 h-3 w-3 shrink-0" /> {o.address}
                     </p>
                     <Badge variant="muted" className="mt-1.5">
-                      {o.deliveryArea === "INSIDE_DHAKA" ? "Inside Dhaka" : "Outside Dhaka"}
+                      {o.deliveryArea === "INSIDE_DHAKA" ? (bn ? "ঢাকার ভেতরে" : "Inside Dhaka") : bn ? "ঢাকার বাইরে" : "Outside Dhaka"}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs">
@@ -113,21 +166,27 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       {o.items.map((i) => (
                         <li key={i.id}>
                           {i.productTitle}
-                          {i.variant ? <span className="text-muted-foreground"> ({i.variant})</span> : null} × {i.quantity}
+                          {i.variant ? <span className="text-muted-foreground"> ({i.variant})</span> : null} × {localDigits(i.quantity, lang)}
                         </li>
                       ))}
                     </ul>
-                    {o.note && <p className="mt-1 italic text-muted-foreground">Note: {o.note}</p>}
+                    {o.note && (
+                      <p className="mt-1 italic text-muted-foreground">
+                        {bn ? "নোট:" : "Note:"} {o.note}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>
-                    <p className="font-semibold tabular-nums">{formatMoney(o.total, workspace.currency)}</p>
-                    <p className="text-xs text-muted-foreground">incl. {formatMoney(o.deliveryCharge, workspace.currency)} delivery</p>
+                    <p className="font-semibold tabular-nums">{localDigits(formatMoney(o.total, workspace.currency), lang)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {bn ? `ডেলিভারি ${localDigits(formatMoney(o.deliveryCharge, workspace.currency), lang)} সহ` : `incl. ${formatMoney(o.deliveryCharge, workspace.currency)} delivery`}
+                    </p>
                   </TableCell>
                   <TableCell>
                     <ChannelBadge type={o.channelType} />
                     {o.conversationId && (
                       <Link href={`/dashboard/inbox?c=${o.conversationId}`} className="mt-1.5 block text-xs text-primary hover:underline">
-                        View chat →
+                        {bn ? "চ্যাট দেখুন →" : "View chat →"}
                       </Link>
                     )}
                   </TableCell>

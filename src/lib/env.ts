@@ -78,4 +78,43 @@ export const env = {
   get allowTestCredits(): boolean {
     return optional("ALLOW_TEST_CREDITS") !== "false";
   },
+  get cloudinaryCloudName(): string | undefined {
+    return optional("CLOUDINARY_CLOUD_NAME");
+  },
+  get cloudinaryApiKey(): string | undefined {
+    return optional("CLOUDINARY_API_KEY");
+  },
+  get cloudinaryApiSecret(): string | undefined {
+    return optional("CLOUDINARY_API_SECRET");
+  },
+  get cloudinaryEnabled(): boolean {
+    return Boolean(optional("CLOUDINARY_CLOUD_NAME") && optional("CLOUDINARY_API_KEY") && optional("CLOUDINARY_API_SECRET"));
+  },
+  get pusherAppId(): string | undefined {
+    return optional("PUSHER_APP_ID");
+  },
+  get pusherKey(): string | undefined {
+    return optional("NEXT_PUBLIC_PUSHER_KEY");
+  },
+  get pusherSecret(): string | undefined {
+    return optional("PUSHER_SECRET");
+  },
+  get pusherCluster(): string | undefined {
+    return optional("NEXT_PUBLIC_PUSHER_CLUSTER");
+  },
+  get pusherEnabled(): boolean {
+    return Boolean(optional("PUSHER_APP_ID") && optional("NEXT_PUBLIC_PUSHER_KEY") && optional("PUSHER_SECRET") && optional("NEXT_PUBLIC_PUSHER_CLUSTER"));
+  },
+  get vapidPublicKey(): string | undefined {
+    return optional("NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+  },
+  get vapidPrivateKey(): string | undefined {
+    return optional("VAPID_PRIVATE_KEY");
+  },
+  get vapidSubject(): string {
+    return optional("VAPID_SUBJECT") ?? "mailto:support@omnichat.ai";
+  },
+  get webPushEnabled(): boolean {
+    return Boolean(optional("NEXT_PUBLIC_VAPID_PUBLIC_KEY") && optional("VAPID_PRIVATE_KEY"));
+  },
 };

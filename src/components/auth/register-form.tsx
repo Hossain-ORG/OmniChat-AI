@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/auth/password-input";
 import { handleActionResult } from "@/lib/form-feedback";
+import { withTopLoader } from "@/components/shared/top-loader";
 import { registerSchema, type RegisterInput } from "@/lib/validations/auth";
 import { registerAction } from "@/server/actions/auth";
 
@@ -16,11 +17,12 @@ export function RegisterForm() {
   const router = useRouter();
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
+    mode: "onChange",
     defaultValues: { name: "", businessName: "", email: "", password: "" },
   });
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const result = await registerAction(values);
+    const result = await withTopLoader(() => registerAction(values));
     if (handleActionResult(result, form) && result.ok) {
       router.push(result.data?.redirectTo ?? "/dashboard");
       router.refresh();

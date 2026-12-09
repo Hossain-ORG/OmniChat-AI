@@ -14,10 +14,13 @@ export function formatDateTime(date: Date): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
+    hour12: true,
     timeZone: "Asia/Dhaka",
-  }).format(date);
+  })
+    .format(date)
+    .replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
 }
 
 export function timeAgo(date: Date): string {
@@ -83,7 +86,12 @@ export function formatNumber(value: number): string {
 }
 
 export function initials(name: string | null | undefined): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+  const cleaned = name?.trim().replace(/^[^\p{L}\p{N}]+/u, "");
+  if (!cleaned) return "?";
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const seg = new Intl.Segmenter("bn", { granularity: "grapheme" });
+    const first = seg.segment(cleaned)[Symbol.iterator]().next().value?.segment;
+    if (first) return first.toUpperCase();
+  }
+  return Array.from(cleaned)[0]?.toUpperCase() ?? "?";
 }

@@ -7,6 +7,7 @@ export const CUSTOMER_TONES = ["FRIENDLY", "FORMAL"] as const;
 
 export const settingsSchema = z.object({
   name: z.string().trim().min(2, "Business name must be at least 2 characters").max(80, "Business name is too long"),
+  logoUrl: optionalText(500, "Logo URL").refine((v) => v === "" || /^https?:\/\/\S+\.\S+$/i.test(v), "Enter a valid http(s) image URL"),
   businessType: z.enum(BUSINESS_TYPES, { errorMap: () => ({ message: "Choose your business type" }) }),
   customerTone: z.enum(CUSTOMER_TONES, { errorMap: () => ({ message: "Choose a greeting tone" }) }),
   language: z.enum(LANGUAGES, { errorMap: () => ({ message: "Choose a reply language" }) }),

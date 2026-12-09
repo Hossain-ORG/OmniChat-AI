@@ -2,6 +2,8 @@ import { AlertTriangle, CheckCircle2, Package, PackageX, Plus } from "lucide-rea
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getI18n } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { formatMoney, formatNumber } from "@/lib/utils";
 import { merchantProductFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -21,7 +23,9 @@ export const metadata = { title: "Products" };
 const PAGE_SIZE = 25;
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { workspace } = await requireWorkspace();
+  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = merchantProductFilterSchema.parse(await searchParams);
 
   const where: Prisma.ProductWhereInput = {
@@ -62,11 +66,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const addButton = (
     <div className="flex flex-wrap items-center gap-2">
-      <CsvImportDialog />
+      <CsvImportDialog lang={lang} />
       <ProductDialog
+        lang={lang}
         trigger={
           <Button>
-            <Plus /> Add product
+            <Plus /> {bn ? "পণ্য যোগ করুন" : "Add product"}
           </Button>
         }
       />
@@ -75,34 +80,46 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="animate-fade-up space-y-5">
-      <PageHeader eyebrow="Catalog" title="Products" description="Active products are the AI's knowledge base for answering questions and booking orders." actions={addButton} />
+      <PageHeader
+        eyebrow={bn ? "ক্যাটালগ" : "Catalog"}
+        title={bn ? "পণ্য তালিকা" : "Products"}
+        description={
+          bn
+            ? "চালু থাকা পণ্যগুলো দেখে AI কাস্টমারদের প্রশ্নের উত্তর দেয় ও অর্ডার নেয়।"
+            : "Active products are the AI's knowledge base for answering questions and booking orders."
+        }
+        actions={addButton}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total products" value={formatNumber(totalAll)} hint="In your catalog" icon={<Package />} tone="brand" />
-        <StatCard label="Visible to AI" value={formatNumber(activeCount)} hint="Active in chat" icon={<CheckCircle2 />} tone="emerald" />
-        <StatCard label="Low stock (1-5)" value={formatNumber(lowStockCount)} hint="Restock soon" icon={<AlertTriangle />} tone="amber" />
-        <StatCard label="Out of stock" value={formatNumber(outOfStockCount)} hint="Active with 0 stock" icon={<PackageX />} tone={outOfStockCount ? "rose" : "sky"} />
+        <StatCard label={bn ? "মোট পণ্য" : "Total products"} value={n(totalAll)} hint={bn ? "আপনার ক্যাটালগে" : "In your catalog"} icon={<Package />} tone="brand" />
+        <StatCard label={bn ? "AI-তে দৃশ্যমান" : "Visible to AI"} value={n(activeCount)} hint={bn ? "চ্যাটে চালু" : "Active in chat"} icon={<CheckCircle2 />} tone="emerald" />
+        <StatCard label={bn ? "কম স্টক (১-৫)" : "Low stock (1-5)"} value={n(lowStockCount)} hint={bn ? "দ্রুত রিস্টক করুন" : "Restock soon"} icon={<AlertTriangle />} tone="amber" />
+        <StatCard label={bn ? "স্টক শেষ" : "Out of stock"} value={n(outOfStockCount)} hint={bn ? "স্টক ০ আছে" : "Active with 0 stock"} icon={<PackageX />} tone={outOfStockCount ? "rose" : "sky"} />
       </div>
 
       <UrlFilters
+        lang={lang}
         searchKey="q"
-        searchPlaceholder="Search product name or variants…"
+        searchPlaceholder={bn ? "পণ্যের নাম বা ভ্যারিয়েন্ট খুঁজুন…" : "Search product name or variants…"}
         filters={[
           {
             key: "visibility",
-            label: "Visibility",
+            label: bn ? "দৃশ্যমানতা" : "Visibility",
+            allLabel: bn ? "সব পণ্য" : "All visibility",
             options: [
-              { value: "ACTIVE", label: "Visible to AI" },
-              { value: "HIDDEN", label: "Hidden" },
+              { value: "ACTIVE", label: bn ? "AI-তে দৃশ্যমান" : "Visible to AI" },
+              { value: "HIDDEN", label: bn ? "লুকানো" : "Hidden" },
             ],
           },
           {
             key: "stock",
-            label: "Stock",
+            label: bn ? "স্টক" : "Stock",
+            allLabel: bn ? "সব স্টক" : "All stock",
             options: [
-              { value: "IN_STOCK", label: "In stock" },
-              { value: "LOW", label: "Low stock (1-5)" },
-              { value: "OUT", label: "Out of stock" },
+              { value: "IN_STOCK", label: bn ? "স্টকে আছে" : "In stock" },
+              { value: "LOW", label: bn ? "কম স্টক (১-৫)" : "Low stock (1-5)" },
+              { value: "OUT", label: bn ? "স্টক শেষ" : "Out of stock" },
             ],
           },
         ]}
@@ -111,8 +128,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       {products.length === 0 ? (
         <EmptyState
           icon={<Package />}
-          title={totalAll === 0 ? "No products yet" : "No matching products"}
-          description={totalAll === 0 ? "Add your first product so the AI can quote prices and take orders." : "Try clearing or changing your search/filter."}
+          title={totalAll === 0 ? (bn ? "এখনো কোনো পণ্য নেই" : "No products yet") : bn ? "কোনো পণ্য পাওয়া যায়নি" : "No matching products"}
+          description={
+            totalAll === 0
+              ? bn
+                ? "প্রথম পণ্যটি যোগ করুন যাতে AI দাম বলতে ও অর্ডার নিতে পারে।"
+                : "Add your first product so the AI can quote prices and take orders."
+              : bn
+                ? "অনুসন্ধান বা ফিল্টার পরিবর্তন করে আবার চেষ্টা করুন।"
+                : "Try clearing or changing your search/filter."
+          }
           action={totalAll === 0 ? addButton : undefined}
         />
       ) : (
@@ -120,12 +145,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Price</TableHead>
-                <TableHead>Stock</TableHead>
-                <TableHead>Ordered</TableHead>
-                <TableHead>Visible to AI</TableHead>
-                <TableHead className="w-12" />
+                <TableHead>{bn ? "পণ্য" : "Product"}</TableHead>
+                <TableHead>{bn ? "দাম" : "Price"}</TableHead>
+                <TableHead>{bn ? "স্টক" : "Stock"}</TableHead>
+                <TableHead>{bn ? "অর্ডার" : "Ordered"}</TableHead>
+                <TableHead>{bn ? "AI-তে দৃশ্যমান" : "Visible to AI"}</TableHead>
+                <TableHead className="text-right">{bn ? "অ্যাকশন" : "Actions"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -141,26 +166,35 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                           <Package className="h-4 w-4" />
                         </div>
                       )}
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-white">{p.title}</p>
-                        {p.variants && <p className="max-w-xs truncate text-xs text-muted-foreground">{p.variants}</p>}
+                      <div className="min-w-0 max-w-[240px] sm:max-w-xs">
+                        <p className="truncate font-medium text-white" title={p.title}>
+                          {p.title}
+                        </p>
+                        {p.variants && (
+                          <p className="truncate text-xs text-muted-foreground" title={p.variants}>
+                            {p.variants}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="font-medium tabular-nums">{formatMoney(p.price, workspace.currency)}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{localDigits(formatMoney(p.price, workspace.currency), lang)}</TableCell>
                   <TableCell>
                     {p.stock > 0 ? (
-                      <span className={p.stock <= 5 ? "font-medium text-amber-300" : "tabular-nums"}>{p.stock}{p.stock <= 5 ? " · low" : ""}</span>
+                      <span className={p.stock <= 5 ? "font-medium text-amber-300" : "tabular-nums"}>
+                        {localDigits(p.stock, lang)}
+                        {p.stock <= 5 ? (bn ? " · কম" : " · low") : ""}
+                      </span>
                     ) : (
-                      <Badge variant="destructive">Out of stock</Badge>
+                      <Badge variant="destructive">{bn ? "স্টক শেষ" : "Out of stock"}</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="tabular-nums text-muted-foreground">{p._count.orderItems}×</TableCell>
+                  <TableCell className="tabular-nums text-muted-foreground">{localDigits(p._count.orderItems, lang)}</TableCell>
                   <TableCell>
-                    <ProductActiveSwitch id={p.id} isActive={p.isActive} />
+                    <ProductActiveSwitch id={p.id} isActive={p.isActive} title={p.title} lang={lang} />
                   </TableCell>
                   <TableCell>
-                    <ProductRowActions product={p} />
+                    <ProductRowActions product={p} currency={workspace.currency} orderCount={p._count.orderItems} lang={lang} />
                   </TableCell>
                 </TableRow>
               ))}

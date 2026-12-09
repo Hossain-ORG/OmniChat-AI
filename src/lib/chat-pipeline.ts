@@ -1,7 +1,9 @@
 import type { ChannelType } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine } from "@/lib/ai-engine";
+import type { MetaProductCard } from "@/lib/meta";
 import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
+import { sendHumanAttentionNotifications } from "@/lib/notifications";
 
 export type InboundStatus =
   | "REPLIED" // AI replied (1 credit spent)
@@ -18,13 +20,20 @@ export interface InboundMessageInput {
   channelType: ChannelType;
   externalUserId: string;
   text: string;
+  imageUrls?: string[];
   externalMessageId?: string | null;
   customerName?: string | null;
+  customerAvatar?: string | null;
+  creditNote?: string;
+  isSandbox?: boolean;
   /**
    * Delivers the AI reply to the customer (e.g. Meta Send API). Omit for channels where the
    * reply is returned in the HTTP response (website widget). Throwing marks delivery as failed.
    */
-  deliver?: (text: string) => Promise<{ externalId?: string | null } | void>;
+  deliver?: (
+    text: string,
+    extras?: { productCards: MetaProductCard[]; quickReplies: string[] },
+  ) => Promise<{ externalId?: string | null } | void>;
 }
 
 export interface InboundResult {
@@ -52,8 +61,12 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       channelId: input.channelId,
       externalUserId: input.externalUserId,
       customerName: input.customerName ?? null,
+      customerAvatar: input.customerAvatar ?? null,
     },
-    update: input.customerName ? { customerName: input.customerName } : {},
+    update: {
+      ...(input.customerName ? { customerName: input.customerName } : {}),
+      ...(input.customerAvatar ? { customerAvatar: input.customerAvatar } : {}),
+    },
   });
 
   let customerMessage;
@@ -76,7 +89,10 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
 
   await prisma.conversation.update({
     where: { id: conversation.id },
-    data: { lastMessageAt: customerMessage.createdAt, unreadCount: { increment: 1 } },
+    data: {
+      lastMessageAt: customerMessage.createdAt,
+      ...(input.isSandbox ? { unreadCount: 0 } : { unreadCount: { increment: 1 } }),
+    },
   });
 
   const base = {
@@ -92,7 +108,19 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
   const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
   if (workspace.status === "SUSPENDED") return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
   if (!workspace.aiEnabled) return { ...base, status: "AI_DISABLED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
-  if (conversation.humanTakeover || isTemporarilyPaused) return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
+  if (conversation.humanTakeover || isTemporarilyPaused) {
+    if (!input.isSandbox) {
+      void sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: text,
+        eventKey: `${conversation.id}:${customerMessage.id}`,
+        isHandoff: false,
+      });
+    }
+    return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
+  }
 
   const bucket = await reserveCredit(input.workspaceId);
   if (!bucket) {
@@ -108,11 +136,18 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
   }
 
   try {
-    const result = await runAiEngine({ workspaceId: input.workspaceId, conversationId: conversation.id });
+    const result = await runAiEngine({
+      workspaceId: input.workspaceId,
+      conversationId: conversation.id,
+      imageUrls: input.imageUrls,
+    });
 
     let externalId: string | null = null;
     if (input.deliver) {
-      const delivered = await input.deliver(result.reply);
+      const delivered = await input.deliver(result.reply, {
+        productCards: result.productCards,
+        quickReplies: result.quickReplies,
+      });
       externalId = delivered?.externalId ?? null;
     }
 
@@ -127,7 +162,18 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       },
     });
     await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: reply.createdAt } });
-    await commitCredit(input.workspaceId, bucket, reply.id);
+    await commitCredit(input.workspaceId, bucket, reply.id, input.creditNote ?? "AI reply");
+
+    if (result.handoffRequested && !input.isSandbox) {
+      void sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: text,
+        eventKey: `${conversation.id}:${reply.id}`,
+        isHandoff: true,
+      });
+    }
 
     return {
       ...base,

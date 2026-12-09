@@ -32,7 +32,9 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const unread = await prisma.conversation.count({ where: { workspaceId: workspace.id, unreadCount: { gt: 0 } } });
+  const unread = await prisma.conversation.count({
+    where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
+  });
   const credits = totalCredits(workspace);
 
   return (
@@ -41,7 +43,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       lang={lang}
       allowTestCredits={env.allowTestCredits}
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
-      workspace={{ name: workspace.name, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
+      workspace={{ name: workspace.name, logoUrl: workspace.logoUrl, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
       unread={unread}
     >
       {workspace.status === "SUSPENDED" && (
