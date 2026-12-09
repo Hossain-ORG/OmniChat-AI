@@ -1,14 +1,15 @@
 import Link from "next/link";
-import { z } from "zod";
-import { MapPin, MessagesSquare, Phone } from "lucide-react";
-import type { ChannelType } from "@prisma/client";
+import { Bot, Headset, MailWarning, MapPin, MessagesSquare, Phone } from "lucide-react";
+import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { cn, formatDateTime, formatMoney, initials, timeAgo, truncate } from "@/lib/utils";
-import { idSchema } from "@/lib/validations/common";
+import { cn, formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
+import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
+import { UrlFilters } from "@/components/shared/url-filters";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
 import { ReplyBox } from "@/components/merchant/reply-box";
 import { ThreadScroller } from "@/components/merchant/thread-scroller";
@@ -21,12 +22,6 @@ import { Separator } from "@/components/ui/separator";
 
 export const metadata = { title: "Inbox" };
 
-const CHANNELS: ChannelType[] = ["MESSENGER", "INSTAGRAM", "WEB"];
-const inboxParamsSchema = z.object({
-  c: idSchema.optional().catch(undefined),
-  channel: z.enum(["MESSENGER", "INSTAGRAM", "WEB"]).optional().catch(undefined),
-});
-
 const AVATAR_TONE: Record<ChannelType, string> = {
   MESSENGER: "bg-sky-100 text-sky-300",
   INSTAGRAM: "bg-fuchsia-100 text-fuchsia-300",
@@ -35,17 +30,44 @@ const AVATAR_TONE: Record<ChannelType, string> = {
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace } = await requireWorkspace();
-  const { c, channel: channelFilter } = inboxParamsSchema.parse(await searchParams);
+  const { c, q, channel: channelFilter, state: stateFilter } = merchantInboxFilterSchema.parse(await searchParams);
 
-  const conversations = await prisma.conversation.findMany({
-    where: { workspaceId: workspace.id, ...(channelFilter ? { channel: { type: channelFilter } } : {}) },
-    orderBy: { lastMessageAt: "desc" },
-    take: 100,
-    include: {
-      channel: { select: { type: true, name: true } },
-      messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 },
-    },
-  });
+  const now = new Date();
+  const where: Prisma.ConversationWhereInput = {
+    workspaceId: workspace.id,
+    ...(channelFilter ? { channel: { type: channelFilter } } : {}),
+    ...(stateFilter === "UNREAD"
+      ? { unreadCount: { gt: 0 } }
+      : stateFilter === "HUMAN"
+        ? { OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }] }
+        : stateFilter === "AI"
+          ? { humanTakeover: false, OR: [{ aiPausedUntil: null }, { aiPausedUntil: { lte: now } }] }
+          : {}),
+    ...(q
+      ? {
+          OR: [
+            { customerName: { contains: q, mode: "insensitive" } },
+            { externalUserId: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [conversations, totalChats, unreadChats, humanChats] = await Promise.all([
+    prisma.conversation.findMany({
+      where,
+      orderBy: { lastMessageAt: "desc" },
+      take: 100,
+      include: {
+        channel: { select: { type: true, name: true } },
+        messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 },
+      },
+    }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, unreadCount: { gt: 0 } } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }] } }),
+  ]);
+  const aiChats = Math.max(0, totalChats - humanChats);
 
   const selectedId = c ?? conversations[0]?.id;
   const selected = selectedId
@@ -62,33 +84,54 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     await prisma.conversation.update({ where: { id: selected.id }, data: { unreadCount: 0 } });
   }
 
-  const filterHref = (ch?: ChannelType) => (ch ? `/dashboard/inbox?channel=${ch}` : "/dashboard/inbox");
-  const convHref = (id: string) => `/dashboard/inbox?${new URLSearchParams({ ...(channelFilter ? { channel: channelFilter } : {}), c: id })}`;
+  const convHref = (id: string) =>
+    `/dashboard/inbox?${new URLSearchParams({
+      ...(q ? { q } : {}),
+      ...(channelFilter ? { channel: channelFilter } : {}),
+      ...(stateFilter ? { state: stateFilter } : {}),
+      c: id,
+    })}`;
   const displayName = (conv: { customerName: string | null; externalUserId: string }) => conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
 
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-up space-y-5">
       <AutoRefresh intervalMs={5000} />
       <PageHeader
         eyebrow="Unified inbox"
         title="Conversations"
-        description="Messenger and Instagram chats in one place — updates live."
-        actions={
-          <div className="flex flex-wrap gap-1 rounded-lg bg-white/[0.06] p-1">
-            {[undefined, ...CHANNELS].map((ch) => (
-              <Link
-                key={ch ?? "all"}
-                href={filterHref(ch)}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-all",
-                  channelFilter === ch ? "bg-white/10 text-white shadow-soft" : "text-muted-foreground hover:text-white",
-                )}
-              >
-                {ch ? CHANNEL_LABEL[ch] : "All"}
-              </Link>
-            ))}
-          </div>
-        }
+        description="Messenger, Instagram and Website chats in one place — updates live."
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total conversations" value={formatNumber(totalChats)} hint="All channels" icon={<MessagesSquare />} tone="brand" />
+        <StatCard label="Unread chats" value={formatNumber(unreadChats)} hint="Needs attention" icon={<MailWarning />} tone={unreadChats > 0 ? "amber" : "sky"} />
+        <StatCard label="AI active" value={formatNumber(aiChats)} hint="Auto-replying" icon={<Bot />} tone="emerald" />
+        <StatCard label="Human takeover" value={formatNumber(humanChats)} hint="Paused for agent" icon={<Headset />} tone="violet" />
+      </div>
+
+      <UrlFilters
+        searchKey="q"
+        searchPlaceholder="Search customer name or ID…"
+        filters={[
+          {
+            key: "channel",
+            label: "Channels",
+            options: [
+              { value: "MESSENGER", label: "Messenger" },
+              { value: "INSTAGRAM", label: "Instagram" },
+              { value: "WEB", label: "Website" },
+            ],
+          },
+          {
+            key: "state",
+            label: "States",
+            options: [
+              { value: "UNREAD", label: "Unread" },
+              { value: "AI", label: "AI active" },
+              { value: "HUMAN", label: "Human takeover" },
+            ],
+          },
+        ]}
       />
 
       {conversations.length === 0 ? (

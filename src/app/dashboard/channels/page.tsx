@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { CheckCircle2, ChevronDown, Plug, Sparkles, Trash2, Webhook } from "lucide-react";
+import { CheckCircle2, ChevronDown, MessagesSquare, Plug, Radio, Sparkles, Trash2, Webhook } from "lucide-react";
 import { getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
@@ -9,6 +9,7 @@ import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
 import { deleteChannelAction, verifyChannelTokenAction } from "@/server/actions/channels";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ActionButton } from "@/components/shared/action-button";
 import { ChannelBadge } from "@/components/shared/status-badges";
@@ -49,9 +50,11 @@ export default async function ChannelsPage() {
 
   const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
+  const activeChannels = channels.filter((ch) => ch.isActive).length;
+  const totalConversations = channels.reduce((sum, ch) => sum + ch._count.conversations, 0);
 
   return (
-    <div className="animate-fade-up space-y-6">
+    <div className="animate-fade-up space-y-5">
       <Suspense>
         <ChannelsToast />
       </Suspense>
@@ -61,6 +64,12 @@ export default async function ChannelsPage() {
         title="Connect Facebook & Instagram"
         description="Connect your Facebook Page and linked Instagram Business account in 1 click — no tokens or webhooks needed."
       />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard label="Connected channels" value={localDigits(formatNumber(channels.length), lang)} hint="Pages & Instagram" icon={<Plug />} tone="brand" />
+        <StatCard label="Active bots" value={localDigits(formatNumber(activeChannels), lang)} hint="Auto-replying live" icon={<Radio />} tone="emerald" />
+        <StatCard label="Channel chats" value={localDigits(formatNumber(totalConversations), lang)} hint="Conversations handled" icon={<MessagesSquare />} tone="violet" />
+      </div>
 
       {pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} />}
 

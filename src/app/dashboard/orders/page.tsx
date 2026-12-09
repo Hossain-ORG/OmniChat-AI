@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { MapPin, Phone, ReceiptText } from "lucide-react";
+import { CheckCircle2, CircleDollarSign, Clock, MapPin, Phone, ReceiptText } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatDateTime, formatMoney } from "@/lib/utils";
-import { adminOrderFilterSchema } from "@/lib/validations/admin";
+import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
@@ -20,26 +21,53 @@ const PAGE_SIZE = 25;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace } = await requireWorkspace();
-  // Same strict schema as the admin monitor: unknown values fall back to "all".
-  const filters = adminOrderFilterSchema.parse(await searchParams);
+  const filters = merchantOrderFilterSchema.parse(await searchParams);
 
+  const qNum = Number(filters.q);
   const where: Prisma.OrderWhereInput = {
     workspaceId: workspace.id,
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.channel ? { channelType: filters.channel } : {}),
+    ...(filters.area ? { deliveryArea: filters.area } : {}),
+    ...(filters.q
+      ? {
+          OR: [
+            { customerName: { contains: filters.q, mode: "insensitive" } },
+            { phone: { contains: filters.q, mode: "insensitive" } },
+            { address: { contains: filters.q, mode: "insensitive" } },
+            ...(Number.isInteger(qNum) && qNum > 0 ? [{ orderNumber: qNum }] : []),
+          ],
+        }
+      : {}),
   };
-  const [orders, total] = await Promise.all([
+
+  const [orders, total, totalOrders, pendingOrders, confirmedOrders, revenueAgg] = await Promise.all([
     prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (filters.page - 1) * PAGE_SIZE, include: { items: true } }),
     prisma.order.count({ where }),
+    prisma.order.count({ where: { workspaceId: workspace.id } }),
+    prisma.order.count({ where: { workspaceId: workspace.id, status: "PENDING" } }),
+    prisma.order.count({ where: { workspaceId: workspace.id, status: "CONFIRMED" } }),
+    prisma.order.aggregate({ where: { workspaceId: workspace.id, status: { not: "CANCELLED" } }, _sum: { total: true } }),
   ]);
 
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-up space-y-5">
       <PageHeader eyebrow="Sales" title="Orders" description="Orders booked by the AI across all channels. Cancelling an order restores stock automatically." />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total orders" value={formatNumber(totalOrders)} hint="All channels" icon={<ReceiptText />} tone="brand" />
+        <StatCard label="Pending confirmation" value={formatNumber(pendingOrders)} hint="Awaiting team call" icon={<Clock />} tone="amber" />
+        <StatCard label="Confirmed orders" value={formatNumber(confirmedOrders)} hint="Ready for delivery" icon={<CheckCircle2 />} tone="emerald" />
+        <StatCard label="Gross revenue" value={formatMoney(revenueAgg._sum.total ?? 0, workspace.currency)} hint="Excludes cancelled" icon={<CircleDollarSign />} tone="violet" />
+      </div>
+
       <UrlFilters
+        searchKey="q"
+        searchPlaceholder="Search customer, phone, or #order…"
         filters={[
           { key: "status", label: "Statuses", options: [{ value: "PENDING", label: "Pending" }, { value: "CONFIRMED", label: "Confirmed" }, { value: "CANCELLED", label: "Cancelled" }] },
-          { key: "channel", label: "Channels", options: [{ value: "MESSENGER", label: "Messenger" }, { value: "INSTAGRAM", label: "Instagram" }] },
+          { key: "channel", label: "Channels", options: [{ value: "MESSENGER", label: "Messenger" }, { value: "INSTAGRAM", label: "Instagram" }, { value: "WEB", label: "Website" }] },
+          { key: "area", label: "Delivery areas", options: [{ value: "INSIDE_DHAKA", label: "Inside Dhaka" }, { value: "OUTSIDE_DHAKA", label: "Outside Dhaka" }] },
         ]}
       />
 
@@ -110,7 +138,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               ))}
             </TableBody>
           </Table>
-          <Pagination page={filters.page} pageSize={PAGE_SIZE} total={total} basePath="/dashboard/orders" params={{ status: filters.status, channel: filters.channel }} />
+          <Pagination
+            page={filters.page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            basePath="/dashboard/orders"
+            params={{ q: filters.q || undefined, status: filters.status, channel: filters.channel, area: filters.area }}
+          />
         </Card>
       )}
     </div>

@@ -62,7 +62,36 @@ export const adminCreditLogFilterSchema = z.object({
 
 /** Search params for the merchant comments log. */
 export const commentFilterSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
   status: optionalEnum(z.enum(["REPLIED", "PARTIAL", "SKIPPED", "FAILED", "PENDING"])),
   channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM"])),
   page,
+});
+
+export const merchantOrderFilterSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
+  status: optionalEnum(z.enum(["PENDING", "CONFIRMED", "CANCELLED"])),
+  area: optionalEnum(z.enum(["INSIDE_DHAKA", "OUTSIDE_DHAKA"])),
+  page,
+});
+
+export const merchantProductFilterSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+  visibility: optionalEnum(z.enum(["ACTIVE", "HIDDEN"])),
+  stock: optionalEnum(z.enum(["IN_STOCK", "LOW", "OUT"])),
+  page,
+});
+
+export const merchantCreditFilterSchema = z.object({
+  type: optionalEnum(z.enum(["USAGE", "TOPUP", "BONUS", "GRANT", "ADMIN_GRANT", "ADMIN_DEDUCT"])),
+  bucket: optionalEnum(z.enum(["FREE", "PAID"])),
+  page,
+});
+
+export const merchantInboxFilterSchema = z.object({
+  c: idSchema.optional().catch(undefined),
+  q: z.string().trim().max(100).catch("").default(""),
+  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
+  state: optionalEnum(z.enum(["UNREAD", "HUMAN", "AI"])),
 });

@@ -157,8 +157,8 @@ export function buildSystemPrompt(params: {
 
   const toneRule =
     ws.customerTone === "FORMAL"
-      ? 'Address customers respectfully as "স্যার" or "ম্যাম" (Sir / Ma\'am) in a polite, formal tone.'
-      : 'Address customers warmly as "ভাইয়া" (Bhaiya) or "আপু" (Apu) in a friendly Bangladeshi shopkeeper tone (or politely by first name in English).';
+      ? 'Address the customer respectfully in formal "আপনি" tone. If their name clearly indicates gender (e.g., male name → "স্যার", female name → "ম্যাম"), use that single title naturally (e.g., "রাকিব স্যার" or "সাদিয়া ম্যাম"). If the name is missing or gender-ambiguous, NEVER write "স্যার/ম্যাম" or "Sir/Ma\'am" with a slash — just speak politely without a gendered title.'
+      : 'Address the customer warmly in polite "আপনি" tone. If their name clearly indicates gender (e.g., male Bangladeshi name like Hossain/Rakib/Tanvir → "ভাইয়া" / "Bhaiya"; female name like Sadia/Nusrat/Farhana → "আপু" / "Apu"), use ONLY that single matching word (e.g., "রাব্বি ভাইয়া" or "সাদিয়া আপু"). If the name is missing or gender is unclear, NEVER write "ভাইয়া/আপু" or "Bhaiya/Apu" with a slash — simply greet warmly without a gendered title (e.g., "জি বলুন", "অবশ্যই", or use their name).';
 
   return [
     `You are the friendly AI sales assistant of "${ws.name}", ${businessKind}, chatting with a customer on ${channelType === "WEB" ? "the shop website" : channelType === "INSTAGRAM" ? "Instagram" : "Facebook Messenger"}.`,
