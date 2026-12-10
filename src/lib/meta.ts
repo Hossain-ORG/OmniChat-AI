@@ -14,7 +14,7 @@ import { chunkText } from "@/lib/utils";
 // ---------------------------------------------------------------------------
 
 export type MetaWebhookPayload = z.infer<typeof metaWebhookPayloadSchema>;
-type MetaAttachment = { type: string; payload?: { url?: string } };
+type MetaAttachment = { type: string; payload?: { url?: string; sticker_id?: number | string } };
 
 export interface NormalizedMetaEvent {
   channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
@@ -24,6 +24,7 @@ export interface NormalizedMetaEvent {
   messageId: string;
   text: string;
   imageUrls?: string[];
+  stickerUrls?: string[];
   audioUrls?: string[];
   postbackProductId?: string;
 }
@@ -63,23 +64,40 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
 
       if (event.message) {
         const attachments = event.message.attachments ?? [];
+        const stickerUrls = attachments
+          .filter(
+            (a) =>
+              (a.type === "sticker" || Boolean(a.payload?.sticker_id)) &&
+              typeof a.payload?.url === "string" &&
+              a.payload.url.length > 0,
+          )
+          .map((a) => a.payload!.url!);
         const imageUrls = attachments
-          .filter((a) => a.type === "image" && typeof a.payload?.url === "string" && a.payload.url.length > 0)
+          .filter(
+            (a) =>
+              a.type === "image" &&
+              !a.payload?.sticker_id &&
+              typeof a.payload?.url === "string" &&
+              a.payload.url.length > 0,
+          )
           .map((a) => a.payload!.url!);
         const audioUrls = attachments
           .filter((a) => a.type === "audio" && typeof a.payload?.url === "string" && a.payload.url.length > 0)
           .map((a) => a.payload!.url!);
-        const nonAudioAttachments = attachments.filter((a) => a.type !== "audio");
+        const nonAudioOrStickerAttachments = attachments.filter(
+          (a) => a.type !== "audio" && a.type !== "sticker" && !a.payload?.sticker_id,
+        );
         const text = [
           event.message.text?.trim(),
+          stickerUrls.length > 0 ? "[Customer sent a sticker]" : "",
           audioUrls.length > 0 ? "[Customer sent a voice message]" : "",
-          describeAttachments(nonAudioAttachments),
+          describeAttachments(nonAudioOrStickerAttachments),
         ]
           .filter(Boolean)
           .join(" ")
           .trim();
-        if (!text && audioUrls.length === 0) continue;
-        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text, imageUrls, audioUrls });
+        if (!text && audioUrls.length === 0 && stickerUrls.length === 0) continue;
+        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text, imageUrls, stickerUrls, audioUrls });
       } else if (event.postback) {
         const title = (event.postback.title ?? "").trim();
         const payload = (event.postback.payload ?? "").trim();
@@ -274,7 +292,7 @@ export interface MetaProductCard {
   imageUrl?: string | null;
 }
 
-/** Send a raw image attachment in Messenger. */
+/** Send a raw image attachment in Messenger / Instagram. */
 export async function sendMetaImageMessage(params: {
   accessToken: string;
   recipientId: string;
@@ -290,6 +308,28 @@ export async function sendMetaImageMessage(params: {
         attachment: {
           type: "image",
           payload: { url: params.imageUrl, is_reusable: true },
+        },
+      },
+    }),
+  });
+}
+
+/** Send an audio/voice attachment in Messenger / Instagram. */
+export async function sendMetaAudioMessage(params: {
+  accessToken: string;
+  recipientId: string;
+  audioUrl: string;
+}): Promise<void> {
+  await graphFetch(graphUrl("me/messages", params.accessToken), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      recipient: { id: params.recipientId },
+      messaging_type: "RESPONSE",
+      message: {
+        attachment: {
+          type: "audio",
+          payload: { url: params.audioUrl, is_reusable: true },
         },
       },
     }),

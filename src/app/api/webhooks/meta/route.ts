@@ -60,6 +60,11 @@ export async function POST(req: NextRequest) {
 
   const events = parseMetaEvents(payload.data);
   const comments = parseMetaComments(payload.data);
+  for (const ev of events) {
+    if (ev.postbackProductId) {
+      console.info(`[meta-webhook] Postback received: ${ev.channelType} ${ev.accountId} -> ${ev.postbackProductId}`);
+    }
+  }
 
   // Meta expects a fast 200; AI generation runs after the response is sent.
   // Comments and messages are handled independently so a slow one never blocks the other.
@@ -144,6 +149,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     externalMessageId: event.messageId,
     text: event.text,
     imageUrls: event.imageUrls,
+    stickerUrls: event.stickerUrls,
     audioUrls: event.audioUrls,
     postbackProductId: event.postbackProductId,
     customerName: profile?.name ?? null,

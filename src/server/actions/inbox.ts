@@ -1,10 +1,12 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
-import { MetaApiError, sendMetaTextMessage } from "@/lib/meta";
+import { MetaApiError, sendMetaAudioMessage, sendMetaImageMessage, sendMetaTextMessage } from "@/lib/meta";
+import { formatDateTime } from "@/lib/utils";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { agentReplySchema, takeoverSchema } from "@/lib/validations/inbox";
 
@@ -51,13 +53,22 @@ export async function setHumanTakeoverAction(input: unknown): Promise<ActionResu
   };
 }
 
+export interface SentThreadMessage {
+  id: string;
+  role: "AGENT";
+  content: string;
+  metadata: unknown;
+  createdAt: string;
+  createdAtText: string;
+}
+
 /** Manual merchant reply. Sends via Meta for Messenger/Instagram; web visitors receive it via widget polling. */
-export async function sendAgentReplyAction(input: unknown): Promise<ActionResult> {
+export async function sendAgentReplyAction(input: unknown): Promise<ActionResult<SentThreadMessage>> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
   const bn = lang === "bn";
   const v = validate(agentReplySchema, input);
   if (!v.success) return v.result;
-  const { conversationId, text } = v.data;
+  const { conversationId, text, imageUrls, audioUrls } = v.data;
 
   const conversation = await prisma.conversation.findFirst({
     where: { id: conversationId, workspaceId: workspace.id },
@@ -70,13 +81,29 @@ export async function sendAgentReplyAction(input: unknown): Promise<ActionResult
   if (channelType === "MESSENGER" || channelType === "INSTAGRAM") {
     if (!conversation.channel.accessToken) return fail(bn ? "এই চ্যানেলের Page access token নেই" : "This channel has no Page access token");
     try {
-      const sent = await sendMetaTextMessage({
-        channelType,
-        accessToken: conversation.channel.accessToken,
-        recipientId: conversation.externalUserId,
-        text,
-      });
-      externalId = sent.messageId;
+      if (text) {
+        const sent = await sendMetaTextMessage({
+          channelType,
+          accessToken: conversation.channel.accessToken,
+          recipientId: conversation.externalUserId,
+          text,
+        });
+        externalId = sent.messageId;
+      }
+      for (const imageUrl of imageUrls) {
+        await sendMetaImageMessage({
+          accessToken: conversation.channel.accessToken,
+          recipientId: conversation.externalUserId,
+          imageUrl,
+        });
+      }
+      for (const audioUrl of audioUrls) {
+        await sendMetaAudioMessage({
+          accessToken: conversation.channel.accessToken,
+          recipientId: conversation.externalUserId,
+          audioUrl,
+        });
+      }
     } catch (error) {
       return fail(
         bn
@@ -86,8 +113,24 @@ export async function sendAgentReplyAction(input: unknown): Promise<ActionResult
     }
   }
 
+  const storedContent = text || (imageUrls.length > 0 ? "[Image]" : "[Voice message]");
   const message = await prisma.message.create({
-    data: { workspaceId: workspace.id, conversationId: conversation.id, role: "AGENT", content: text, externalId, deliveryStatus: "SENT" },
+    data: {
+      workspaceId: workspace.id,
+      conversationId: conversation.id,
+      role: "AGENT",
+      content: storedContent,
+      externalId,
+      deliveryStatus: "SENT",
+      ...(imageUrls.length > 0 || audioUrls.length > 0
+        ? {
+            metadata: {
+              ...(imageUrls.length > 0 ? { imageUrls } : {}),
+              ...(audioUrls.length > 0 ? { audioUrls } : {}),
+            } as unknown as Prisma.InputJsonValue,
+          }
+        : {}),
+    },
   });
   await prisma.conversation.update({
     where: { id: conversation.id },
@@ -100,5 +143,16 @@ export async function sendAgentReplyAction(input: unknown): Promise<ActionResult
     },
   });
   revalidatePath("/dashboard/inbox");
-  return { ok: true, message: bn ? "রিপ্লাই পাঠানো হয়েছে" : "Reply sent" };
+  return {
+    ok: true,
+    message: bn ? "রিপ্লাই পাঠানো হয়েছে" : "Reply sent",
+    data: {
+      id: message.id,
+      role: "AGENT",
+      content: message.content,
+      metadata: message.metadata,
+      createdAt: message.createdAt.toISOString(),
+      createdAtText: formatDateTime(message.createdAt),
+    },
+  };
 }

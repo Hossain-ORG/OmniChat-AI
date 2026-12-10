@@ -33,15 +33,8 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
   });
   if (!workspace) notFound();
 
-  const [products, orders, conversations, transactions, aiReplies, revenue, usage] = await Promise.all([
+  const [products, transactions, aiReplies, revenue, usage] = await Promise.all([
     prisma.product.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10 }),
-    prisma.order.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10, include: { items: true } }),
-    prisma.conversation.findMany({
-      where: { workspaceId: workspace.id },
-      orderBy: { lastMessageAt: "desc" },
-      take: 10,
-      include: { channel: { select: { type: true } }, messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 } },
-    }),
     prisma.creditTransaction.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10, include: { actor: { select: { name: true } } } }),
     prisma.message.count({ where: { workspaceId: workspace.id, role: "AI" } }),
     prisma.order.aggregate({ where: { workspaceId: workspace.id, status: "CONFIRMED" }, _sum: { total: true } }),
@@ -84,8 +77,6 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
       <Tabs defaultValue="overview" className="mt-6">
         <TabsList className="flex-wrap">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="orders">Orders</TabsTrigger>
-          <TabsTrigger value="conversations">Conversations</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
           <TabsTrigger value="credits">Credit log</TabsTrigger>
         </TabsList>
@@ -157,69 +148,6 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
                 <p>{workspace.aiEnabled ? "Enabled" : "Disabled by merchant"}</p>
               </div>
             </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="orders">
-          <Card className="overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Items</TableHead>
-                  <TableHead>Channel</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orders.map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell>
-                      <p className="font-medium">#{o.orderNumber}</p>
-                      <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
-                    </TableCell>
-                    <TableCell>
-                      <p>{o.customerName}</p>
-                      <p className="text-xs text-muted-foreground">{o.phone}</p>
-                    </TableCell>
-                    <TableCell className="max-w-[240px] truncate text-xs">{o.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
-                    <TableCell>
-                      <ChannelBadge type={o.channelType} />
-                    </TableCell>
-                    <TableCell>
-                      <OrderStatusBadge status={o.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">{formatMoney(o.total, workspace.currency)}</TableCell>
-                  </TableRow>
-                ))}
-                {orders.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                      No orders yet
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="conversations">
-          <Card className="divide-y">
-            {conversations.map((c) => (
-              <div key={c.id} className="flex items-center gap-3 px-5 py-3">
-                <ChannelBadge type={c.channel.type} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{c.customerName ?? `Visitor ${c.externalUserId.slice(-5)}`}</p>
-                  <p className="truncate text-xs text-muted-foreground">{c.messages[0] ? truncate(c.messages[0].content, 120) : "—"}</p>
-                </div>
-                {c.humanTakeover && <Badge variant="warning">Human</Badge>}
-                <span className="text-xs text-muted-foreground">{timeAgo(c.lastMessageAt)}</span>
-              </div>
-            ))}
-            {conversations.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No conversations yet</p>}
           </Card>
         </TabsContent>
 

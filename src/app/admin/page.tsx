@@ -37,7 +37,6 @@ export default async function AdminOverviewPage() {
     creditsBalance,
     lowCredit,
     failures24h,
-    recentOrders,
     recentTx,
     topWorkspaces,
   ] = await Promise.all([
@@ -53,7 +52,6 @@ export default async function AdminOverviewPage() {
     prisma.workspace.aggregate({ _sum: { freeCredits: true, paidCredits: true } }),
     prisma.workspace.count({ where: { needsCreditTopUp: true } }),
     prisma.message.count({ where: { role: "SYSTEM", content: { startsWith: "AI reply failed" }, createdAt: { gte: since24h } } }),
-    prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { workspace: { select: { id: true, name: true } } } }),
     prisma.creditTransaction.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { workspace: { select: { id: true, name: true } } } }),
     prisma.workspace.findMany({
       take: 5,
@@ -143,45 +141,7 @@ export default async function AdminOverviewPage() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Card className="overflow-hidden">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle>Latest orders</CardTitle>
-              <CardDescription>Across all workspaces</CardDescription>
-            </div>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/admin/orders">
-                All orders <ArrowRight />
-              </Link>
-            </Button>
-          </CardHeader>
-          <Table>
-            <TableBody>
-              {recentOrders.map((o) => (
-                <TableRow key={o.id}>
-                  <TableCell>
-                    <p className="font-medium">#{o.orderNumber} · {o.customerName}</p>
-                    <Link href={`/admin/workspaces/${o.workspace.id}`} className="text-xs text-primary hover:underline">
-                      {o.workspace.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <ChannelBadge type={o.channelType} />
-                  </TableCell>
-                  <TableCell>
-                    <OrderStatusBadge status={o.status} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <p className="font-semibold tabular-nums">{formatMoney(o.total)}</p>
-                    <p className="text-xs text-muted-foreground">{timeAgo(o.createdAt)}</p>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-
+      <div className="mt-6">
         <Card className="overflow-hidden">
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>

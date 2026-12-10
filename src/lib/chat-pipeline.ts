@@ -21,6 +21,7 @@ export interface InboundMessageInput {
   externalUserId: string;
   text: string;
   imageUrls?: string[];
+  stickerUrls?: string[];
   audioUrls?: string[];
   postbackProductId?: string;
   externalMessageId?: string | null;
@@ -89,10 +90,11 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         role: "CUSTOMER",
         content: text,
         externalId: input.externalMessageId ?? null,
-        ...(input.imageUrls?.length || input.audioUrls?.length
+        ...(input.imageUrls?.length || input.stickerUrls?.length || input.audioUrls?.length
           ? {
               metadata: {
                 ...(input.imageUrls?.length ? { imageUrls: input.imageUrls } : {}),
+                ...(input.stickerUrls?.length ? { stickerUrls: input.stickerUrls } : {}),
                 ...(input.audioUrls?.length ? { audioUrls: input.audioUrls } : {}),
               } as unknown as Prisma.InputJsonValue,
             }

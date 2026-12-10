@@ -91,8 +91,6 @@ const ADMIN_NAV: NavSection[] = [
     items: [
       { href: "/admin", key: "adminOverview", icon: Activity, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#8b5cff] to-[#d946ef]" },
-      { href: "/admin/orders", key: "globalOrders", icon: ReceiptText, tint: "from-[#10b981] to-[#22d3a6]" },
-      { href: "/admin/conversations", key: "liveConversations", icon: MessageCircle, tint: "from-[#0ea5e9] to-[#1a7bff]" },
       { href: "/admin/credits", key: "creditLog", icon: History, tint: "from-[#f59e0b] to-[#ff4f8b]" },
     ],
   },
