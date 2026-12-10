@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FlaskConical, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
+import { ArrowLeft, FlaskConical, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -108,6 +108,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         include: { channel: true, orders: { orderBy: { createdAt: "desc" }, include: { items: true } } },
       })
     : null;
+  const hasExplicitChat = Boolean(c && selected);
   const thread = selected
     ? (await prisma.message.findMany({ where: { conversationId: selected.id }, orderBy: { createdAt: "desc" }, take: 200 })).reverse()
     : [];
@@ -193,7 +194,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-1.5">
           {channelTabs.map((tab) => {
             const active = (channelFilter ?? undefined) === tab.key;
@@ -202,7 +203,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 key={tab.label}
                 href={tabHref({ channel: tab.key, state: stateFilter })}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all",
+                  "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-all sm:px-3",
                   active
                     ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow-sm"
                     : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
@@ -222,12 +223,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           })}
         </div>
 
-        <div className="w-full sm:w-72">
+        <div className="w-full lg:w-72">
           <UrlFilters
             lang={lang}
             searchKey="q"
             searchPlaceholder={bn ? "কাস্টমারের নাম বা আইডি খুঁজুন…" : "Search customer name or ID…"}
             filters={[]}
+            className="mb-0"
           />
         </div>
       </div>
@@ -243,8 +245,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[320px_1fr] 2xl:grid-cols-[320px_1fr_320px]">
-          <Card className="flex max-h-[calc(100vh-220px)] flex-col overflow-hidden">
+        <div className="grid gap-4 lg:grid-cols-[290px_1fr] xl:grid-cols-[290px_1fr_290px]">
+          <Card
+            className={cn(
+              "max-h-[calc(100dvh-250px)] flex-col overflow-hidden lg:flex lg:max-h-[calc(100vh-220px)]",
+              hasExplicitChat ? "hidden" : "flex",
+            )}
+          >
             <div className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] p-2">
               <div className="grid grid-cols-4 gap-1">
                 {stateTabs.map((tab) => {
@@ -319,16 +326,28 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           </Card>
 
           {selected ? (
-            <Card className="flex h-[calc(100vh-220px)] min-h-[480px] flex-col overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-9 w-9 border border-white/10">
+            <Card
+              className={cn(
+                "h-[calc(100dvh-180px)] min-h-[420px] flex-col overflow-hidden lg:flex lg:h-[calc(100vh-220px)]",
+                hasExplicitChat ? "flex" : "hidden",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b px-3 py-2.5 sm:px-4 sm:py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                  <Link
+                    href={tabHref({ channel: channelFilter, state: stateFilter })}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] lg:hidden"
+                    aria-label={bn ? "চ্যাট লিস্টে ফিরুন" : "Back to chats"}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </Link>
+                  <Avatar className="h-9 w-9 shrink-0 border border-white/10">
                     <AvatarImage src={selected.customerAvatar ?? undefined} alt={displayName(selected)} />
                     <AvatarFallback className={AVATAR_TONE[selected.channel.type]}>{initials(displayName(selected))}</AvatarFallback>
                   </Avatar>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold leading-tight">{displayName(selected)}</p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate font-semibold leading-tight">{displayName(selected)}</p>
                       {isSandboxConv(selected) && (
                         <Badge className="gap-1 border border-violet-400/30 bg-violet-500/15 text-violet-200">
                           <FlaskConical className="h-3 w-3" />
@@ -452,11 +471,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               <ReplyBox conversationId={selected.id} lang={lang} />
             </Card>
           ) : (
-            <EmptyState title={bn ? "একটি কনভারসেশন সিলেক্ট করুন" : "Select a conversation"} />
+            <div className="hidden lg:block">
+              <EmptyState title={bn ? "একটি কনভারসেশন সিলেক্ট করুন" : "Select a conversation"} />
+            </div>
           )}
 
           {selected && (
-            <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto p-4 lg:col-span-2 2xl:col-span-1">
+            <Card
+              className={cn(
+                "scrollbar-thin overflow-y-auto p-4 lg:col-span-2 lg:block lg:max-h-[calc(100vh-220px)] xl:col-span-1",
+                hasExplicitChat ? "block" : "hidden",
+              )}
+            >
               <h3 className="font-semibold">{bn ? "কাস্টমার ও অর্ডার" : "Customer & orders"}</h3>
               {selected.humanTakeover && selected.takeoverReason && (
                 <p className="mt-3 rounded-lg bg-amber-400/10 p-2.5 text-xs text-amber-200 ring-1 ring-amber-200">

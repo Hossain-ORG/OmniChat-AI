@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { doneTopLoader, startTopLoader } from "@/components/shared/top-loader";
+import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
 
 export interface FilterDef {
@@ -22,11 +23,13 @@ export function UrlFilters({
   searchKey,
   searchPlaceholder,
   lang = "en",
+  className,
 }: {
   filters?: FilterDef[];
   searchKey?: string;
   searchPlaceholder?: string;
   lang?: Lang;
+  className?: string;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -62,7 +65,7 @@ export function UrlFilters({
   const active = filters.some((f) => params.get(f.key)) || (searchKey ? Boolean(params.get(searchKey)) : false);
 
   return (
-    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className={cn("mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", className)}>
       {searchKey && (
         <div className="relative sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

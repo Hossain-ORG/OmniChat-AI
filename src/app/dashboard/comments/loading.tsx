@@ -7,7 +7,7 @@ export default function CommentsLoading() {
       <div className="space-y-2">
         <Skeleton className="h-3.5 w-20" />
         <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-4 w-80" />
+        <Skeleton className="h-4 w-full max-w-80" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
@@ -18,18 +18,22 @@ export default function CommentsLoading() {
           </Card>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-9 w-40" />
-        <Skeleton className="h-9 w-40" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Skeleton className="h-10 w-full sm:w-72" />
+        <Skeleton className="h-10 w-full sm:w-44" />
+        <Skeleton className="h-10 w-full sm:w-44" />
       </div>
-      <Card className="space-y-4 p-4">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="grid gap-4 border-b border-white/[0.05] pb-4 last:border-0 last:pb-0 sm:grid-cols-4">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-6 w-20 rounded-full" />
+      <Card className="space-y-3 p-4">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="grid grid-cols-2 items-center gap-4 border-b border-white/[0.05] pb-3 last:border-0 last:pb-0 sm:grid-cols-5">
+            <div className="space-y-1.5">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <Skeleton className="hidden h-4 w-full sm:block" />
+            <Skeleton className="hidden h-6 w-24 rounded-full sm:block" />
+            <Skeleton className="hidden h-6 w-24 rounded-full sm:block" />
+            <Skeleton className="ml-auto h-8 w-8 rounded-lg" />
           </div>
         ))}
       </Card>
