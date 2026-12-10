@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { getCurrentUser, homePathFor } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { prisma } from "@/lib/prisma";
 import { CommentsFeature } from "@/components/home/comments";
 import { ChatToOrder, Features, HandoffAndTeach, Stats } from "@/components/home/features";
 import { Hero, HomeNav } from "@/components/home/hero";
 import { Compare, Faq, FinalCta, HomeFooter, Pricing, Security, Setup } from "@/components/home/info";
 import { HomeMotion } from "@/components/home/motion";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "OmniChat AI: Messenger, Instagram আর কমেন্টে AI সেলস এজেন্ট",
@@ -14,7 +17,14 @@ export const metadata: Metadata = {
 };
 
 export default async function LandingPage() {
-  const user = await getCurrentUser();
+  const [user, packages] = await Promise.all([
+    getCurrentUser(),
+    prisma.creditPackage.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
+      select: { id: true, name: true, amountBdt: true, credits: true },
+    }),
+  ]);
   const home = user ? await homePathFor(user) : null;
   const freeCredits = env.defaultFreeCredits;
 
@@ -30,7 +40,7 @@ export default async function LandingPage() {
           <Features />
           <HandoffAndTeach />
           <Compare />
-          <Pricing freeCredits={freeCredits} home={home} />
+          <Pricing freeCredits={freeCredits} packages={packages} home={home} />
           <Setup />
           <Security />
           <Faq freeCredits={freeCredits} />

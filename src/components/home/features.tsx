@@ -239,7 +239,7 @@ export function Features() {
               ))}
             </ul>
           </Tile>
-          <Tile icon={ReceiptText} title="গোছানো অর্ডার" body="নাম, ফোন, ঠিকানা, প্রোডাক্ট আর মোট টাকা। এক ক্লিকে কনফার্ম বা বাতিল, বাতিল করলে স্টক ফেরত যায়।" className="md:col-span-2">
+          <Tile icon={ReceiptText} title="AI ও ম্যানুয়াল অর্ডার" body="AI নিজেই অর্ডার নেয়, আবার চাইলে আপনিও ম্যানুয়ালি অর্ডার এন্ট্রি করতে পারবেন। এক ক্লিকে কনফার্ম বা বাতিল।" className="md:col-span-2">
             <div className="mt-5 grid grid-cols-3 gap-2 text-center">
               {[
                 { l: "Pending", n: "৭", c: "text-amber-300" },
@@ -254,10 +254,10 @@ export function Features() {
             </div>
           </Tile>
           <Tile icon={MessageSquareText} title="কমেন্টের পুরো হিসাব" body="কোন কমেন্টে কী উত্তর গেল, কোনটা এড়ানো হলো আর কেন, সব Comments পেজে।" className="md:col-span-2" />
-          <Tile icon={Package} title="ক্যাটালগই AI-এর জ্ঞান" body="দাম, স্টক, সাইজ-রং আর বর্ণনা দিন, AI ঠিক এগুলোই বলবে। কোনো প্রোডাক্ট লুকাতে চাইলে এক টগলে বন্ধ।" className="md:col-span-2" />
+          <Tile icon={Package} title="Excel/CSV ক্যাটালগ" body="দাম, স্টক, সাইজ-রং, ছবি ও ক্যাটাগরিসহ প্রোডাক্ট দিন বা Excel/CSV থেকে এক ক্লিকে ইমপোর্ট করুন।" className="md:col-span-2" />
           <Tile icon={Truck} title="আপনার নিয়ম, AI-এর মুখে" body="ঢাকার ভিতরে-বাইরের ডেলিভারি চার্জ, পেমেন্ট আর রিটার্ন পলিসি একবার লিখে দিন।" className="md:col-span-2" />
           <Tile icon={Brain} title="আগের কথা আর অর্ডার মনে রাখে" body="একই গ্রাহক আবার লিখলে আগের চ্যাট আর অর্ডার দেখে উত্তর দেয়। “আমার অর্ডার কোথায়?” জিজ্ঞেস করলে বলতে পারে।" className="md:col-span-3" />
-          <Tile icon={Languages} title="বাংলা · Banglish · English" body="অটো মোডে গ্রাহকের ভাষায় উত্তর দেয়, অথবা আপনি একটা ভাষা ঠিক করে দিন।" className="md:col-span-3" />
+          <Tile icon={Languages} title="ভয়েস, ছবি ও ৩ ভাষা" body="বাংলা/Banglish/English টেক্সট ছাড়াও গ্রাহকের পাঠানো ভয়েস মেসেজ শুনে ও ছবি দেখে AI নির্ভুল উত্তর দেয়।" className="md:col-span-3" />
           <Tile icon={Coins} title="প্রতিটা ক্রেডিটের হিসাব" body="কোন উত্তরে কত গেল, কবে রিচার্জ হলো, পুরো লেজার আপনার চোখের সামনে।" className="md:col-span-3" />
           <Tile icon={Power} title="নিয়ন্ত্রণ আপনার হাতে" body="এক সুইচে পুরো দোকানের AI বন্ধ বা চালু। চাইলে শুধু নির্দিষ্ট একটা চ্যাট নিজের হাতে নিন।" className="md:col-span-3" />
         </div>

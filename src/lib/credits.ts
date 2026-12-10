@@ -1,48 +1,100 @@
 import type { CreditBucket } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-/**
- * Credit flow for AI replies:
- *   1. reserveCredit()  – atomically takes 1 credit (free first, then paid) BEFORE the LLM call,
- *                         so concurrent replies can never overdraw the balance.
- *   2a. commitCredit()  – after the reply is successfully delivered: writes the usage ledger row.
- *   2b. refundCredit()  – if generation or delivery fails: puts the credit back.
- * Net effect: exactly 1 credit is spent per successfully sent AI message.
- */
-export async function reserveCredit(workspaceId: string): Promise<CreditBucket | null> {
-  // Conditional decrements are executed as a single UPDATE ... WHERE credits > 0 (row-level atomic).
-  const free = await prisma.workspace.updateMany({
-    where: { id: workspaceId, freeCredits: { gt: 0 } },
-    data: { freeCredits: { decrement: 1 } },
-  });
-  if (free.count === 1) return "FREE";
+export const CREDIT_COSTS = {
+  TEXT: 1,
+  IMAGE: 2,
+  VOICE: 3,
+} as const;
 
-  const paid = await prisma.workspace.updateMany({
-    where: { id: workspaceId, paidCredits: { gt: 0 } },
-    data: { paidCredits: { decrement: 1 } },
-  });
-  if (paid.count === 1) return "PAID";
-
-  await prisma.workspace.update({ where: { id: workspaceId }, data: { needsCreditTopUp: true } });
-  return null;
+export function calculateReplyCreditCost(opts: { hasImage?: boolean; hasVoice?: boolean }): number {
+  return 1 + (opts.hasImage ? 1 : 0) + (opts.hasVoice ? 2 : 0);
 }
 
-export async function refundCredit(workspaceId: string, bucket: CreditBucket): Promise<void> {
+export interface CreditReservation {
+  free: number;
+  paid: number;
+}
+
+/**
+ * Credit flow for AI replies:
+ *   1. reserveCredit()  – atomically reserves `cost` credits (free first, then paid) BEFORE the LLM call,
+ *                         so concurrent replies can never overdraw the balance.
+ *   2a. commitCredit()  – after the reply is successfully delivered: writes the usage ledger row(s).
+ *   2b. refundCredit()  – if generation or delivery fails: puts the reserved credits back.
+ */
+export async function reserveCredit(workspaceId: string, cost = 1): Promise<CreditReservation | null> {
+  if (!Number.isInteger(cost) || cost <= 0) cost = 1;
+
+  return prisma.$transaction(async (tx) => {
+    const ws = await tx.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { freeCredits: true, paidCredits: true },
+    });
+    if (!ws || ws.freeCredits + ws.paidCredits < cost) {
+      await tx.workspace.update({ where: { id: workspaceId }, data: { needsCreditTopUp: true } });
+      return null;
+    }
+
+    const freeTake = Math.min(ws.freeCredits, cost);
+    const paidTake = cost - freeTake;
+
+    if (freeTake > 0) {
+      const freeRes = await tx.workspace.updateMany({
+        where: { id: workspaceId, freeCredits: { gte: freeTake } },
+        data: { freeCredits: { decrement: freeTake } },
+      });
+      if (freeRes.count !== 1) return null;
+    }
+
+    if (paidTake > 0) {
+      const paidRes = await tx.workspace.updateMany({
+        where: { id: workspaceId, paidCredits: { gte: paidTake } },
+        data: { paidCredits: { decrement: paidTake } },
+      });
+      if (paidRes.count !== 1) {
+        if (freeTake > 0) {
+          await tx.workspace.update({
+            where: { id: workspaceId },
+            data: { freeCredits: { increment: freeTake } },
+          });
+        }
+        return null;
+      }
+    }
+
+    return { free: freeTake, paid: paidTake };
+  });
+}
+
+export async function refundCredit(workspaceId: string, reservation: CreditReservation): Promise<void> {
+  if (reservation.free <= 0 && reservation.paid <= 0) return;
   await prisma.workspace.update({
     where: { id: workspaceId },
-    data: bucket === "FREE" ? { freeCredits: { increment: 1 } } : { paidCredits: { increment: 1 } },
+    data: {
+      ...(reservation.free > 0 ? { freeCredits: { increment: reservation.free } } : {}),
+      ...(reservation.paid > 0 ? { paidCredits: { increment: reservation.paid } } : {}),
+    },
   });
 }
 
 export async function commitCredit(
   workspaceId: string,
-  bucket: CreditBucket,
+  reservation: CreditReservation,
   messageId: string | null,
   note = "AI reply",
 ): Promise<void> {
-  await prisma.creditTransaction.create({
-    data: { workspaceId, type: "USAGE", bucket, amount: -1, messageId, note },
-  });
+  const entries: Array<{ workspaceId: string; type: "USAGE"; bucket: CreditBucket; amount: number; messageId: string | null; note: string }> = [];
+  if (reservation.free > 0) {
+    entries.push({ workspaceId, type: "USAGE", bucket: "FREE", amount: -reservation.free, messageId, note });
+  }
+  if (reservation.paid > 0) {
+    entries.push({ workspaceId, type: "USAGE", bucket: "PAID", amount: -reservation.paid, messageId, note });
+  }
+  if (entries.length > 0) {
+    await prisma.creditTransaction.createMany({ data: entries });
+  }
+
   const ws = await prisma.workspace.findUnique({
     where: { id: workspaceId },
     select: { freeCredits: true, paidCredits: true },

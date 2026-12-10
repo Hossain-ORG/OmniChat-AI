@@ -17,6 +17,17 @@ export default function CreditsLoading() {
           </Card>
         ))}
       </div>
+      <Card className="grid gap-6 p-5 lg:grid-cols-[1.15fr_1fr]">
+        <div className="space-y-4">
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-20 w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </Card>
       <div className="flex flex-wrap gap-2">
         <Skeleton className="h-9 w-40" />
         <Skeleton className="h-9 w-40" />

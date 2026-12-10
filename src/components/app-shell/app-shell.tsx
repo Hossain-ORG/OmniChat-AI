@@ -11,25 +11,32 @@ import {
   Coins,
   CreditCard,
   History,
+  Headset,
   Inbox,
   Languages,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   MessageCircle,
   MessageSquareText,
   Package,
+  Phone,
   Plug,
   Plus,
   ReceiptText,
+  Send,
   Settings,
   ShieldCheck,
   Store,
   UserRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { HumanAlertWatcher } from "@/components/app-shell/human-alert-watcher";
+import { AdminAlertWatcher } from "@/components/admin/admin-alert-watcher";
+import { SupportChatWidget } from "@/components/merchant/support-chat-widget";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -53,7 +60,7 @@ interface NavItem {
   key: NavKey;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "unread" | "unseenOrders" | "unrepliedComments";
+  badgeKey?: "unread" | "unseenOrders" | "unrepliedComments" | "pendingTopups" | "pendingSupport";
   /** Gradient for the active icon chip. */
   tint: string;
 }
@@ -91,7 +98,11 @@ const ADMIN_NAV: NavSection[] = [
     items: [
       { href: "/admin", key: "adminOverview", icon: Activity, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#8b5cff] to-[#d946ef]" },
+      { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
+      { href: "/admin/support", key: "supportChats", icon: MessageCircle, badgeKey: "pendingSupport", tint: "from-[#f59e0b] to-[#ef4444]" },
+      { href: "/admin/billing", key: "billing", icon: CreditCard, tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/admin/credits", key: "creditLog", icon: History, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+      { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
     ],
   },
 ];
@@ -111,13 +122,24 @@ export interface ShellWorkspace {
   paidCredits: number;
 }
 
+export interface ShellSupportContact {
+  supportPhone: string | null;
+  whatsappNumber: string | null;
+  telegramHandle: string | null;
+  supportEmail: string | null;
+  supportNote: string | null;
+}
+
 interface AppShellProps {
   variant: "merchant" | "admin";
   user: ShellUser;
   workspace?: ShellWorkspace;
+  supportContact?: ShellSupportContact | null;
   unread?: number;
   unseenOrders?: number;
   unrepliedComments?: number;
+  pendingTopups?: number;
+  pendingSupport?: number;
   lang: Lang;
   allowTestCredits?: boolean;
   children: ReactNode;
@@ -128,6 +150,8 @@ function NavLinks({
   unread,
   unseenOrders,
   unrepliedComments,
+  pendingTopups,
+  pendingSupport,
   t,
   lang,
   onNavigate,
@@ -136,6 +160,8 @@ function NavLinks({
   unread: number;
   unseenOrders: number;
   unrepliedComments: number;
+  pendingTopups: number;
+  pendingSupport: number;
   t: Dict;
   lang: Lang;
   onNavigate?: () => void;
@@ -187,6 +213,16 @@ function NavLinks({
                       {localDigits(unrepliedComments > 99 ? "99+" : unrepliedComments, lang)}
                     </span>
                   )}
+                  {item.badgeKey === "pendingTopups" && pendingTopups > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ff4f8b] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(pendingTopups > 99 ? "99+" : pendingTopups, lang)}
+                    </span>
+                  )}
+                  {item.badgeKey === "pendingSupport" && pendingSupport > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(pendingSupport > 99 ? "99+" : pendingSupport, lang)}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -197,7 +233,68 @@ function NavLinks({
   );
 }
 
-function SidebarBody({ variant, unread = 0, unseenOrders = 0, unrepliedComments = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unrepliedComments" | "lang"> & { onNavigate?: () => void }) {
+function SidebarSupportBox({ contact, lang }: { contact: ShellSupportContact; lang: Lang }) {
+  const bn = lang === "bn";
+  const hasAny = Boolean(contact.supportPhone || contact.whatsappNumber || contact.telegramHandle || contact.supportEmail);
+  if (!hasAny) return null;
+
+  const waDigits = contact.whatsappNumber?.replace(/\D/g, "");
+  const tgUrl = contact.telegramHandle
+    ? contact.telegramHandle.startsWith("http")
+      ? contact.telegramHandle
+      : contact.telegramHandle.startsWith("+")
+        ? `https://t.me/${contact.telegramHandle}`
+        : `https://t.me/${contact.telegramHandle.replace(/^@/, "")}`
+    : null;
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs">
+      <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-200">
+        <Headset className="h-3.5 w-3.5 text-[#7db4ff]" />
+        <span>{bn ? "সাপোর্ট ও যোগাযোগ" : "Contact support"}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 text-slate-300">
+        {contact.supportPhone && (
+          <a href={`tel:${contact.supportPhone}`} className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white">
+            <Phone className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span className="truncate font-mono text-[11px]">{contact.supportPhone}</span>
+          </a>
+        )}
+        {contact.whatsappNumber && waDigits && (
+          <a
+            href={`https://wa.me/${waDigits}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white"
+          >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span className="truncate font-mono text-[11px]">WhatsApp: {contact.whatsappNumber}</span>
+          </a>
+        )}
+        {contact.telegramHandle && tgUrl && (
+          <a
+            href={tgUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white"
+          >
+            <Send className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span className="truncate text-[11px]">Telegram: @{contact.telegramHandle.replace(/^@/, "")}</span>
+          </a>
+        )}
+        {contact.supportEmail && (
+          <a href={`mailto:${contact.supportEmail}`} className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+            <span className="truncate text-[11px]">{contact.supportEmail}</span>
+          </a>
+        )}
+      </div>
+      {contact.supportNote && <p className="mt-2 border-t border-white/[0.06] pt-1.5 text-[10px] text-slate-400">{contact.supportNote}</p>}
+    </div>
+  );
+}
+
+function SidebarBody({ variant, supportContact, unread = 0, unseenOrders = 0, unrepliedComments = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "supportContact" | "unread" | "unseenOrders" | "unrepliedComments" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -209,9 +306,10 @@ function SidebarBody({ variant, unread = 0, unseenOrders = 0, unrepliedComments 
         )}
       </div>
 
-      <NavLinks sections={sections} unread={unread} unseenOrders={unseenOrders} unrepliedComments={unrepliedComments} t={t} lang={lang} onNavigate={onNavigate} />
+      <NavLinks sections={sections} unread={unread} unseenOrders={unseenOrders} unrepliedComments={unrepliedComments} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
 
-      <div className="mt-auto border-t border-white/[0.06] pt-4">
+      <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
+        {variant === "merchant" && supportContact && <SidebarSupportBox contact={supportContact} lang={lang} />}
         <LanguageToggle lang={lang} />
       </div>
     </div>
@@ -397,10 +495,12 @@ function TopBar(
     onUnreadChange?: (count: number) => void;
     onUnseenOrdersChange?: (count: number) => void;
     onUnrepliedCommentsChange?: (count: number) => void;
+    onPendingTopupsChange?: (count: number) => void;
+    onPendingSupportChange?: (count: number) => void;
     onAiOrderCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onAiOrderCreated } = props;
+  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -426,6 +526,13 @@ function TopBar(
         </div>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {variant === "admin" && (
+            <AdminAlertWatcher
+              lang={lang}
+              onPendingTopupsChange={onPendingTopupsChange}
+              onPendingSupportChange={onPendingSupportChange}
+            />
+          )}
           {variant === "merchant" && (
             <HumanAlertWatcher
               lang={lang}
@@ -451,12 +558,20 @@ export function AppShell(props: AppShellProps) {
   const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
   const [liveUnseenOrders, setLiveUnseenOrders] = useState(props.unseenOrders ?? 0);
   const [liveUnrepliedComments, setLiveUnrepliedComments] = useState(props.unrepliedComments ?? 0);
+  const [livePendingTopups, setLivePendingTopups] = useState(props.pendingTopups ?? 0);
+  const [livePendingSupport, setLivePendingSupport] = useState(props.pendingSupport ?? 0);
   useEffect(() => {
     setLiveUnread(props.unread ?? 0);
   }, [props.unread]);
   useEffect(() => {
     setLiveUnrepliedComments(props.unrepliedComments ?? 0);
   }, [props.unrepliedComments]);
+  useEffect(() => {
+    setLivePendingTopups(props.pendingTopups ?? 0);
+  }, [props.pendingTopups]);
+  useEffect(() => {
+    setLivePendingSupport(props.pendingSupport ?? 0);
+  }, [props.pendingSupport]);
   useEffect(() => {
     if (onOrdersPage) setLiveUnseenOrders(0);
   }, [onOrdersPage]);
@@ -482,7 +597,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -490,7 +605,7 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} />
       </aside>
       <div className="min-w-0 flex-1">
         <TopBar
@@ -499,12 +614,15 @@ export function AppShell(props: AppShellProps) {
           onUnreadChange={setLiveUnread}
           onUnseenOrdersChange={(count) => setLiveUnseenOrders(onOrdersPage ? 0 : count)}
           onUnrepliedCommentsChange={(count) => setLiveUnrepliedComments(onCommentsPage ? 0 : count)}
+          onPendingTopupsChange={setLivePendingTopups}
+          onPendingSupportChange={setLivePendingSupport}
           onAiOrderCreated={() => {
             if (!onOrdersPage) setLiveUnseenOrders((prev) => prev + 1);
           }}
         />
         <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{props.children}</main>
       </div>
+      {props.variant === "merchant" && <SupportChatWidget lang={props.lang} />}
     </div>
   );
 }

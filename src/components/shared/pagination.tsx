@@ -26,6 +26,7 @@ export function Pagination({
   total,
   basePath,
   params,
+  pageParam = "page",
   lang = "en",
 }: {
   page: number;
@@ -33,6 +34,7 @@ export function Pagination({
   total: number;
   basePath: string;
   params: Record<string, string | undefined>;
+  pageParam?: string;
   lang?: Lang;
 }) {
   const bn = lang === "bn";
@@ -43,7 +45,7 @@ export function Pagination({
   const href = (p: number) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
-    if (p > 1) q.set("page", String(p));
+    if (p > 1) q.set(pageParam, String(p));
     return `${basePath}${q.size ? `?${q}` : ""}`;
   };
 

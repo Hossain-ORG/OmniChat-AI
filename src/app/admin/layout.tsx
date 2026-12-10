@@ -10,12 +10,19 @@ export const metadata = { title: { default: "Super Admin", template: "%s · Supe
 /** Every /admin page is gated here; admin server actions re-check the role independently. */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const admin = await requireSuperAdmin();
-  const [memberships, lang] = await Promise.all([prisma.membership.count({ where: { userId: admin.id } }), getLang()]);
+  const [memberships, pendingTopups, pendingSupport, lang] = await Promise.all([
+    prisma.membership.count({ where: { userId: admin.id } }),
+    prisma.creditTopupRequest.count({ where: { status: "PENDING" } }),
+    prisma.supportThread.count({ where: { unreadByAdmin: { gt: 0 } } }),
+    getLang(),
+  ]);
 
   return (
     <AppShell
       variant="admin"
       lang={lang}
+      pendingTopups={pendingTopups}
+      pendingSupport={pendingSupport}
       user={{ name: admin.name, email: admin.email, image: admin.image, isSuperAdmin: true, hasWorkspace: memberships > 0 }}
     >
       {children}

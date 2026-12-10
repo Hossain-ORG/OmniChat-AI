@@ -66,7 +66,7 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
         <StatCard
           label={bn ? "AI-তে ব্যবহৃত" : "Consumed by AI"}
           value={n(-sumOf("USAGE"))}
-          hint={bn ? "প্রতিটি ডেলিভারড AI রিপ্লাইয়ে ১ ক্রেডিট" : "1 credit per delivered AI reply"}
+          hint={bn ? "টেক্সট ১ · ছবি ২ · ভয়েস ৩ ক্রেডিট" : "1 text · 2 image · 3 voice credits"}
           icon={<Coins />}
           tone="amber"
         />

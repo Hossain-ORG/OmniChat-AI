@@ -95,6 +95,12 @@ enum CreditBucket {
   PAID
 }
 
+enum TopupRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -111,6 +117,9 @@ model User {
   memberships       Membership[]
   creditAdjustments CreditTransaction[]
   pushSubscriptions PushSubscription[]
+  topupRequests     CreditTopupRequest[] @relation("TopupRequester")
+  reviewedTopups    CreditTopupRequest[] @relation("TopupReviewer")
+  supportThreads    SupportThread[]
 }
 
 model Workspace {
@@ -169,6 +178,8 @@ model Workspace {
   creditTransactions CreditTransaction[]
   comments           Comment[]
   pushSubscriptions  PushSubscription[]
+  topupRequests      CreditTopupRequest[]
+  supportThread      SupportThread?
 }
 
 model Membership {
@@ -390,4 +401,103 @@ model PushSubscription {
 
   @@index([workspaceId])
   @@index([userId])
+}
+
+/// Singleton platform-wide billing & support settings (id = "default").
+model PlatformBillingSetting {
+  id                 String   @id @default("default")
+  bkashNumber        String?
+  bkashNote          String?
+  supportPhone       String?
+  whatsappNumber     String?
+  telegramHandle     String?
+  supportEmail       String?
+  supportNote        String?
+  supportAiPrompt    String?
+  announcementText   String?
+  announcementActive Boolean  @default(false)
+  updatedAt          DateTime @updatedAt
+}
+
+/// Credit packages configured by Super Admin (BDT price -> credits).
+model CreditPackage {
+  id        String   @id @default(cuid())
+  name      String
+  amountBdt Int
+  credits   Int
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  requests CreditTopupRequest[]
+}
+
+/// Manual bKash Send Money top-up requests submitted by merchants and verified by Super Admin.
+model CreditTopupRequest {
+  id            String             @id @default(cuid())
+  workspaceId   String
+  userId        String
+  packageId     String?
+  packageName   String
+  amountBdt     Int
+  credits       Int
+  senderNumber  String?
+  transactionId String
+  status        TopupRequestStatus @default(PENDING)
+  adminNote     String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user       User           @relation("TopupRequester", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User?          @relation("TopupReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  package    CreditPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([status, createdAt])
+  @@index([transactionId])
+}
+
+enum SupportMessageRole {
+  USER
+  AI
+  ADMIN
+  SYSTEM
+}
+
+/// Merchant <-> Platform AI / Super Admin support conversation (1 thread per workspace).
+model SupportThread {
+  id             String   @id @default(cuid())
+  workspaceId    String   @unique
+  userId         String
+  needsAdmin     Boolean  @default(false)
+  handoverReason String?
+  unreadByAdmin  Int      @default(0)
+  unreadByUser   Int      @default(0)
+  lastMessageAt  DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  SupportMessage[]
+
+  @@index([needsAdmin, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+model SupportMessage {
+  id        String             @id @default(cuid())
+  threadId  String
+  role      SupportMessageRole
+  content   String
+  senderId  String?
+  createdAt DateTime           @default(now())
+
+  thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
 }

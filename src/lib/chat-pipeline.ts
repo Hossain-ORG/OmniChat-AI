@@ -2,7 +2,7 @@ import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine, transcribeAudioUrls } from "@/lib/ai-engine";
 import type { MetaProductCard } from "@/lib/meta";
-import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
+import { calculateReplyCreditCost, commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
 import { sendHumanAttentionNotifications } from "@/lib/notifications";
 
 export type InboundStatus =
@@ -143,7 +143,10 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
   }
 
-  const bucket = await reserveCredit(input.workspaceId);
+  const hasImage = Boolean(input.imageUrls?.length);
+  const hasVoice = Boolean(input.audioUrls?.length);
+  const creditCost = calculateReplyCreditCost({ hasImage, hasVoice });
+  const bucket = await reserveCredit(input.workspaceId, creditCost);
   if (!bucket) {
     await prisma.message.create({
       data: {
@@ -196,7 +199,14 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       },
     });
     await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: reply.createdAt } });
-    await commitCredit(input.workspaceId, bucket, reply.id, input.creditNote ?? "AI reply");
+    const defaultCreditNote = hasVoice && hasImage
+      ? "AI voice + image reply"
+      : hasVoice
+        ? "AI voice reply"
+        : hasImage
+          ? "AI image reply"
+          : "AI reply";
+    await commitCredit(input.workspaceId, bucket, reply.id, input.creditNote ?? defaultCreditNote);
 
     if (result.handoffRequested && !input.isSandbox) {
       await sendHumanAttentionNotifications({

@@ -1,0 +1,45 @@
+import { requireSuperAdmin } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getLang } from "@/lib/i18n-server";
+import { PageHeader } from "@/components/shared/page-header";
+import { SupportSettingsForm } from "@/components/admin/support-settings-form";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Support & Settings" };
+
+export default async function AdminSettingsPage() {
+  await requireSuperAdmin();
+  const [setting, lang] = await Promise.all([
+    prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
+    getLang(),
+  ]);
+  const bn = lang === "bn";
+
+  return (
+    <div className="animate-fade-up space-y-6">
+      <PageHeader
+        eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
+        title={bn ? "সাপোর্ট ও সেটিংস" : "Support & settings"}
+        description={
+          bn
+            ? "মার্চেন্টদের সাথে যোগাযোগের জন্য ফোন, WhatsApp, Telegram ও ইমেইল সেট করুন।"
+            : "Configure your phone, WhatsApp, Telegram, and email so merchants can reach support."
+        }
+      />
+
+      <SupportSettingsForm
+        lang={lang}
+        initial={{
+          supportPhone: setting?.supportPhone ?? "",
+          whatsappNumber: setting?.whatsappNumber ?? "",
+          telegramHandle: setting?.telegramHandle ?? "",
+          supportEmail: setting?.supportEmail ?? "",
+          supportNote: setting?.supportNote ?? "",
+          supportAiPrompt: setting?.supportAiPrompt ?? "",
+          announcementText: setting?.announcementText ?? "",
+          announcementActive: setting?.announcementActive ?? false,
+        }}
+      />
+    </div>
+  );
+}

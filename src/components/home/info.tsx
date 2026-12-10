@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BellRing, Check, FileCheck2, Gift, KeyRound, LockKeyhole, MessageSquareText, Plus, ReceiptText, RotateCcw, ShieldCheck, UserRound, X } from "lucide-react";
+import { BellRing, Check, Coins, FileCheck2, Gift, ImageIcon, KeyRound, LockKeyhole, MessageSquareText, Mic, Plus, ReceiptText, RotateCcw, ShieldCheck, UserRound, X } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { cn } from "@/lib/utils";
 import { Glow, HomeLogo, PrimaryCta, SectionHead, toBn, Words } from "./ui";
@@ -57,37 +57,53 @@ export function Compare() {
 /* Pricing                                                             */
 /* ------------------------------------------------------------------ */
 
-export function Pricing({ freeCredits, home }: { freeCredits: number; home: string | null }) {
+export interface LandingCreditPackage {
+  id: string;
+  name: string;
+  amountBdt: number;
+  credits: number;
+}
+
+export function Pricing({
+  freeCredits,
+  packages,
+  home,
+}: {
+  freeCredits: number;
+  packages: LandingCreditPackage[];
+  home: string | null;
+}) {
   const ledger = [
-    { icon: <MessageSquareText className="h-4 w-4 text-[#8B5CFF]" />, label: "কমেন্ট রিপ্লাই + ইনবক্স মেসেজ", amount: "−১" },
-    { icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, label: "AI উত্তর · Messenger", amount: "−১" },
-    { icon: <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" />, label: "AI উত্তর · Instagram", amount: "−১" },
-    { icon: <UserRound className="h-4 w-4 text-amber-300" />, label: "টিমের উত্তর", amount: "ফ্রি" },
+    { icon: <MessageSquareText className="h-4 w-4 text-[#0A7CFF]" />, label: "টেক্সট ও কমেন্ট রিপ্লাই", amount: "−১ ক্রেডিট" },
+    { icon: <ImageIcon className="h-4 w-4 text-[#8B5CFF]" />, label: "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর", amount: "−২ ক্রেডিট" },
+    { icon: <Mic className="h-4 w-4 text-[#FF4F8B]" />, label: "ভয়েস মেসেজ শুনে উত্তর", amount: "−৩ ক্রেডিট" },
+    { icon: <UserRound className="h-4 w-4 text-emerald-300" />, label: "টিমের ম্যানুয়াল উত্তর", amount: "ফ্রি" },
   ];
   const facts = [
-    { icon: Gift, title: `${toBn(freeCredits)} ফ্রি ক্রেডিট দিয়ে শুরু`, body: "অ্যাকাউন্ট খুললেই পাবেন, কোনো কার্ড লাগে না। নিজের পেজে চালিয়ে দেখুন।" },
+    { icon: Gift, title: `${toBn(freeCredits)} ফ্রি ক্রেডিট দিয়ে শুরু`, body: "অ্যাকাউন্ট খুললেই পাবেন, কোনো কার্ড লাগে না। নিজের পেজে চালিয়ে দেখুন।" },
     { icon: RotateCcw, title: "উত্তর না গেলে খরচ নেই", body: "কোনো কারণে উত্তর গ্রাহকের কাছে না পৌঁছালে ক্রেডিট নিজে থেকেই ফেরত আসে।" },
-    { icon: UserRound, title: "টিমের উত্তর ফ্রি", body: "চ্যাট নিজের হাতে নিয়ে যত খুশি উত্তর দিন, কোনো ক্রেডিট কাটে না।" },
-    { icon: BellRing, title: "হঠাৎ থেমে যাওয়ার ভয় নেই", body: "ক্রেডিট কমে এলে ড্যাশবোর্ডে জানায়। শেষ হলে AI থামে, কিন্তু সব মেসেজ ইনবক্সে জমা থাকে।" },
+    { icon: UserRound, title: "টিমের উত্তর একদম ফ্রি", body: "চ্যাট নিজের হাতে নিয়ে যত খুশি উত্তর দিন (টেক্সট, ছবি বা ইমোজি)—কোনো ক্রেডিট কাটে না।" },
+    { icon: BellRing, title: "সহজ বিকাশ টপ-আপ", body: "বিকাশ Send Money করে ট্রানজেকশন আইডি দিলেই দ্রুত পেইড ক্রেডিট যোগ হয়ে যায়।" },
   ];
   return (
     <section id="pricing" className="relative scroll-mt-20 py-24 sm:py-32">
       <Glow className="left-0 top-1/4 h-[500px] w-[500px] bg-[#7B3CFF]/15" />
       <div className="container relative">
         <SectionHead
-          kicker="খরচ"
-          title="খরচ হয় শুধু"
-          accent="পাঠানো উত্তরে"
-          description="সাবস্ক্রিপশন বা প্যাকেজের ঝামেলা নেই। AI-এর যে উত্তর গ্রাহকের কাছে পৌঁছায়, শুধু তার জন্য এক ক্রেডিট। আপনার টিমের উত্তর একদম ফ্রি।"
+          kicker="খরচ ও প্যাকেজ"
+          title="মাসিক সাবস্ক্রিপশন নেই,"
+          accent="খরচ শুধু AI উত্তরে"
+          description="টেক্সটে ১ ক্রেডিট, ছবিতে ২ ক্রেডিট, আর ভয়েস মেসেজে ৩ ক্রেডিট। আপনার টিমের সব ম্যানুয়াল উত্তর সম্পূর্ণ ফ্রি।"
         />
         <div className="mt-14 grid gap-5 lg:grid-cols-[1fr_1.15fr]">
           <div data-reveal className="hm-card hm-ring relative overflow-hidden rounded-3xl p-7 sm:p-8">
             <div aria-hidden className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#0A7CFF]/25 blur-3xl" />
-            <p className="relative text-sm font-medium text-slate-400">প্রতিটা পৌঁছানো উত্তর</p>
-            <p className="relative mt-2 font-bn-num text-6xl font-bold leading-none text-white sm:text-7xl">
-              ১ <span className="hm-grad">ক্রেডিট</span>
+            <p className="relative text-sm font-medium text-slate-400">শুরু মাত্র</p>
+            <p className="relative mt-2 font-bn-num text-5xl font-bold leading-none text-white sm:text-6xl">
+              {packages.length > 0 ? `৳${toBn(packages[0].amountBdt)}` : "৳৪৯"}{" "}
+              <span className="hm-grad text-3xl sm:text-4xl">থেকে</span>
             </p>
-            <p className="relative mt-3 text-[15px] text-slate-400">মাসিক ফি ৳০ · চুক্তি নেই · যখন খুশি বন্ধ</p>
+            <p className="relative mt-3 text-[15px] text-slate-400">মাসিক ফি ৳০ · চুক্তি নেই · যখন খুশি রিচার্জ</p>
             <ul className="relative mt-7 space-y-2">
               {ledger.map((r) => (
                 <li key={r.label} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 text-sm">
@@ -113,6 +129,42 @@ export function Pricing({ freeCredits, home }: { freeCredits: number; home: stri
             ))}
           </div>
         </div>
+
+        {packages.length > 0 && (
+          <div data-reveal className="mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+            {packages.map((pkg, idx) => {
+              const popular = pkg.name.includes("জনপ্রিয়") || idx === 2;
+              return (
+                <div
+                  key={pkg.id}
+                  className={cn(
+                    "hm-card relative flex flex-col justify-between rounded-2xl p-5 transition-colors",
+                    popular ? "border-[#0A7CFF]/50 bg-[#0A7CFF]/[0.07]" : "hover:border-white/15",
+                  )}
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-slate-300">{pkg.name}</p>
+                    <p className="mt-2 font-bn-num text-3xl font-bold text-white">৳{toBn(pkg.amountBdt)}</p>
+                    <p className="mt-1 inline-flex items-center gap-1.5 font-bn-num text-sm font-semibold text-emerald-300">
+                      <Coins className="h-3.5 w-3.5" /> {toBn(pkg.credits)} ক্রেডিট
+                    </p>
+                  </div>
+                  <Link
+                    href={home ? "/dashboard/credits" : "/register"}
+                    className={cn(
+                      "mt-5 inline-flex h-9 items-center justify-center rounded-xl text-xs font-semibold transition-colors",
+                      popular
+                        ? "bg-gradient-to-r from-[#0A7CFF] to-[#8B5CFF] text-white"
+                        : "border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]",
+                    )}
+                  >
+                    {home ? "প্যাকেজ কিনুন" : "শুরু করুন"}
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -124,7 +176,7 @@ export function Pricing({ freeCredits, home }: { freeCredits: number; home: stri
 
 const SETUP = [
   { title: "অ্যাকাউন্ট খুলুন", body: "Google দিয়ে এক ক্লিকে, অথবা ইমেইল-পাসওয়ার্ডে। দোকান নিজে থেকেই তৈরি হয়ে যায়।" },
-  { title: "প্রোডাক্ট তুলুন", body: "নাম, দাম, স্টক, সাইজ-রং আর ছোট্ট বর্ণনা। এটুকুই AI-এর পাঠ্যবই।" },
+  { title: "প্রোডাক্ট তুলুন", body: "একটা একটা করে অথবা Excel/CSV ফাইল আপলোড করে শত শত প্রোডাক্ট একসাথে তুলুন।" },
   { title: "নিয়ম লিখে দিন", body: "ডেলিভারি চার্জ, পেমেন্ট আর রিটার্ন পলিসি, উত্তরের ভাষা আর বিশেষ নির্দেশনা।" },
   { title: "পেজ জুড়ুন", body: "Facebook পেজ আর Instagram কানেক্ট করুন, সেটিংসে কমেন্ট রিপ্লাই চালু করুন।" },
   { title: "টেস্ট করে লাইভ", body: "আরেকটা অ্যাকাউন্ট থেকে পোস্টে কমেন্ট বা পেজে মেসেজ করে দেখুন, তারপর নিশ্চিন্ত।" },
@@ -206,7 +258,8 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
     { q: "AI ভুল কিছু বলে ফেললে?", a: "AI উত্তর দেয় শুধু আপনার ক্যাটালগ আর সেটিংস থেকে, দাম বা স্টক নিজে বানায় না। যা জানে না, সেখানে টিমকে ডাকে। আর ইনবক্স থেকে যেকোনো চ্যাট এক ক্লিকে নিজের হাতে নিতে পারেন।" },
     { q: "কোন কোন ভাষায় উত্তর দেয়?", a: "বাংলা, Banglish আর English। সেটিংসে ‘অটো’ রাখলে গ্রাহক যে ভাষায় লেখেন সেই ভাষায় উত্তর যায়; চাইলে নির্দিষ্ট একটা ভাষাও বেছে দিতে পারেন।" },
     { q: "Facebook-এর পাসওয়ার্ড দিতে হবে?", a: "কখনোই না। Messenger আর Instagram কানেক্ট হয় পেজের অ্যাক্সেস টোকেন দিয়ে। কানেকশন বাদ দিতে চাইলে ড্যাশবোর্ড থেকেই চ্যানেলটা মুছে দিন।" },
-    { q: "খরচের হিসাবটা কীভাবে হয়?", a: `AI-এর প্রতিটা উত্তর গ্রাহকের কাছে পৌঁছালে ১ ক্রেডিট কাটে। একটা কমেন্টের পাবলিক রিপ্লাই আর ইনবক্স মেসেজ মিলিয়ে ১ ক্রেডিট। শুরুতে ${toBn(freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের উত্তরে কোনো খরচ নেই।` },
+    { q: "গ্রাহক ভয়েস মেসেজ বা ছবি পাঠালে কি AI বুঝতে পারে?", a: "হ্যাঁ! গ্রাহক বাংলা বা Banglish-এ ভয়েস মেসেজ পাঠালে AI তা শুনে বুঝে উত্তর দেয়, আর প্রোডাক্টের ছবি পাঠালে ক্যাটালগ থেকে মিলিয়ে দাম ও স্টক জানিয়ে দেয়।" },
+    { q: "খরচের হিসাবটা কীভাবে হয়?", a: `টেক্সট ও কমেন্ট রিপ্লাইয়ে ১ ক্রেডিট, ছবি প্রসেসিংসহ রিপ্লাইয়ে ২ ক্রেডিট এবং ভয়েস মেসেজে ৩ ক্রেডিট কাটে। শুরুতে ${toBn(freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের ম্যানুয়াল উত্তরে কোনো খরচ নেই।` },
     { q: "ক্রেডিট শেষ হয়ে গেলে কী হয়?", a: "ক্রেডিট কমে এলে ড্যাশবোর্ডে সতর্কবার্তা দেখায়। পুরো শেষ হলে AI উত্তর দেওয়া থামায়, কিন্তু গ্রাহকের মেসেজ ইনবক্সে আসতেই থাকে, আপনি নিজে উত্তর দিতে পারবেন। রিচার্জ করলেই AI আবার চালু।" },
     { q: "অর্ডারগুলো কোথায় পাবো?", a: "ড্যাশবোর্ডের Orders পেজে: গ্রাহকের নাম, ফোন, ঠিকানা, প্রোডাক্ট, ডেলিভারি চার্জ আর মোট টাকাসহ। সেখান থেকেই কনফার্ম বা বাতিল করুন; বাতিল করলে স্টক নিজে থেকে ফেরত যায়।" },
     { q: "মাঝে মাঝে নিজে উত্তর দিতে চাই, সম্ভব?", a: "অবশ্যই। যেকোনো চ্যাটে ‘Human takeover’ চালু করলে সেই চ্যাটে AI থেমে যায়, আপনি ইনবক্স থেকে উত্তর দেন। কাজ শেষে বন্ধ করলেই AI আবার দায়িত্ব নেয়।" },

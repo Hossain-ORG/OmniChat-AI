@@ -39,7 +39,7 @@ export interface AiEngineResult {
 
 let cachedClient: { cacheKey: string; client: OpenAI } | null = null;
 
-function getLlm(): { client: OpenAI; model: string } {
+export function getLlm(): { client: OpenAI; model: string } {
   const provider = env.aiProvider;
   const apiKey = provider === "gemini" ? env.geminiApiKey : env.openaiApiKey;
   if (!apiKey) {

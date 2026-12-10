@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertTriangle, Ban, PowerOff } from "lucide-react";
+import { AlertTriangle, Ban, Megaphone, PowerOff } from "lucide-react";
 import { requireWorkspace, isSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
@@ -32,7 +32,7 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const [unread, unseenOrders, unrepliedComments] = await Promise.all([
+  const [unread, unseenOrders, unrepliedComments, billingSetting] = await Promise.all([
     prisma.conversation.count({
       where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
     }),
@@ -41,6 +41,18 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     }),
     prisma.comment.count({
       where: { workspaceId: workspace.id, status: { not: "REPLIED" }, seenByHuman: false },
+    }),
+    prisma.platformBillingSetting.findUnique({
+      where: { id: "default" },
+      select: {
+        supportPhone: true,
+        whatsappNumber: true,
+        telegramHandle: true,
+        supportEmail: true,
+        supportNote: true,
+        announcementText: true,
+        announcementActive: true,
+      },
     }),
   ]);
   const credits = totalCredits(workspace);
@@ -52,10 +64,17 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       allowTestCredits={env.allowTestCredits}
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
       workspace={{ name: workspace.name, logoUrl: workspace.logoUrl, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
+      supportContact={billingSetting}
       unread={unread}
       unseenOrders={unseenOrders}
       unrepliedComments={unrepliedComments}
     >
+      {billingSetting?.announcementActive && billingSetting.announcementText && (
+        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-[#7db4ff]/30 bg-gradient-to-r from-[#1a7bff]/15 via-[#8b5cff]/10 to-transparent px-4 py-3 text-sm text-slate-100 backdrop-blur">
+          <Megaphone className="h-4 w-4 shrink-0 text-[#7db4ff]" />
+          <span>{billingSetting.announcementText}</span>
+        </div>
+      )}
       {workspace.status === "SUSPENDED" && (
         <Banner tone="red" icon={<Ban />}>
           <strong>{t.banner.suspended}</strong> {t.banner.suspendedBody}
