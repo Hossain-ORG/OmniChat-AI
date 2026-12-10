@@ -28,7 +28,13 @@ function addressByName(reply: string, comment: NormalizedMetaComment): string {
     return reply.toLowerCase().includes(mention.toLowerCase()) ? reply : `${mention} ${reply}`;
   }
   const name = firstName(comment.authorName)!;
-  return reply.toLowerCase().includes(name.toLowerCase()) ? reply : `${name}, ${reply}`;
+  const trimmed = reply.trim();
+  // Avoid double-naming when the AI already wrote the name in Bangla script (e.g. "ফারজানা, আপনার...")
+  const alreadyAddressedInBangla = /^[\u0980-\u09FF]{2,20}\s*[,!]/.test(trimmed);
+  if (trimmed.toLowerCase().includes(name.toLowerCase()) || alreadyAddressedInBangla) {
+    return trimmed;
+  }
+  return `${name}, ${trimmed}`;
 }
 
 /**
@@ -59,7 +65,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
   }
 
   const finish = (status: CommentReplyStatus, data: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null } = {}) =>
-    prisma.comment.update({ where: { id: record.id }, data: { status, ...data } });
+    prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: status === "REPLIED", ...data } });
 
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });
   if (workspace.status === "SUSPENDED") return void (await finish("SKIPPED", { note: "Workspace suspended" }));
@@ -150,6 +156,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
         });
       }
     } catch (error) {
+      inboxMessage = null;
       errors.push(`Inbox message: ${errorText(error)}`);
     }
   }

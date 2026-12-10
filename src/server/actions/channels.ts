@@ -53,6 +53,9 @@ export async function verifyChannelTokenAction(input: unknown): Promise<ActionRe
   if (!channel?.accessToken) return fail(bn ? "এই চ্যানেলের অ্যাক্সেস টোকেন পাওয়া যায়নি" : "No access token stored for this channel");
   try {
     const metaChannelType = channel.type === "MESSENGER" || channel.type === "INSTAGRAM" ? channel.type : undefined;
+    if (channel.type === "MESSENGER" && channel.externalId) {
+      await subscribePageToApp(channel.externalId, channel.accessToken);
+    }
     const info = await verifyPageAccessToken(channel.accessToken, channel.externalId, metaChannelType);
     const subNote =
       info.subscribed === true

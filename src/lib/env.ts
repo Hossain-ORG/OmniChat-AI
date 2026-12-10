@@ -65,13 +65,16 @@ export const env = {
     );
   },
   get instagramAppId(): string | undefined {
-    return optional("INSTAGRAM_APP_ID") ?? optional("META_APP_ID");
+    return optional("INSTAGRAM_APP_ID");
   },
   get instagramAppSecret(): string | undefined {
-    return optional("INSTAGRAM_APP_SECRET") ?? optional("META_APP_SECRET");
+    return optional("INSTAGRAM_APP_SECRET");
+  },
+  get instagramLoginConfigId(): string | undefined {
+    return optional("INSTAGRAM_LOGIN_CONFIG_ID");
   },
   get instagramOAuthEnabled(): boolean {
-    return Boolean(this.instagramAppId && this.instagramAppSecret);
+    return Boolean((this.instagramAppId && this.instagramAppSecret) || this.metaOAuthEnabled);
   },
   get instagramRedirectUri(): string {
     return `${this.appUrl}/api/instagram/callback`;

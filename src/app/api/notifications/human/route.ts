@@ -14,7 +14,7 @@ export async function GET() {
 
   const workspaceId = await getActiveWorkspaceIdForUser(user.id);
   if (!workspaceId) {
-    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, unseenOrders: 0, alerts: [] });
+    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, unseenOrders: 0, unrepliedComments: 0, alerts: [] });
   }
 
   const now = new Date();
@@ -24,7 +24,7 @@ export async function GET() {
     unreadCount: { gt: 0 },
   };
 
-  const [totalUnread, humanConversations, unseenOrders] = await Promise.all([
+  const [totalUnread, humanConversations, unseenOrders, unrepliedComments] = await Promise.all([
     prisma.conversation.count({ where: baseWhere }),
     prisma.conversation.findMany({
       where: {
@@ -50,9 +50,10 @@ export async function GET() {
       },
     }),
     prisma.order.count({ where: { workspaceId, source: "AI", seenByHuman: false } }),
+    prisma.comment.count({ where: { workspaceId, status: { not: "REPLIED" }, seenByHuman: false } }),
   ]);
 
-  const humanUnreadCount = humanConversations.reduce((sum, c) => sum + c.unreadCount, 0);
+  const humanUnreadCount = humanConversations.length;
 
   const alerts = humanConversations.map((c) => {
     const latest = c.messages[0];
@@ -75,6 +76,27 @@ export async function GET() {
     totalUnread,
     humanUnreadCount,
     unseenOrders,
+    unrepliedComments,
     alerts,
   });
+}
+
+/** Marks all unread conversations in the active workspace as read. */
+export async function POST() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
+  if (!workspaceId) {
+    return NextResponse.json({ ok: true });
+  }
+
+  await prisma.conversation.updateMany({
+    where: { workspaceId, unreadCount: { gt: 0 } },
+    data: { unreadCount: 0 },
+  });
+
+  return NextResponse.json({ ok: true, totalUnread: 0, humanUnreadCount: 0, alerts: [] });
 }

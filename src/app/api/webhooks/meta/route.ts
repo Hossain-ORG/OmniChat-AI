@@ -144,6 +144,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     externalMessageId: event.messageId,
     text: event.text,
     imageUrls: event.imageUrls,
+    audioUrls: event.audioUrls,
     postbackProductId: event.postbackProductId,
     customerName: profile?.name ?? null,
     customerAvatar: profile?.avatar ?? null,

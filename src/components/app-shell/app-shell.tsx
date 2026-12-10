@@ -53,7 +53,7 @@ interface NavItem {
   key: NavKey;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "unread" | "unseenOrders";
+  badgeKey?: "unread" | "unseenOrders" | "unrepliedComments";
   /** Gradient for the active icon chip. */
   tint: string;
 }
@@ -69,7 +69,7 @@ const MERCHANT_NAV: NavSection[] = [
     items: [
       { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/dashboard/inbox", key: "inbox", icon: Inbox, badgeKey: "unread", tint: "from-[#0ea5e9] to-[#1a7bff]" },
-      { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, tint: "from-[#8b5cff] to-[#d946ef]" },
+      { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, badgeKey: "unrepliedComments", tint: "from-[#8b5cff] to-[#d946ef]" },
       { href: "/dashboard/orders", key: "orders", icon: ReceiptText, badgeKey: "unseenOrders", tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/dashboard/products", key: "products", icon: Package, tint: "from-[#f59e0b] to-[#ff7a45]" },
     ],
@@ -119,6 +119,7 @@ interface AppShellProps {
   workspace?: ShellWorkspace;
   unread?: number;
   unseenOrders?: number;
+  unrepliedComments?: number;
   lang: Lang;
   allowTestCredits?: boolean;
   children: ReactNode;
@@ -128,6 +129,7 @@ function NavLinks({
   sections,
   unread,
   unseenOrders,
+  unrepliedComments,
   t,
   lang,
   onNavigate,
@@ -135,6 +137,7 @@ function NavLinks({
   sections: NavSection[];
   unread: number;
   unseenOrders: number;
+  unrepliedComments: number;
   t: Dict;
   lang: Lang;
   onNavigate?: () => void;
@@ -181,6 +184,11 @@ function NavLinks({
                       {localDigits(unseenOrders > 99 ? "99+" : unseenOrders, lang)}
                     </span>
                   )}
+                  {item.badgeKey === "unrepliedComments" && unrepliedComments > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ff7a45] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(unrepliedComments > 99 ? "99+" : unrepliedComments, lang)}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -191,7 +199,7 @@ function NavLinks({
   );
 }
 
-function SidebarBody({ variant, unread = 0, unseenOrders = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, unread = 0, unseenOrders = 0, unrepliedComments = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unrepliedComments" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -203,7 +211,7 @@ function SidebarBody({ variant, unread = 0, unseenOrders = 0, lang, onNavigate }
         )}
       </div>
 
-      <NavLinks sections={sections} unread={unread} unseenOrders={unseenOrders} t={t} lang={lang} onNavigate={onNavigate} />
+      <NavLinks sections={sections} unread={unread} unseenOrders={unseenOrders} unrepliedComments={unrepliedComments} t={t} lang={lang} onNavigate={onNavigate} />
 
       <div className="mt-auto border-t border-white/[0.06] pt-4">
         <LanguageToggle lang={lang} />
@@ -390,10 +398,11 @@ function TopBar(
     onMenu: ReactNode;
     onUnreadChange?: (count: number) => void;
     onUnseenOrdersChange?: (count: number) => void;
+    onUnrepliedCommentsChange?: (count: number) => void;
     onAiOrderCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onAiOrderCreated } = props;
+  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onAiOrderCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -424,6 +433,7 @@ function TopBar(
               lang={lang}
               onUnreadChange={onUnreadChange}
               onUnseenOrdersChange={onUnseenOrdersChange}
+              onUnrepliedCommentsChange={onUnrepliedCommentsChange}
               onAiOrderCreated={onAiOrderCreated}
             />
           )}
@@ -438,15 +448,27 @@ function TopBar(
 export function AppShell(props: AppShellProps) {
   const pathname = usePathname();
   const onOrdersPage = pathname === "/dashboard/orders" || pathname.startsWith("/dashboard/orders/");
+  const onCommentsPage = pathname === "/dashboard/comments" || pathname.startsWith("/dashboard/comments/");
   const [open, setOpen] = useState(false);
   const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
   const [liveUnseenOrders, setLiveUnseenOrders] = useState(props.unseenOrders ?? 0);
+  const [liveUnrepliedComments, setLiveUnrepliedComments] = useState(props.unrepliedComments ?? 0);
+  useEffect(() => {
+    setLiveUnread(props.unread ?? 0);
+  }, [props.unread]);
+  useEffect(() => {
+    setLiveUnrepliedComments(props.unrepliedComments ?? 0);
+  }, [props.unrepliedComments]);
   useEffect(() => {
     if (onOrdersPage) setLiveUnseenOrders(0);
   }, [onOrdersPage]);
+  useEffect(() => {
+    if (onCommentsPage) setLiveUnrepliedComments(0);
+  }, [onCommentsPage]);
   const t = DICTS[props.lang];
-  const effectiveUnread = liveUnread || props.unread || 0;
+  const effectiveUnread = liveUnread;
   const effectiveUnseenOrders = onOrdersPage ? 0 : liveUnseenOrders;
+  const effectiveUnrepliedComments = onCommentsPage ? 0 : liveUnrepliedComments;
   const menu = (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -462,7 +484,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -470,7 +492,7 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unrepliedComments={effectiveUnrepliedComments} />
       </aside>
       <div className="min-w-0 flex-1">
         <TopBar
@@ -478,6 +500,7 @@ export function AppShell(props: AppShellProps) {
           onMenu={menu}
           onUnreadChange={setLiveUnread}
           onUnseenOrdersChange={(count) => setLiveUnseenOrders(onOrdersPage ? 0 : count)}
+          onUnrepliedCommentsChange={(count) => setLiveUnrepliedComments(onCommentsPage ? 0 : count)}
           onAiOrderCreated={() => {
             if (!onOrdersPage) setLiveUnseenOrders((prev) => prev + 1);
           }}

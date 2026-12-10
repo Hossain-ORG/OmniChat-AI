@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { getActiveWorkspaceIdForUser, getCurrentUser, storeMetaOAuthState } from "@/lib/auth";
-import { createInstagramAuthorizationUrl } from "@/lib/meta";
+import { createInstagramAuthorizationUrl, createMetaAuthorizationUrl } from "@/lib/meta";
 import { randomToken } from "@/lib/tokens";
 
 export const runtime = "nodejs";
@@ -33,5 +33,9 @@ export async function GET() {
 
   const state = randomToken(24);
   await storeMetaOAuthState(state, workspaceId, user.id);
-  return NextResponse.redirect(createInstagramAuthorizationUrl(state));
+
+  if (env.instagramAppId && env.instagramAppSecret) {
+    return NextResponse.redirect(createInstagramAuthorizationUrl(state));
+  }
+  return NextResponse.redirect(createMetaAuthorizationUrl(state, env.instagramLoginConfigId));
 }

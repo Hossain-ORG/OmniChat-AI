@@ -1,6 +1,6 @@
 import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { runAiEngine } from "@/lib/ai-engine";
+import { runAiEngine, transcribeAudioUrls } from "@/lib/ai-engine";
 import type { MetaProductCard } from "@/lib/meta";
 import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
 import { sendHumanAttentionNotifications } from "@/lib/notifications";
@@ -21,6 +21,7 @@ export interface InboundMessageInput {
   externalUserId: string;
   text: string;
   imageUrls?: string[];
+  audioUrls?: string[];
   postbackProductId?: string;
   externalMessageId?: string | null;
   customerName?: string | null;
@@ -53,7 +54,16 @@ export interface InboundResult {
  * run AI engine (with tool calling) → deliver → persist reply → charge 1 credit.
  */
 export async function handleInboundMessage(input: InboundMessageInput): Promise<InboundResult> {
-  const text = input.text.trim().slice(0, 4000);
+  let rawText = input.text.trim();
+  if (input.audioUrls && input.audioUrls.length > 0) {
+    const transcripts = await transcribeAudioUrls(input.audioUrls);
+    if (transcripts.length > 0) {
+      const voiceBlock = transcripts.map((t) => `[ভয়েস মেসেজ]: "${t}"`).join("\n");
+      const withoutPlaceholder = rawText.replace(/\[Customer sent a voice message\]/g, "").trim();
+      rawText = [withoutPlaceholder, voiceBlock].filter(Boolean).join("\n");
+    }
+  }
+  const text = rawText.slice(0, 4000);
 
   const conversation = await prisma.conversation.upsert({
     where: { channelId_externalUserId: { channelId: input.channelId, externalUserId: input.externalUserId } },
@@ -79,8 +89,13 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         role: "CUSTOMER",
         content: text,
         externalId: input.externalMessageId ?? null,
-        ...(input.imageUrls?.length
-          ? { metadata: { imageUrls: input.imageUrls } as unknown as Prisma.InputJsonValue }
+        ...(input.imageUrls?.length || input.audioUrls?.length
+          ? {
+              metadata: {
+                ...(input.imageUrls?.length ? { imageUrls: input.imageUrls } : {}),
+                ...(input.audioUrls?.length ? { audioUrls: input.audioUrls } : {}),
+              } as unknown as Prisma.InputJsonValue,
+            }
           : {}),
       },
     });

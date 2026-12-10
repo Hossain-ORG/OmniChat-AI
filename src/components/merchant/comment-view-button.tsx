@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CircleSlash, Clock, Eye, Loader2, MessageSquare, Send, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock, ExternalLink, Eye, Loader2, MessageSquare, Send, TriangleAlert, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { ChannelType, CommentReplyStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import { replyCommentAction } from "@/server/actions/comments";
 export interface CommentViewData {
   id: string;
   authorName: string | null;
+  postId: string | null;
   text: string;
   publicReply: string | null;
   inboxMessage: string | null;
@@ -190,6 +191,14 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
               {bn ? "বন্ধ করুন" : "Close"}
             </Button>
+            {comment.postId && comment.channelType === "MESSENGER" && (
+              <Button asChild variant="outline">
+                <a href={`https://www.facebook.com/${comment.postId}`} target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-4 w-4" />
+                  {bn ? "পোস্ট দেখুন" : "View post"}
+                </a>
+              </Button>
+            )}
             {canReply && (
               <Button type="button" onClick={handleSendReply} disabled={pending || (!publicReplyText.trim() && !inboxMessageText.trim())}>
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

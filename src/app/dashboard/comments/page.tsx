@@ -60,6 +60,10 @@ function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang
 
 export default async function CommentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  await prisma.comment.updateMany({
+    where: { workspaceId: workspace.id, seenByHuman: false },
+    data: { seenByHuman: true },
+  });
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = commentFilterSchema.parse(await searchParams);
@@ -192,6 +196,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
                       comment={{
                         id: c.id,
                         authorName: c.authorName,
+                        postId: c.postId,
                         text: c.text,
                         publicReply: c.publicReply,
                         inboxMessage: c.inboxMessage,

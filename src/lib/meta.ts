@@ -24,6 +24,7 @@ export interface NormalizedMetaEvent {
   messageId: string;
   text: string;
   imageUrls?: string[];
+  audioUrls?: string[];
   postbackProductId?: string;
 }
 
@@ -61,15 +62,24 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
       if (!senderId || senderId === accountId) continue;
 
       if (event.message) {
-        const imageUrls = (event.message.attachments ?? [])
+        const attachments = event.message.attachments ?? [];
+        const imageUrls = attachments
           .filter((a) => a.type === "image" && typeof a.payload?.url === "string" && a.payload.url.length > 0)
           .map((a) => a.payload!.url!);
-        const text = [event.message.text?.trim(), describeAttachments(event.message.attachments)]
+        const audioUrls = attachments
+          .filter((a) => a.type === "audio" && typeof a.payload?.url === "string" && a.payload.url.length > 0)
+          .map((a) => a.payload!.url!);
+        const nonAudioAttachments = attachments.filter((a) => a.type !== "audio");
+        const text = [
+          event.message.text?.trim(),
+          audioUrls.length > 0 ? "[Customer sent a voice message]" : "",
+          describeAttachments(nonAudioAttachments),
+        ]
           .filter(Boolean)
           .join(" ")
           .trim();
-        if (!text) continue;
-        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text, imageUrls });
+        if (!text && audioUrls.length === 0) continue;
+        events.push({ channelType, accountId, senderId, messageId: event.message.mid, text, imageUrls, audioUrls });
       } else if (event.postback) {
         const title = (event.postback.title ?? "").trim();
         const payload = (event.postback.payload ?? "").trim();
@@ -87,7 +97,7 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
           channelType,
           accountId,
           senderId,
-          messageId: event.postback.mid ?? `postback_${senderId}_${event.timestamp}`,
+          messageId: event.postback.mid ?? `postback_${senderId}_${event.timestamp ?? Date.now()}`,
           text,
           postbackProductId,
         });
@@ -582,7 +592,7 @@ export async function verifyPageAccessToken(
 // ---------------------------------------------------------------------------
 
 /** Build the Facebook OAuth consent URL for connecting Pages & Instagram accounts. */
-export function createMetaAuthorizationUrl(state: string): string {
+export function createMetaAuthorizationUrl(state: string, configId?: string): string {
   const appId = env.metaAppId;
   if (!appId) throw new Error("META_APP_ID is not configured");
 
@@ -590,7 +600,12 @@ export function createMetaAuthorizationUrl(state: string): string {
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", env.metaRedirectUri);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", env.metaOAuthScopes);
+  if (configId) {
+    url.searchParams.set("config_id", configId);
+    url.searchParams.set("override_default_response_type", "true");
+  } else {
+    url.searchParams.set("scope", env.metaOAuthScopes);
+  }
   url.searchParams.set("response_type", "code");
   return url.toString();
 }

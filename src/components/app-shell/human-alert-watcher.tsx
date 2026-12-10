@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pusher from "pusher-js";
-import { Bell, BellPlus, MessageSquareWarning } from "lucide-react";
+import { Bell, BellPlus, CheckCheck, MessageSquareWarning } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -36,6 +36,7 @@ interface HumanPollResponse {
   totalUnread: number;
   humanUnreadCount: number;
   unseenOrders?: number;
+  unrepliedComments?: number;
   alerts: HumanAlert[];
 }
 
@@ -116,11 +117,13 @@ export function HumanAlertWatcher({
   lang,
   onUnreadChange,
   onUnseenOrdersChange,
+  onUnrepliedCommentsChange,
   onAiOrderCreated,
 }: {
   lang: Lang;
   onUnreadChange?: (totalUnread: number) => void;
   onUnseenOrdersChange?: (unseenOrders: number) => void;
+  onUnrepliedCommentsChange?: (unrepliedComments: number) => void;
   onAiOrderCreated?: () => void;
 }) {
   const bn = lang === "bn";
@@ -140,13 +143,15 @@ export function HumanAlertWatcher({
   const triggerAlertRef = useRef<(alert: HumanAlert) => void>(() => undefined);
   const onUnreadChangeRef = useRef(onUnreadChange);
   const onUnseenOrdersChangeRef = useRef(onUnseenOrdersChange);
+  const onUnrepliedCommentsChangeRef = useRef(onUnrepliedCommentsChange);
   const onAiOrderCreatedRef = useRef(onAiOrderCreated);
 
   useEffect(() => {
     onUnreadChangeRef.current = onUnreadChange;
     onUnseenOrdersChangeRef.current = onUnseenOrdersChange;
+    onUnrepliedCommentsChangeRef.current = onUnrepliedCommentsChange;
     onAiOrderCreatedRef.current = onAiOrderCreated;
-  }, [onUnreadChange, onUnseenOrdersChange, onAiOrderCreated]);
+  }, [onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onAiOrderCreated]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -281,6 +286,7 @@ export function HumanAlertWatcher({
         setAlerts(data.alerts);
         onUnreadChangeRef.current?.(data.totalUnread);
         onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
+        onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
 
         if (!initializedRef.current) {
           for (const alert of data.alerts) {
@@ -321,14 +327,23 @@ export function HumanAlertWatcher({
     const channel = pusher.subscribe(`workspace-${workspaceId}`);
 
     channel.bind("human-alert", (payload: HumanAlert) => {
-      setHumanUnread((prev) => prev + 1);
       setAlerts((prev) => {
         const existing = prev.find((a) => a.id === payload.id);
         const nextCount = (existing?.unreadCount ?? 0) + 1;
         const updated: HumanAlert = { ...payload, unreadCount: nextCount };
-        return [updated, ...prev.filter((a) => a.id !== payload.id)].slice(0, 10);
+        const nextList = [updated, ...prev.filter((a) => a.id !== payload.id)].slice(0, 10);
+        setHumanUnread(nextList.length);
+        return nextList;
       });
-      onUnreadChangeRef.current?.(1);
+      void fetch("/api/notifications/human", { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
+        .then((data) => {
+          if (!data) return;
+          setHumanUnread(data.humanUnreadCount);
+          setAlerts(data.alerts);
+          onUnreadChangeRef.current?.(data.totalUnread);
+        })
+        .catch(() => undefined);
       triggerAlertRef.current(payload);
     });
 
@@ -370,11 +385,29 @@ export function HumanAlertWatcher({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel className="flex items-center justify-between gap-2">
-          <span>{bn ? "নোটিফিকেশন" : "Notifications"}</span>
-          {humanUnread > 0 && (
-            <Badge variant="default" className="text-[10px]">
-              {localDigits(humanUnread, lang)} {bn ? "নতুন" : "new"}
-            </Badge>
+          <div className="flex items-center gap-2">
+            <span>{bn ? "নোটিফিকেশন" : "Notifications"}</span>
+            {humanUnread > 0 && (
+              <Badge variant="default" className="text-[10px]">
+                {localDigits(humanUnread, lang)} {bn ? "নতুন" : "new"}
+              </Badge>
+            )}
+          </div>
+          {(humanUnread > 0 || alerts.length > 0) && (
+            <button
+              type="button"
+              onClick={async () => {
+                setHumanUnread(0);
+                setAlerts([]);
+                onUnreadChangeRef.current?.(0);
+                await fetch("/api/notifications/human", { method: "POST" }).catch(() => undefined);
+                router.refresh();
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary transition hover:bg-white/[0.06]"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              {bn ? "সব পঠিত" : "Mark as read"}
+            </button>
           )}
         </DropdownMenuLabel>
         {notifPermission !== "unsupported" && notifPermission !== "granted" && (

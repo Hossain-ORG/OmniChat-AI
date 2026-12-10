@@ -361,6 +361,7 @@ model Comment {
   /// Conversation the private reply was filed under (Messenger PSID / Instagram IGSID)
   conversationId String?
   status         CommentReplyStatus @default(PENDING)
+  seenByHuman    Boolean            @default(true)
   /// Why it was skipped, or the delivery errors
   note           String?
   createdAt      DateTime           @default(now())

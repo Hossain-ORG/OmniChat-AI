@@ -12,7 +12,7 @@ const messagingEventSchema = z
   .object({
     sender: z.object({ id: z.string() }),
     recipient: z.object({ id: z.string() }),
-    timestamp: z.number(),
+    timestamp: z.number().optional(),
     message: z
       .object({
         mid: z.string(),
@@ -36,7 +36,7 @@ export const metaWebhookPayloadSchema = z
         z
           .object({
             id: z.string(),
-            time: z.number(),
+            time: z.number().optional(),
             messaging: z.array(messagingEventSchema).optional(),
             /** Page `feed` / Instagram `comments` change notifications. `value` is parsed per field later. */
             changes: z.array(z.object({ field: z.string(), value: z.unknown() }).passthrough()).optional(),

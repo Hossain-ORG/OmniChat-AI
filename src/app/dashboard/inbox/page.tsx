@@ -386,10 +386,12 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     productCards?: MetaProductCard[];
                     quickReplies?: string[];
                     imageUrls?: string[];
+                    audioUrls?: string[];
                   } | null;
                   const cards = meta?.productCards ?? [];
                   const quickReplies = meta?.quickReplies ?? [];
                   const customerImages = meta?.imageUrls ?? [];
+                  const customerAudios = meta?.audioUrls ?? [];
                   const cleanText = m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "");
                   const hideAutoImageTag =
                     customerImages.length > 0 && cleanText.trim() === "[Customer sent an image]";
@@ -416,6 +418,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                                   loading="lazy"
                                 />
                               </a>
+                            ))}
+                          </div>
+                        )}
+                        {customerAudios.length > 0 && (
+                          <div className="mb-2 space-y-1.5">
+                            {customerAudios.map((url, idx) => (
+                              <audio key={`${m.id}-audio-${idx}`} controls preload="metadata" src={url} className="h-8 w-full min-w-[220px] max-w-[260px]" />
                             ))}
                           </div>
                         )}
