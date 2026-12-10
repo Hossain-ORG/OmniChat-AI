@@ -499,6 +499,7 @@ async function seedWorkspace(spec: WorkspaceSpec, passwordHash: string, adminId:
       const bookedAt = timeline[Math.max(0, conv.messages.findIndex((m) => m.role === "SYSTEM"))];
       const order = await prisma.order.create({
         data: {
+          orderNumber: orderCount + 1,
           workspaceId: workspace.id,
           conversationId: conversation.id,
           channelType: conv.channel,

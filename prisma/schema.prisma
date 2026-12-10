@@ -47,6 +47,7 @@ enum ChannelType {
   MESSENGER
   INSTAGRAM
   WEB
+  OTHERS
 }
 
 enum MessageRole {
@@ -60,6 +61,11 @@ enum OrderStatus {
   PENDING
   CONFIRMED
   CANCELLED
+}
+
+enum OrderSource {
+  AI
+  MANUAL
 }
 
 enum DeliveryArea {
@@ -270,7 +276,7 @@ model Message {
 
 model Order {
   id             String       @id @default(cuid())
-  orderNumber    Int          @unique @default(autoincrement())
+  orderNumber    Int
   workspaceId    String
   conversationId String?
   channelType    ChannelType
@@ -282,6 +288,9 @@ model Order {
   deliveryCharge Int
   total          Int
   status         OrderStatus  @default(PENDING)
+  source         OrderSource  @default(AI)
+  isTest         Boolean      @default(false)
+  seenByHuman    Boolean      @default(true)
   note           String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -290,6 +299,7 @@ model Order {
   conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   items        OrderItem[]
 
+  @@unique([workspaceId, orderNumber])
   @@index([workspaceId, createdAt])
   @@index([conversationId])
   @@index([createdAt])

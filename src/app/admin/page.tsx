@@ -48,7 +48,7 @@ export default async function AdminOverviewPage() {
     prisma.message.count({ where: { role: "AI" } }),
     prisma.message.count({ where: { role: "AI", createdAt: { gte: since24h } } }),
     prisma.order.count(),
-    prisma.order.aggregate({ where: { status: { not: "CANCELLED" } }, _sum: { total: true } }),
+    prisma.order.aggregate({ where: { status: "CONFIRMED" }, _sum: { total: true } }),
     prisma.creditTransaction.aggregate({ where: { type: "USAGE" }, _sum: { amount: true } }),
     prisma.workspace.aggregate({ _sum: { freeCredits: true, paidCredits: true } }),
     prisma.workspace.count({ where: { needsCreditTopUp: true } }),

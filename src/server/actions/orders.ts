@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
-import { updateOrderStatus } from "@/lib/orders";
+import { createManualOrder, updateOrderStatus } from "@/lib/orders";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
-import { updateOrderStatusSchema } from "@/lib/validations/order";
+import { getCreateManualOrderSchema, updateOrderStatusSchema } from "@/lib/validations/order";
 
 export async function updateOrderStatusAction(input: unknown): Promise<ActionResult> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
@@ -33,4 +33,23 @@ export async function updateOrderStatusAction(input: unknown): Promise<ActionRes
       ? `অর্ডার ${statusBn[v.data.status] ?? v.data.status} হিসেবে আপডেট হয়েছে`
       : `Order marked ${v.data.status.toLowerCase()}`,
   };
+}
+
+export async function createManualOrderAction(input: unknown): Promise<ActionResult> {
+  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const bn = lang === "bn";
+  const v = validate(getCreateManualOrderSchema(lang), input);
+  if (!v.success) return v.result;
+  try {
+    const created = await createManualOrder(workspace, v.data);
+    revalidatePath("/dashboard/orders");
+    revalidatePath("/dashboard/products");
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      message: bn ? `অর্ডার ${created.orderCode} তৈরি হয়েছে` : `Order ${created.orderCode} created`,
+    };
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : bn ? "অর্ডার তৈরি করা যায়নি" : "Could not create order");
+  }
 }

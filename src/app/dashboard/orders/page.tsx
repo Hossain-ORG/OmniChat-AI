@@ -1,38 +1,52 @@
-import Link from "next/link";
-import { CheckCircle2, CircleDollarSign, Clock, MapPin, Phone, ReceiptText } from "lucide-react";
+import { CheckCircle2, CircleDollarSign, Clock, Phone, ReceiptText } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
 import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ChannelBadge } from "@/components/shared/status-badges";
+import { ChannelBadge, OrderSourceBadge, TestOrderBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
-import { Badge } from "@/components/ui/badge";
+import { OrderViewButton } from "@/components/merchant/order-view-button";
+import { ManualOrderDialog } from "@/components/merchant/manual-order-dialog";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Orders" };
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  await prisma.order.updateMany({
+    where: { workspaceId: workspace.id, seenByHuman: false },
+    data: { seenByHuman: true },
+  });
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = merchantOrderFilterSchema.parse(await searchParams);
 
-  const qNum = Number(filters.q);
+  const qDigits = filters.q?.match(/\d+/)?.[0];
+  const qNum = qDigits ? Number(qDigits) : Number.NaN;
+  const channelWhere: Prisma.OrderWhereInput =
+    filters.channel === "SANDBOX"
+      ? { OR: [{ isTest: true }, { conversation: { externalUserId: { startsWith: "sandbox_" } } }] }
+      : filters.channel === "WEB"
+        ? { channelType: "WEB", isTest: false, NOT: { conversation: { externalUserId: { startsWith: "sandbox_" } } } }
+        : filters.channel
+          ? { channelType: filters.channel }
+          : {};
+
   const where: Prisma.OrderWhereInput = {
     workspaceId: workspace.id,
     ...(filters.status ? { status: filters.status } : {}),
-    ...(filters.channel ? { channelType: filters.channel } : {}),
     ...(filters.area ? { deliveryArea: filters.area } : {}),
+    ...channelWhere,
     ...(filters.q
       ? {
           OR: [
@@ -45,13 +59,25 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       : {}),
   };
 
-  const [orders, total, totalOrders, pendingOrders, confirmedOrders, revenueAgg] = await Promise.all([
-    prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, skip: (filters.page - 1) * PAGE_SIZE, include: { items: true } }),
+  const [orders, total, totalOrders, pendingOrders, confirmedOrders, revenueAgg, products] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE,
+      skip: (filters.page - 1) * PAGE_SIZE,
+      include: { items: true, conversation: { select: { externalUserId: true } } },
+    }),
     prisma.order.count({ where }),
     prisma.order.count({ where: { workspaceId: workspace.id } }),
     prisma.order.count({ where: { workspaceId: workspace.id, status: "PENDING" } }),
     prisma.order.count({ where: { workspaceId: workspace.id, status: "CONFIRMED" } }),
-    prisma.order.aggregate({ where: { workspaceId: workspace.id, status: { not: "CANCELLED" } }, _sum: { total: true } }),
+    prisma.order.aggregate({ where: { workspaceId: workspace.id, status: "CONFIRMED" }, _sum: { total: true } }),
+    prisma.product.findMany({
+      where: { workspaceId: workspace.id, isActive: true, stock: { gt: 0 } },
+      orderBy: { title: "asc" },
+      select: { id: true, title: true, price: true, stock: true, variants: true },
+      take: 200,
+    }),
   ]);
 
   return (
@@ -61,8 +87,17 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         title={bn ? "অর্ডার" : "Orders"}
         description={
           bn
-            ? "সব চ্যানেল থেকে AI-এর নেওয়া অর্ডার। অর্ডার ক্যানসেল করলে স্টক অটোমেটিক ফিরে আসে।"
-            : "Orders booked by the AI across all channels. Cancelling an order restores stock automatically."
+            ? "AI-এর নেওয়া ও ম্যানুয়াল অর্ডার। অর্ডার ক্যানসেল করলে স্টক অটোমেটিক ফিরে আসে।"
+            : "AI and manual orders across all channels. Cancelling an order restores stock automatically."
+        }
+        actions={
+          <ManualOrderDialog
+            products={products}
+            currency={workspace.currency}
+            defaultInsideDhaka={workspace.deliveryChargeInsideDhaka}
+            defaultOutsideDhaka={workspace.deliveryChargeOutsideDhaka}
+            lang={lang}
+          />
         }
       />
 
@@ -73,7 +108,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <StatCard
           label={bn ? "মোট বিক্রয়" : "Gross revenue"}
           value={localDigits(formatMoney(revenueAgg._sum.total ?? 0, workspace.currency), lang)}
-          hint={bn ? "ক্যানসেল বাদে" : "Excludes cancelled"}
+          hint={bn ? "শুধু কনফার্মড অর্ডার" : "Confirmed orders only"}
           icon={<CircleDollarSign />}
           tone="violet"
         />
@@ -102,6 +137,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               { value: "MESSENGER", label: "Messenger" },
               { value: "INSTAGRAM", label: "Instagram" },
               { value: "WEB", label: bn ? "ওয়েবসাইট" : "Website" },
+              { value: "SANDBOX", label: bn ? "পরীক্ষা চ্যাট" : "Test chat" },
+              { value: "OTHERS", label: bn ? "অন্যান্য" : "Others" },
             ],
           },
           {
@@ -133,18 +170,19 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               <TableRow>
                 <TableHead>{bn ? "অর্ডার" : "Order"}</TableHead>
                 <TableHead>{bn ? "কাস্টমার" : "Customer"}</TableHead>
-                <TableHead>{bn ? "ডেলিভারি ঠিকানা" : "Delivery address"}</TableHead>
-                <TableHead>{bn ? "পণ্যসমূহ" : "Items"}</TableHead>
                 <TableHead>{bn ? "মোট" : "Total"}</TableHead>
                 <TableHead>{bn ? "মাধ্যম" : "Source"}</TableHead>
                 <TableHead>{bn ? "অবস্থা" : "Status"}</TableHead>
+                <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="align-top">
-              {orders.map((o) => (
+            <TableBody>
+              {orders.map((o) => {
+                const isSandbox = Boolean(o.conversation?.externalUserId?.startsWith("sandbox_")) || (o.channelType === "WEB" && o.isTest);
+                return (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <p className="font-semibold">#{localDigits(o.orderNumber, lang)}</p>
+                    <p className="font-semibold">{formatOrderCode(o.orderNumber, workspace.name)}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
                   </TableCell>
                   <TableCell>
@@ -153,48 +191,62 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <Phone className="h-3 w-3" /> {o.phone}
                     </a>
                   </TableCell>
-                  <TableCell className="max-w-[240px]">
-                    <p className="flex gap-1 text-xs text-slate-300">
-                      <MapPin className="mt-0.5 h-3 w-3 shrink-0" /> {o.address}
-                    </p>
-                    <Badge variant="muted" className="mt-1.5">
-                      {o.deliveryArea === "INSIDE_DHAKA" ? (bn ? "ঢাকার ভেতরে" : "Inside Dhaka") : bn ? "ঢাকার বাইরে" : "Outside Dhaka"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <ul className="space-y-0.5">
-                      {o.items.map((i) => (
-                        <li key={i.id}>
-                          {i.productTitle}
-                          {i.variant ? <span className="text-muted-foreground"> ({i.variant})</span> : null} × {localDigits(i.quantity, lang)}
-                        </li>
-                      ))}
-                    </ul>
-                    {o.note && (
-                      <p className="mt-1 italic text-muted-foreground">
-                        {bn ? "নোট:" : "Note:"} {o.note}
-                      </p>
-                    )}
-                  </TableCell>
                   <TableCell>
                     <p className="font-semibold tabular-nums">{localDigits(formatMoney(o.total, workspace.currency), lang)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {bn ? `ডেলিভারি ${localDigits(formatMoney(o.deliveryCharge, workspace.currency), lang)} সহ` : `incl. ${formatMoney(o.deliveryCharge, workspace.currency)} delivery`}
-                    </p>
                   </TableCell>
                   <TableCell>
-                    <ChannelBadge type={o.channelType} />
-                    {o.conversationId && (
-                      <Link href={`/dashboard/inbox?c=${o.conversationId}`} className="mt-1.5 block text-xs text-primary hover:underline">
-                        {bn ? "চ্যাট দেখুন →" : "View chat →"}
-                      </Link>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isSandbox ? (
+                        <TestOrderBadge lang={lang} sandbox />
+                      ) : (
+                        <>
+                          <ChannelBadge type={o.channelType} />
+                          {o.isTest && <TestOrderBadge lang={lang} />}
+                        </>
+                      )}
+                      <OrderSourceBadge source={o.source} lang={lang} />
+                    </div>
                   </TableCell>
                   <TableCell>
-                    <OrderStatusSelect orderId={o.id} status={o.status} />
+                    <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <OrderViewButton
+                      order={{
+                        id: o.id,
+                        orderNumber: o.orderNumber,
+                        orderCode: formatOrderCode(o.orderNumber, workspace.name),
+                        createdAtText: formatDateTime(o.createdAt),
+                        customerName: o.customerName,
+                        phone: o.phone,
+                        address: o.address,
+                        deliveryArea: o.deliveryArea,
+                        subtotal: o.subtotal,
+                        deliveryCharge: o.deliveryCharge,
+                        total: o.total,
+                        status: o.status,
+                        channelType: o.channelType,
+                        source: o.source,
+                        isTest: o.isTest,
+                        isSandbox,
+                        conversationId: o.conversationId,
+                        note: o.note,
+                        items: o.items.map((i) => ({
+                          id: i.id,
+                          productTitle: i.productTitle,
+                          variant: i.variant,
+                          quantity: i.quantity,
+                          unitPrice: i.unitPrice,
+                          lineTotal: i.lineTotal,
+                        })),
+                      }}
+                      currency={workspace.currency}
+                      lang={lang}
+                    />
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
           <Pagination
@@ -203,6 +255,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             total={total}
             basePath="/dashboard/orders"
             params={{ q: filters.q || undefined, status: filters.status, channel: filters.channel, area: filters.area }}
+            lang={lang}
           />
         </Card>
       )}

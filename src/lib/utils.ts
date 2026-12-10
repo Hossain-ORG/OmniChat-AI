@@ -41,14 +41,14 @@ export function toEnglishDigits(input: string): string {
 }
 
 /**
- * Normalise a Bangladeshi mobile number to the 11-digit local format (01XXXXXXXXX).
- * Accepts Bangla digits, spaces, dashes, +880 / 880 prefixes. Returns null when invalid.
+ * Normalise a Bangladeshi mobile number to `+8801XXXXXXXXX`.
+ * Accepts Bangla digits, spaces, dashes, with or without +88 / 880 prefixes. Returns null when invalid.
  */
 export function normalizeBdPhone(raw: string): string | null {
   let digits = toEnglishDigits(raw).replace(/\D/g, "");
   if (digits.startsWith("880") && digits.length === 13) digits = digits.slice(2);
   if (digits.length === 10 && digits.startsWith("1")) digits = `0${digits}`;
-  return /^01[3-9]\d{8}$/.test(digits) ? digits : null;
+  return /^01[3-9]\d{8}$/.test(digits) ? `+88${digits}` : null;
 }
 
 export function slugify(input: string): string {
@@ -94,4 +94,10 @@ export function initials(name: string | null | undefined): string {
     if (first) return first.toUpperCase();
   }
   return Array.from(cleaned)[0]?.toUpperCase() ?? "?";
+}
+
+export function formatOrderCode(orderNumber: number, workspaceName?: string | null): string {
+  const ascii = (workspaceName ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const prefix = ascii.length >= 2 ? ascii.slice(0, 3) : "ORD";
+  return `${prefix}_${String(Math.max(0, orderNumber)).padStart(6, "0")}`;
 }

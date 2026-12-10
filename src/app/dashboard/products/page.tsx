@@ -20,7 +20,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Products" };
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
@@ -236,6 +236,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             total={total}
             basePath="/dashboard/products"
             params={{ q: filters.q || undefined, category: filters.category, visibility: filters.visibility, stock: filters.stock }}
+            lang={lang}
           />
         </Card>
       )}

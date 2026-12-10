@@ -106,3 +106,21 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
     await Promise.allSettled(tasks);
   }
 }
+
+export async function sendAiOrderCreatedNotification(input: {
+  workspaceId: string;
+  orderCode: string;
+  customerName: string;
+}): Promise<void> {
+  const pusher = getPusher();
+  if (!pusher) return;
+  try {
+    await pusher.trigger(`workspace-${input.workspaceId}`, "ai-order", {
+      orderCode: input.orderCode,
+      customerName: input.customerName,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[notifications] Pusher ai-order trigger failed:", err);
+  }
+}

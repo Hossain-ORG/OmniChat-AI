@@ -3,7 +3,7 @@ import { ReceiptText } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
 import { adminOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -72,7 +72,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
               {orders.map((o) => (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <p className="font-medium">#{o.orderNumber}</p>
+                    <p className="font-medium">{formatOrderCode(o.orderNumber, o.workspace.name)}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
                   </TableCell>
                   <TableCell>

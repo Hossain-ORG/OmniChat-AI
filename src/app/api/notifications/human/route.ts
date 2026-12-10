@@ -14,7 +14,7 @@ export async function GET() {
 
   const workspaceId = await getActiveWorkspaceIdForUser(user.id);
   if (!workspaceId) {
-    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, alerts: [] });
+    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, unseenOrders: 0, alerts: [] });
   }
 
   const now = new Date();
@@ -24,7 +24,7 @@ export async function GET() {
     unreadCount: { gt: 0 },
   };
 
-  const [totalUnread, humanConversations] = await Promise.all([
+  const [totalUnread, humanConversations, unseenOrders] = await Promise.all([
     prisma.conversation.count({ where: baseWhere }),
     prisma.conversation.findMany({
       where: {
@@ -49,6 +49,7 @@ export async function GET() {
         },
       },
     }),
+    prisma.order.count({ where: { workspaceId, source: "AI", seenByHuman: false } }),
   ]);
 
   const humanUnreadCount = humanConversations.reduce((sum, c) => sum + c.unreadCount, 0);
@@ -73,6 +74,7 @@ export async function GET() {
     vapidPublicKey: env.vapidPublicKey ?? null,
     totalUnread,
     humanUnreadCount,
+    unseenOrders,
     alerts,
   });
 }

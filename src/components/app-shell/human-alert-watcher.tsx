@@ -35,6 +35,7 @@ interface HumanPollResponse {
   vapidPublicKey?: string | null;
   totalUnread: number;
   humanUnreadCount: number;
+  unseenOrders?: number;
   alerts: HumanAlert[];
 }
 
@@ -114,9 +115,13 @@ async function registerWebPushSubscription(vapidPublicKey: string): Promise<bool
 export function HumanAlertWatcher({
   lang,
   onUnreadChange,
+  onUnseenOrdersChange,
+  onAiOrderCreated,
 }: {
   lang: Lang;
   onUnreadChange?: (totalUnread: number) => void;
+  onUnseenOrdersChange?: (unseenOrders: number) => void;
+  onAiOrderCreated?: () => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -134,10 +139,14 @@ export function HumanAlertWatcher({
   const seenKeysRef = useRef<Set<string>>(new Set());
   const triggerAlertRef = useRef<(alert: HumanAlert) => void>(() => undefined);
   const onUnreadChangeRef = useRef(onUnreadChange);
+  const onUnseenOrdersChangeRef = useRef(onUnseenOrdersChange);
+  const onAiOrderCreatedRef = useRef(onAiOrderCreated);
 
   useEffect(() => {
     onUnreadChangeRef.current = onUnreadChange;
-  }, [onUnreadChange]);
+    onUnseenOrdersChangeRef.current = onUnseenOrdersChange;
+    onAiOrderCreatedRef.current = onAiOrderCreated;
+  }, [onUnreadChange, onUnseenOrdersChange, onAiOrderCreated]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -271,6 +280,7 @@ export function HumanAlertWatcher({
         setHumanUnread(data.humanUnreadCount);
         setAlerts(data.alerts);
         onUnreadChangeRef.current?.(data.totalUnread);
+        onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
 
         if (!initializedRef.current) {
           for (const alert of data.alerts) {
@@ -320,6 +330,10 @@ export function HumanAlertWatcher({
       });
       onUnreadChangeRef.current?.(1);
       triggerAlertRef.current(payload);
+    });
+
+    channel.bind("ai-order", () => {
+      onAiOrderCreatedRef.current?.();
     });
 
     return () => {

@@ -146,6 +146,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
           commentText: comment.text,
           reply: dm.text,
           replyExternalId: dm.messageId,
+          replyRole: "AI",
         });
       }
     } catch (error) {
@@ -177,6 +178,7 @@ async function fileInInbox(params: {
   commentText: string;
   reply: string;
   replyExternalId: string | null;
+  replyRole?: "AI" | "AGENT";
 }): Promise<string> {
   const { channel } = params;
   const conversation = await prisma.conversation.upsert({
@@ -205,7 +207,7 @@ async function fileInInbox(params: {
       data: {
         workspaceId: channel.workspaceId,
         conversationId: conversation.id,
-        role: "AI",
+        role: params.replyRole ?? "AI",
         content: params.reply,
         externalId: params.replyExternalId,
         deliveryStatus: "SENT",
@@ -218,4 +220,114 @@ async function fileInInbox(params: {
     }),
   ]);
   return conversation.id;
+}
+
+export async function replyToCommentManually(params: {
+  workspaceId: string;
+  commentId: string;
+  publicReply?: string;
+  inboxMessage?: string;
+}): Promise<{ status: CommentReplyStatus; note: string | null }> {
+  const comment = await prisma.comment.findFirst({
+    where: { id: params.commentId, workspaceId: params.workspaceId },
+    include: { channel: true },
+  });
+  if (!comment) throw new Error("Comment not found");
+  if (!comment.channel.accessToken) throw new Error("Channel has no Page access token");
+  if (comment.channel.type !== "MESSENGER" && comment.channel.type !== "INSTAGRAM") {
+    throw new Error("Manual comment replies are only supported for Facebook and Instagram");
+  }
+
+  const channelType = comment.channel.type;
+  const accessToken = comment.channel.accessToken;
+  const pubText = params.publicReply?.trim() || "";
+  const dmText = params.inboxMessage?.trim() || "";
+  if (!pubText && !dmText) throw new Error("Write a public reply or inbox message first");
+
+  let nextPublicReply = comment.publicReply;
+  let nextPublicReplyId = comment.publicReplyId;
+  let nextInboxMessage = comment.inboxMessage;
+  let nextConversationId = comment.conversationId;
+
+  const errors: string[] = [];
+  let attempted = 0;
+  let sent = 0;
+
+  if (pubText && !comment.publicReplyId) {
+    attempted++;
+    try {
+      const res = await replyToMetaComment({
+        channelType,
+        accessToken,
+        commentId: comment.externalId,
+        text: pubText,
+      });
+      nextPublicReply = pubText;
+      nextPublicReplyId = res.id;
+      sent++;
+    } catch (error) {
+      errors.push(`Public reply: ${errorText(error)}`);
+    }
+  }
+
+  if (dmText && !comment.inboxMessage) {
+    attempted++;
+    try {
+      const dm = await sendMetaPrivateReply({
+        channelType,
+        accessToken,
+        commentId: comment.externalId,
+        text: dmText,
+      });
+      nextInboxMessage = dm.text;
+      sent++;
+      if (dm.recipientId) {
+        nextConversationId = await fileInInbox({
+          channel: comment.channel,
+          customerId: dm.recipientId,
+          customerName: comment.authorName,
+          commentText: comment.text,
+          reply: dm.text,
+          replyExternalId: dm.messageId,
+          replyRole: "AGENT",
+        });
+      }
+    } catch (error) {
+      errors.push(`Inbox message: ${errorText(error)}`);
+    }
+  }
+
+  if (attempted === 0) {
+    throw new Error("This comment already has a reply");
+  }
+  if (sent === 0 && errors.length > 0) {
+    throw new Error(errors.join(" · ").slice(0, 400));
+  }
+
+  const status: CommentReplyStatus =
+    errors.length === 0 && (Boolean(nextPublicReplyId) || Boolean(nextInboxMessage))
+      ? nextPublicReplyId && nextInboxMessage
+        ? "REPLIED"
+        : comment.status === "PARTIAL" || (pubText && dmText) || comment.publicReplyId || comment.inboxMessage
+          ? "REPLIED"
+          : "REPLIED"
+      : sent > 0
+        ? "PARTIAL"
+        : "FAILED";
+
+  const note = errors.length > 0 ? errors.join(" · ").slice(0, 1000) : null;
+
+  await prisma.comment.update({
+    where: { id: comment.id },
+    data: {
+      publicReply: nextPublicReply,
+      publicReplyId: nextPublicReplyId,
+      inboxMessage: nextInboxMessage,
+      conversationId: nextConversationId,
+      status,
+      note,
+    },
+  });
+
+  return { status, note };
 }

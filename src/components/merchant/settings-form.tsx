@@ -20,7 +20,7 @@ import { NumberInput } from "@/components/shared/number-input";
 import { ImageUploader } from "@/components/shared/image-uploader";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
-import { settingsSchema, type SettingsInput } from "@/lib/validations/settings";
+import { getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
 import { updateSettingsAction } from "@/server/actions/settings";
 
 type TabKey = "profile" | "delivery" | "support" | "comments";
@@ -57,7 +57,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
   const [bkashAdvance, setBkashAdvance] = useState(() => /bkash|nagad|advance|বিকাশ|অগ্রিম/i.test(initialPolicy));
 
   const form = useForm<SettingsInput>({
-    resolver: zodResolver(settingsSchema),
+    resolver: zodResolver(getSettingsSchema(lang)),
     mode: "onChange",
     defaultValues: {
       name: workspace.name ?? "",

@@ -6,13 +6,14 @@ import { requireWorkspace } from "@/lib/auth";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
+import { normalizeBdPhone } from "@/lib/utils";
 import { emptyToNull } from "@/lib/validations/common";
-import { settingsSchema } from "@/lib/validations/settings";
+import { getSettingsSchema } from "@/lib/validations/settings";
 
 export async function updateSettingsAction(input: unknown): Promise<ActionResult> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
   const bn = lang === "bn";
-  const v = validate(settingsSchema, input);
+  const v = validate(getSettingsSchema(lang), input);
   if (!v.success) return v.result;
 
   try {
@@ -26,6 +27,10 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       "aiInstructions",
       "commentReplyTemplate",
     ] as const);
+
+    if (cleaned.supportPhone) {
+      cleaned.supportPhone = normalizeBdPhone(cleaned.supportPhone) ?? cleaned.supportPhone;
+    }
 
     await prisma.workspace.update({
       where: { id: workspace.id },

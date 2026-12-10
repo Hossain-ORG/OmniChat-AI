@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CheckCircle2, CircleSlash, Clock, MessageSquareText, Send, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock, MessageSquareText, TriangleAlert, XCircle } from "lucide-react";
 import type { CommentReplyStatus, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -13,13 +13,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
+import { CommentViewButton } from "@/components/merchant/comment-view-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Comments" };
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang }) {
   const bn = lang === "bn";
@@ -163,37 +164,45 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>{bn ? "কমেন্টকারী" : "Commenter"}</TableHead>
                 <TableHead>{bn ? "কমেন্ট" : "Comment"}</TableHead>
-                <TableHead>{bn ? "পাবলিক রিপ্লাই" : "Public reply"}</TableHead>
-                <TableHead>{bn ? "ইনবক্স মেসেজ" : "Inbox message"}</TableHead>
+                <TableHead>{bn ? "চ্যানেল" : "Channel"}</TableHead>
                 <TableHead>{bn ? "অবস্থা" : "Status"}</TableHead>
+                <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="align-top">
+            <TableBody>
               {comments.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell className="max-w-[260px]">
+                  <TableCell>
                     <p className="font-medium">{c.authorName ?? (bn ? "অজানা" : "Unknown")}</p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-sm text-slate-200">{c.text}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                      <ChannelBadge type={c.channel.type} />
-                      <span className="text-xs text-muted-foreground">{formatDateTime(c.createdAt)}</span>
-                    </div>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(c.createdAt)}</p>
                   </TableCell>
-                  <TableCell className="max-w-[260px] text-sm text-slate-200">
-                    {c.publicReply ? <p className="whitespace-pre-wrap">{c.publicReply}</p> : <span className="text-muted-foreground">—</span>}
+                  <TableCell className="max-w-[340px]">
+                    <p className="truncate text-sm text-slate-200" title={c.text}>{c.text}</p>
                   </TableCell>
-                  <TableCell className="max-w-[320px] text-sm text-slate-200">
-                    {c.inboxMessage ? <p className="line-clamp-5 whitespace-pre-wrap">{c.inboxMessage}</p> : <span className="text-muted-foreground">—</span>}
-                    {c.conversationId && (
-                      <Link href={`/dashboard/inbox?c=${c.conversationId}`} className="mt-1.5 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                        <Send className="h-3 w-3" /> {bn ? "চ্যাট দেখুন →" : "Open chat →"}
-                      </Link>
-                    )}
+                  <TableCell>
+                    <ChannelBadge type={c.channel.type} />
                   </TableCell>
-                  <TableCell className="max-w-[220px]">
+                  <TableCell>
                     <CommentStatusBadge status={c.status} lang={lang} />
-                    {c.note && <p className="mt-1.5 text-xs text-muted-foreground">{c.note}</p>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <CommentViewButton
+                      comment={{
+                        id: c.id,
+                        authorName: c.authorName,
+                        text: c.text,
+                        publicReply: c.publicReply,
+                        inboxMessage: c.inboxMessage,
+                        status: c.status,
+                        note: c.note,
+                        channelType: c.channel.type,
+                        conversationId: c.conversationId,
+                        createdAtText: formatDateTime(c.createdAt),
+                      }}
+                      lang={lang}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -205,6 +214,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
             total={total}
             basePath="/dashboard/comments"
             params={{ q: filters.q || undefined, status: filters.status, channel: filters.channel }}
+            lang={lang}
           />
         </Card>
       )}

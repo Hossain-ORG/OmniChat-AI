@@ -52,7 +52,8 @@ export async function verifyChannelTokenAction(input: unknown): Promise<ActionRe
   const channel = await prisma.channel.findFirst({ where: { id: v.data.id, workspaceId: workspace.id } });
   if (!channel?.accessToken) return fail(bn ? "এই চ্যানেলের অ্যাক্সেস টোকেন পাওয়া যায়নি" : "No access token stored for this channel");
   try {
-    const info = await verifyPageAccessToken(channel.accessToken, channel.externalId, channel.type);
+    const metaChannelType = channel.type === "MESSENGER" || channel.type === "INSTAGRAM" ? channel.type : undefined;
+    const info = await verifyPageAccessToken(channel.accessToken, channel.externalId, metaChannelType);
     const subNote =
       info.subscribed === true
         ? bn

@@ -8,7 +8,7 @@ import { totalCredits } from "@/lib/credits";
 import { dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -40,7 +40,7 @@ export default async function OverviewPage() {
       prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
       prisma.conversation.count({ where: { workspaceId: wsId } }),
       prisma.order.count({ where: { workspaceId: wsId } }),
-      prisma.order.aggregate({ where: { workspaceId: wsId, status: { not: "CANCELLED" } }, _sum: { total: true } }),
+      prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } }),
       prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", createdAt: { gte: since7d } } }),
       prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } }),
       prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } }),
@@ -223,7 +223,7 @@ export default async function OverviewPage() {
                 <TableRow key={order.id}>
                   <TableCell>
                     <p className="font-medium text-white">
-                      #{order.orderNumber} · {order.customerName}
+                      {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
                     </p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
                   </TableCell>

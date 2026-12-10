@@ -14,22 +14,14 @@ import { importProductsCsvAction } from "@/server/actions/products";
 
 const SAMPLE_ROWS = [
   {
-    title: "Premium Solid Color Pullover Hoodie",
-    category: "Hoodie",
-    price: 670,
-    stock: 20,
-    variants: "Color: Jet Black, Coffee, Navy Blue | Size: M, L, XL",
-    description: "Soft warm winter pullover hoodie",
-    imageUrl: "",
-  },
-  {
-    title: "Pure Cotton Kurti",
-    category: "Kurti",
-    price: 990,
-    stock: 25,
-    variants: "Size: M, L, XL",
-    description: "Soft breathable cotton block print kurti",
-    imageUrl: "",
+    TITLE: "High neck Black and Off-White",
+    CATEGORY: "High Neck",
+    PRICE: 570,
+    STOCK: 20,
+    VARIANTS: "Color: Off-White, Black | Size: L, XL",
+    DESCRIPTION: "শীতের পোশাকে আভিজাত্য ও আধুনিকতার সমন্বয়। স্টাইলিশ রিবড ডিজাইন এবং মিনিমাল লুক আপনার দৈনন্দিন ফ্যাশনকে করে তুলবে আরও আকর্ষণীয়।",
+    IMAGEURL:
+      "https://res.cloudinary.com/y4pxyvqi/image/upload/f_auto,q_auto,c_limit,w_256/v1796869459/RFC-Gadget/products/high_neck_black_and_off_white_5eb38796.webp",
   },
 ];
 
@@ -100,11 +92,52 @@ export function CsvImportDialog({ lang = "en" }: { lang?: Lang }) {
     }
   }
 
-  function downloadSample() {
-    const ws = XLSX.utils.json_to_sheet(SAMPLE_ROWS);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Products");
-    XLSX.writeFile(wb, "sample-products.xlsx");
+  async function downloadSample() {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Products");
+
+    ws.columns = [
+      { header: "TITLE", key: "TITLE", width: 32 },
+      { header: "CATEGORY", key: "CATEGORY", width: 18 },
+      { header: "PRICE", key: "PRICE", width: 12 },
+      { header: "STOCK", key: "STOCK", width: 12 },
+      { header: "VARIANTS", key: "VARIANTS", width: 36 },
+      { header: "DESCRIPTION", key: "DESCRIPTION", width: 52 },
+      { header: "IMAGEURL", key: "IMAGEURL", width: 48 },
+    ];
+
+    const headerRow = ws.getRow(1);
+    headerRow.height = 28;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F46E5" } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+      cell.border = {
+        top: { style: "thin", color: { argb: "FF3730A3" } },
+        bottom: { style: "thin", color: { argb: "FF3730A3" } },
+        left: { style: "thin", color: { argb: "FF3730A3" } },
+        right: { style: "thin", color: { argb: "FF3730A3" } },
+      };
+    });
+
+    for (const row of SAMPLE_ROWS) {
+      const added = ws.addRow(row);
+      added.alignment = { vertical: "top", wrapText: true };
+    }
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sample-products.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   async function handleImport() {
@@ -143,7 +176,7 @@ export function CsvImportDialog({ lang = "en" }: { lang?: Lang }) {
     >
       <DialogTrigger asChild>
         <Button variant="outline">
-          <FileSpreadsheet className="h-4 w-4" /> {bn ? "Excel / CSV ইম্পোর্ট" : "Import Excel / CSV"}
+          <Upload className="h-4 w-4" /> {bn ? "আপলোড" : "Upload"}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
@@ -158,7 +191,7 @@ export function CsvImportDialog({ lang = "en" }: { lang?: Lang }) {
                 {bn ? "স্যাম্পল Excel ফাইল ডাউনলোড করে এডিট করে আপলোড করুন।" : "Download our sample Excel template, fill it in, and upload."}
               </p>
             </div>
-            <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={downloadSample}>
+            <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => void downloadSample()}>
               <Download className="h-3.5 w-3.5" />
               {bn ? "স্যাম্পল Excel" : "Sample Excel"}
             </Button>

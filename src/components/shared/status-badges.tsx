@@ -1,10 +1,15 @@
-import type { ChannelType, CreditTxType, OrderStatus, WorkspaceStatus } from "@prisma/client";
-import { Ban, CheckCircle2, Clock, Globe, XCircle } from "lucide-react";
+import type { ChannelType, CreditTxType, OrderSource, OrderStatus, WorkspaceStatus } from "@prisma/client";
+import { Ban, Bot, CheckCircle2, Clock, FlaskConical, Globe, Layers, UserRound, XCircle } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "./brand-icons";
 import { Badge } from "@/components/ui/badge";
 import type { Lang } from "@/lib/i18n";
 
-export const CHANNEL_LABEL: Record<ChannelType, string> = { MESSENGER: "Messenger", INSTAGRAM: "Instagram", WEB: "Website" };
+export const CHANNEL_LABEL: Record<ChannelType, string> = {
+  MESSENGER: "Messenger",
+  INSTAGRAM: "Instagram",
+  WEB: "Website",
+  OTHERS: "Others",
+};
 
 export function ChannelBadge({ type }: { type: ChannelType }) {
   if (type === "MESSENGER")
@@ -19,9 +24,38 @@ export function ChannelBadge({ type }: { type: ChannelType }) {
         <InstagramIcon /> Instagram
       </Badge>
     );
+  if (type === "OTHERS")
+    return (
+      <Badge variant="muted">
+        <Layers /> Others
+      </Badge>
+    );
   return (
     <Badge variant="brand">
       <Globe /> Website
+    </Badge>
+  );
+}
+
+export function OrderSourceBadge({ source, lang = "en" }: { source: OrderSource; lang?: Lang }) {
+  if (source === "MANUAL") {
+    return (
+      <Badge variant="violet">
+        <UserRound /> {lang === "bn" ? "ইউজার" : "Manual"}
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="info">
+      <Bot /> AI
+    </Badge>
+  );
+}
+
+export function TestOrderBadge({ lang = "en", sandbox = false }: { lang?: Lang; sandbox?: boolean }) {
+  return (
+    <Badge variant="warning">
+      <FlaskConical /> {sandbox ? (lang === "bn" ? "পরীক্ষা চ্যাট" : "Test chat") : lang === "bn" ? "টেস্ট" : "Test"}
     </Badge>
   );
 }

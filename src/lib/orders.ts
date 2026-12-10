@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { ChannelType, DeliveryArea, Product, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { normalizeBdPhone } from "@/lib/utils";
+import { formatOrderCode, normalizeBdPhone } from "@/lib/utils";
+import type { CreateManualOrderInput } from "@/lib/validations/order";
 
 // ---------------------------------------------------------------------------
 // Argument schema for the `createOrder` AI tool (LLMs sometimes send null for
@@ -35,6 +36,7 @@ export interface OrderToolSuccess {
   alreadyExisted: boolean;
   orderId: string;
   orderNumber: number;
+  orderCode: string;
   status: "PENDING";
   customerName: string;
   phone: string;
@@ -228,11 +230,21 @@ export async function createOrderFromAi(params: {
         });
         if (updated.count !== 1) throw new OrderError(`"${line.productTitle}" just went out of stock.`);
       }
+      const agg = await tx.order.aggregate({
+        where: { workspaceId: workspace.id },
+        _max: { orderNumber: true },
+      });
+      const nextOrderNumber = (agg._max.orderNumber ?? 0) + 1;
+
       return tx.order.create({
         data: {
+          orderNumber: nextOrderNumber,
           workspaceId: workspace.id,
           conversationId,
           channelType,
+          source: "AI",
+          isTest: channelType === "WEB",
+          seenByHuman: false,
           customerName: args.customerName,
           phone,
           address: args.address,
@@ -292,6 +304,7 @@ function buildSuccess(
     alreadyExisted,
     orderId,
     orderNumber,
+    orderCode: formatOrderCode(orderNumber, workspace.name),
     status: "PENDING",
     customerName: data.customerName,
     phone: data.phone,
@@ -345,4 +358,91 @@ export async function updateOrderStatus(
     }
     await tx.order.update({ where: { id: order.id }, data: { status } });
   });
+}
+
+export async function createManualOrder(
+  workspace: Workspace,
+  input: CreateManualOrderInput,
+): Promise<{ orderId: string; orderNumber: number; orderCode: string }> {
+  const phone = normalizeBdPhone(input.phone);
+  if (!phone) throw new Error("Enter a valid Bangladeshi mobile number (01XXXXXXXXX or +8801XXXXXXXXX).");
+  const products = await prisma.product.findMany({
+    where: { workspaceId: workspace.id, id: { in: input.items.map((i) => i.productId) } },
+  });
+  const byId = new Map(products.map((p) => [p.id, p]));
+
+  const merged: Array<{
+    productId: string;
+    productTitle: string;
+    unitPrice: number;
+    quantity: number;
+    variant: string | null;
+    lineTotal: number;
+  }> = [];
+
+  for (const rawItem of input.items) {
+    const product = byId.get(rawItem.productId);
+    if (!product) throw new Error("Selected product was not found.");
+    const variant = rawItem.variant?.trim() || null;
+    const existing = merged.find((m) => m.productId === product.id && m.variant === variant);
+    if (existing) {
+      existing.quantity += rawItem.quantity;
+      existing.lineTotal = existing.unitPrice * existing.quantity;
+    } else {
+      merged.push({
+        productId: product.id,
+        productTitle: product.title,
+        unitPrice: product.price,
+        quantity: rawItem.quantity,
+        variant,
+        lineTotal: product.price * rawItem.quantity,
+      });
+    }
+  }
+
+  const subtotal = merged.reduce((sum, i) => sum + i.lineTotal, 0);
+  const total = subtotal + input.deliveryCharge;
+
+  const order = await prisma.$transaction(async (tx) => {
+    for (const line of merged) {
+      const updated = await tx.product.updateMany({
+        where: { id: line.productId, workspaceId: workspace.id, stock: { gte: line.quantity } },
+        data: { stock: { decrement: line.quantity } },
+      });
+      if (updated.count !== 1) throw new Error(`"${line.productTitle}" does not have enough stock.`);
+    }
+
+    const agg = await tx.order.aggregate({
+      where: { workspaceId: workspace.id },
+      _max: { orderNumber: true },
+    });
+    const nextOrderNumber = (agg._max.orderNumber ?? 0) + 1;
+
+    return tx.order.create({
+      data: {
+        orderNumber: nextOrderNumber,
+        workspaceId: workspace.id,
+        channelType: input.channelType,
+        source: "MANUAL",
+        isTest: input.isTest,
+        seenByHuman: true,
+        customerName: input.customerName.trim(),
+        phone,
+        address: input.address.trim(),
+        deliveryArea: input.deliveryArea,
+        subtotal,
+        deliveryCharge: input.deliveryCharge,
+        total,
+        status: input.status,
+        note: input.note?.trim() || null,
+        items: { create: merged },
+      },
+    });
+  });
+
+  return {
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    orderCode: formatOrderCode(order.orderNumber, workspace.name),
+  };
 }

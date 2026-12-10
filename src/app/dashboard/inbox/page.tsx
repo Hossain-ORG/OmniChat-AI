@@ -1,15 +1,14 @@
 import Link from "next/link";
-import { Bot, FlaskConical, Headset, MailWarning, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
+import { FlaskConical, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { fetchMetaUserProfile, type MetaProductCard } from "@/lib/meta";
-import { cn, formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
+import { cn, formatDateTime, formatMoney, formatNumber, formatOrderCode, initials, timeAgo, truncate } from "@/lib/utils";
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { UrlFilters } from "@/components/shared/url-filters";
@@ -29,6 +28,7 @@ const AVATAR_TONE: Record<ChannelType, string> = {
   MESSENGER: "bg-sky-500/20 text-sky-300",
   INSTAGRAM: "bg-fuchsia-500/20 text-fuchsia-300",
   WEB: "bg-brand-500/20 text-brand-200",
+  OTHERS: "bg-slate-500/20 text-slate-300",
 };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -66,7 +66,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       : {}),
   };
 
-  const [conversations, totalChats, unreadChats, humanChats] = await Promise.all([
+  const [
+    conversations,
+    totalChats,
+    messengerCount,
+    instagramCount,
+    webCount,
+    sandboxCount,
+    stateTotalCount,
+    unreadChats,
+    humanChats,
+  ] = await Promise.all([
     prisma.conversation.findMany({
       where,
       orderBy: { lastMessageAt: "desc" },
@@ -77,10 +87,19 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       },
     }),
     prisma.conversation.count({ where: { workspaceId: workspace.id } }),
-    prisma.conversation.count({ where: { workspaceId: workspace.id, unreadCount: { gt: 0 } } }),
-    prisma.conversation.count({ where: { workspaceId: workspace.id, OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }] } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, channel: { type: "MESSENGER" } } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, channel: { type: "INSTAGRAM" } } }),
+    prisma.conversation.count({
+      where: { workspaceId: workspace.id, channel: { type: "WEB" }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
+    }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, externalUserId: { startsWith: "sandbox_" } } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, ...channelWhere } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, ...channelWhere, unreadCount: { gt: 0 } } }),
+    prisma.conversation.count({
+      where: { workspaceId: workspace.id, ...channelWhere, OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }] },
+    }),
   ]);
-  const aiChats = Math.max(0, totalChats - humanChats);
+  const aiChats = Math.max(0, stateTotalCount - humanChats);
 
   const selectedId = c ?? conversations[0]?.id;
   const selected = selectedId
@@ -124,6 +143,30 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     await prisma.conversation.update({ where: { id: selected.id }, data: { unreadCount: 0 } });
   }
 
+  const tabHref = (next: { channel?: string; state?: string }) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (next.channel) params.set("channel", next.channel);
+    if (next.state) params.set("state", next.state);
+    const qs = params.toString();
+    return qs ? `/dashboard/inbox?${qs}` : "/dashboard/inbox";
+  };
+
+  const channelTabs = [
+    { key: undefined, label: bn ? "সব চ্যানেল" : "All", count: totalChats },
+    { key: "MESSENGER", label: "Messenger", count: messengerCount },
+    { key: "INSTAGRAM", label: "Instagram", count: instagramCount },
+    { key: "WEB", label: bn ? "ওয়েবসাইট" : "Website", count: webCount },
+    { key: "SANDBOX", label: bn ? "পরীক্ষা চ্যাট" : "Test chat", count: sandboxCount },
+  ] as const;
+
+  const stateTabs = [
+    { key: undefined, label: bn ? "সব" : "All", count: stateTotalCount },
+    { key: "UNREAD", label: bn ? "অপঠিত" : "Unread", count: unreadChats },
+    { key: "AI", label: "AI", count: aiChats },
+    { key: "HUMAN", label: bn ? "হিউম্যান" : "Human", count: humanChats },
+  ] as const;
+
   const convHref = (id: string) =>
     `/dashboard/inbox?${new URLSearchParams({
       ...(q ? { q } : {}),
@@ -150,43 +193,46 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label={bn ? "মোট কনভারসেশন" : "Total conversations"} value={n(totalChats)} hint={bn ? "সব চ্যানেল" : "All channels"} icon={<MessagesSquare />} tone="brand" />
-        <StatCard label={bn ? "অপঠিত চ্যাট" : "Unread chats"} value={n(unreadChats)} hint={bn ? "রিপ্লাই প্রয়োজন" : "Needs attention"} icon={<MailWarning />} tone={unreadChats > 0 ? "amber" : "sky"} />
-        <StatCard label={bn ? "AI চালু" : "AI active"} value={n(aiChats)} hint={bn ? "অটো-রিপ্লাই দিচ্ছে" : "Auto-replying"} icon={<Bot />} tone="emerald" />
-        <StatCard label={bn ? "হিউম্যান টেকওভার" : "Human takeover"} value={n(humanChats)} hint={bn ? "এজেন্টের জন্য থামানো" : "Paused for agent"} icon={<Headset />} tone="violet" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-1.5">
+          {channelTabs.map((tab) => {
+            const active = (channelFilter ?? undefined) === tab.key;
+            return (
+              <Link
+                key={tab.label}
+                href={tabHref({ channel: tab.key, state: stateFilter })}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all",
+                  active
+                    ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow-sm"
+                    : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
+                )}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none",
+                    active ? "bg-white/20 text-white" : "bg-white/[0.06] text-slate-300",
+                  )}
+                >
+                  {n(tab.count)}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="w-full sm:w-72">
+          <UrlFilters
+            lang={lang}
+            searchKey="q"
+            searchPlaceholder={bn ? "কাস্টমারের নাম বা আইডি খুঁজুন…" : "Search customer name or ID…"}
+            filters={[]}
+          />
+        </div>
       </div>
 
-      <UrlFilters
-        lang={lang}
-        searchKey="q"
-        searchPlaceholder={bn ? "কাস্টমারের নাম বা আইডি খুঁজুন…" : "Search customer name or ID…"}
-        filters={[
-          {
-            key: "channel",
-            label: bn ? "চ্যানেল" : "Channels",
-            allLabel: bn ? "সব চ্যানেল" : "All channels",
-            options: [
-              { value: "MESSENGER", label: "Messenger" },
-              { value: "INSTAGRAM", label: "Instagram" },
-              { value: "WEB", label: bn ? "ওয়েবসাইট" : "Website" },
-              { value: "SANDBOX", label: bn ? "পরীক্ষা চ্যাট (Test AI)" : "Test AI (Sandbox)" },
-            ],
-          },
-          {
-            key: "state",
-            label: bn ? "অবস্থা" : "States",
-            allLabel: bn ? "সব অবস্থা" : "All states",
-            options: [
-              { value: "UNREAD", label: bn ? "অপঠিত" : "Unread" },
-              { value: "AI", label: bn ? "AI চালু" : "AI active" },
-              { value: "HUMAN", label: bn ? "হিউম্যান টেকওভার" : "Human takeover" },
-            ],
-          },
-        ]}
-      />
-
-      {conversations.length === 0 ? (
+      {totalChats === 0 ? (
         <EmptyState
           icon={<MessagesSquare />}
           title={bn ? "এখনো কোনো কনভারসেশন নেই" : "No conversations yet"}
@@ -198,8 +244,37 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr] 2xl:grid-cols-[320px_1fr_320px]">
-          <Card className="scrollbar-thin max-h-[calc(100vh-220px)] overflow-y-auto">
-            <ul className="divide-y">
+          <Card className="flex max-h-[calc(100vh-220px)] flex-col overflow-hidden">
+            <div className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] p-2">
+              <div className="grid grid-cols-4 gap-1">
+                {stateTabs.map((tab) => {
+                  const active = (stateFilter ?? undefined) === tab.key;
+                  return (
+                    <Link
+                      key={tab.label}
+                      href={tabHref({ channel: channelFilter, state: tab.key })}
+                      className={cn(
+                        "flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 text-center transition-all",
+                        active
+                          ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow-sm"
+                          : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
+                      )}
+                    >
+                      <span className="truncate text-[11px] font-medium leading-tight">{tab.label}</span>
+                      <span className={cn("mt-0.5 text-[10px] font-semibold tabular-nums leading-none", active ? "text-white/90" : "text-slate-500")}>
+                        {n(tab.count)}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+            {conversations.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-muted-foreground">
+                {bn ? "এই ফিল্টারে কোনো চ্যাট পাওয়া যায়নি।" : "No conversations match this filter."}
+              </div>
+            ) : (
+            <ul className="scrollbar-thin flex-1 divide-y overflow-y-auto">
               {conversations.map((conv) => {
                 const last = conv.messages[0];
                 const isSelected = selected?.id === conv.id;
@@ -240,6 +315,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 );
               })}
             </ul>
+            )}
           </Card>
 
           {selected ? (
@@ -395,8 +471,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                   {selected.orders.map((o) => (
                     <li key={o.id} className="rounded-xl border p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold">#{o.orderNumber}</span>
-                        <OrderStatusSelect orderId={o.id} status={o.status} />
+                        <span className="font-semibold">{formatOrderCode(o.orderNumber, workspace.name)}</span>
+                        <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} />
                       </div>
                       <p className="mt-2 font-medium">{o.customerName}</p>
                       <p className="flex items-center gap-1 text-xs text-muted-foreground">

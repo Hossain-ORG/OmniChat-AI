@@ -41,7 +41,7 @@ export const adminWorkspaceFilterSchema = z.object({
 });
 
 export const adminOrderFilterSchema = z.object({
-  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
+  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB", "OTHERS"])),
   status: optionalEnum(z.enum(["PENDING", "CONFIRMED", "CANCELLED"])),
   workspace: idSchema.optional().catch(undefined),
   page,
@@ -70,7 +70,7 @@ export const commentFilterSchema = z.object({
 
 export const merchantOrderFilterSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
-  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
+  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB", "OTHERS", "SANDBOX"])),
   status: optionalEnum(z.enum(["PENDING", "CONFIRMED", "CANCELLED"])),
   area: optionalEnum(z.enum(["INSIDE_DHAKA", "OUTSIDE_DHAKA"])),
   page,

@@ -32,9 +32,14 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const unread = await prisma.conversation.count({
-    where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
-  });
+  const [unread, unseenOrders] = await Promise.all([
+    prisma.conversation.count({
+      where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
+    }),
+    prisma.order.count({
+      where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
+    }),
+  ]);
   const credits = totalCredits(workspace);
 
   return (
@@ -45,6 +50,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
       workspace={{ name: workspace.name, logoUrl: workspace.logoUrl, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
       unread={unread}
+      unseenOrders={unseenOrders}
     >
       {workspace.status === "SUSPENDED" && (
         <Banner tone="red" icon={<Ban />}>

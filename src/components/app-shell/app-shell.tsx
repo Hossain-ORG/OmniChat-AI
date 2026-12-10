@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   Activity,
@@ -53,7 +53,7 @@ interface NavItem {
   key: NavKey;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "unread";
+  badgeKey?: "unread" | "unseenOrders";
   /** Gradient for the active icon chip. */
   tint: string;
 }
@@ -70,7 +70,7 @@ const MERCHANT_NAV: NavSection[] = [
       { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/dashboard/inbox", key: "inbox", icon: Inbox, badgeKey: "unread", tint: "from-[#0ea5e9] to-[#1a7bff]" },
       { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, tint: "from-[#8b5cff] to-[#d946ef]" },
-      { href: "/dashboard/orders", key: "orders", icon: ReceiptText, tint: "from-[#10b981] to-[#22d3a6]" },
+      { href: "/dashboard/orders", key: "orders", icon: ReceiptText, badgeKey: "unseenOrders", tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/dashboard/products", key: "products", icon: Package, tint: "from-[#f59e0b] to-[#ff7a45]" },
     ],
   },
@@ -118,12 +118,27 @@ interface AppShellProps {
   user: ShellUser;
   workspace?: ShellWorkspace;
   unread?: number;
+  unseenOrders?: number;
   lang: Lang;
   allowTestCredits?: boolean;
   children: ReactNode;
 }
 
-function NavLinks({ sections, unread, t, lang, onNavigate }: { sections: NavSection[]; unread: number; t: Dict; lang: Lang; onNavigate?: () => void }) {
+function NavLinks({
+  sections,
+  unread,
+  unseenOrders,
+  t,
+  lang,
+  onNavigate,
+}: {
+  sections: NavSection[];
+  unread: number;
+  unseenOrders: number;
+  t: Dict;
+  lang: Lang;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-5">
@@ -161,6 +176,11 @@ function NavLinks({ sections, unread, t, lang, onNavigate }: { sections: NavSect
                       {localDigits(unread > 99 ? "99+" : unread, lang)}
                     </span>
                   )}
+                  {item.badgeKey === "unseenOrders" && unseenOrders > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#10b981] to-[#0ea5e9] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(unseenOrders > 99 ? "99+" : unseenOrders, lang)}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -171,7 +191,7 @@ function NavLinks({ sections, unread, t, lang, onNavigate }: { sections: NavSect
   );
 }
 
-function SidebarBody({ variant, unread = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, unread = 0, unseenOrders = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -183,7 +203,7 @@ function SidebarBody({ variant, unread = 0, lang, onNavigate }: Pick<AppShellPro
         )}
       </div>
 
-      <NavLinks sections={sections} unread={unread} t={t} lang={lang} onNavigate={onNavigate} />
+      <NavLinks sections={sections} unread={unread} unseenOrders={unseenOrders} t={t} lang={lang} onNavigate={onNavigate} />
 
       <div className="mt-auto border-t border-white/[0.06] pt-4">
         <LanguageToggle lang={lang} />
@@ -369,9 +389,11 @@ function TopBar(
   props: Omit<AppShellProps, "children"> & {
     onMenu: ReactNode;
     onUnreadChange?: (count: number) => void;
+    onUnseenOrdersChange?: (count: number) => void;
+    onAiOrderCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange } = props;
+  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onAiOrderCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -397,7 +419,14 @@ function TopBar(
         </div>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          {variant === "merchant" && <HumanAlertWatcher lang={lang} onUnreadChange={onUnreadChange} />}
+          {variant === "merchant" && (
+            <HumanAlertWatcher
+              lang={lang}
+              onUnreadChange={onUnreadChange}
+              onUnseenOrdersChange={onUnseenOrdersChange}
+              onAiOrderCreated={onAiOrderCreated}
+            />
+          )}
           {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} allowTestCredits={allowTestCredits} />}
           <AccountMenu user={user} variant={variant} lang={lang} />
         </div>
@@ -407,10 +436,17 @@ function TopBar(
 }
 
 export function AppShell(props: AppShellProps) {
+  const pathname = usePathname();
+  const onOrdersPage = pathname === "/dashboard/orders" || pathname.startsWith("/dashboard/orders/");
   const [open, setOpen] = useState(false);
   const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
+  const [liveUnseenOrders, setLiveUnseenOrders] = useState(props.unseenOrders ?? 0);
+  useEffect(() => {
+    if (onOrdersPage) setLiveUnseenOrders(0);
+  }, [onOrdersPage]);
   const t = DICTS[props.lang];
   const effectiveUnread = liveUnread || props.unread || 0;
+  const effectiveUnseenOrders = onOrdersPage ? 0 : liveUnseenOrders;
   const menu = (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -426,7 +462,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} unread={effectiveUnread} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -434,10 +470,18 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} unread={effectiveUnread} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} />
       </aside>
       <div className="min-w-0 flex-1">
-        <TopBar {...props} onMenu={menu} onUnreadChange={setLiveUnread} />
+        <TopBar
+          {...props}
+          onMenu={menu}
+          onUnreadChange={setLiveUnread}
+          onUnseenOrdersChange={(count) => setLiveUnseenOrders(onOrdersPage ? 0 : count)}
+          onAiOrderCreated={() => {
+            if (!onOrdersPage) setLiveUnseenOrders((prev) => prev + 1);
+          }}
+        />
         <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{props.children}</main>
       </div>
     </div>
