@@ -3,13 +3,14 @@ import { Activity, ArrowRight, Bot, Building2, CircleDollarSign, Coins, MessageC
 import { requireSuperAdmin } from "@/lib/auth";
 import { dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getLang } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { prisma } from "@/lib/prisma";
-import { formatDateTime, formatMoney, formatNumber, timeAgo } from "@/lib/utils";
+import { formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
-import { ChannelBadge, CreditTxBadge, OrderStatusBadge, WorkspaceStatusBadge } from "@/components/shared/status-badges";
+import { WorkspaceStatusBadge } from "@/components/shared/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,7 +38,6 @@ export default async function AdminOverviewPage() {
     creditsBalance,
     lowCredit,
     failures24h,
-    recentTx,
     topWorkspaces,
   ] = await Promise.all([
     prisma.workspace.count(),
@@ -52,7 +52,6 @@ export default async function AdminOverviewPage() {
     prisma.workspace.aggregate({ _sum: { freeCredits: true, paidCredits: true } }),
     prisma.workspace.count({ where: { needsCreditTopUp: true } }),
     prisma.message.count({ where: { role: "SYSTEM", content: { startsWith: "AI reply failed" }, createdAt: { gte: since24h } } }),
-    prisma.creditTransaction.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { workspace: { select: { id: true, name: true } } } }),
     prisma.workspace.findMany({
       take: 5,
       orderBy: { orders: { _count: "desc" } },
@@ -68,36 +67,83 @@ export default async function AdminOverviewPage() {
     getLang(),
   ]);
   const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
+  const money = (v: number) => localDigits(formatMoney(v), lang);
   const outstanding = (creditsBalance._sum.freeCredits ?? 0) + (creditsBalance._sum.paidCredits ?? 0);
 
   return (
     <div className="animate-fade-up">
       <AutoRefresh intervalMs={15000} />
       <PageHeader
-        eyebrow="Super Admin"
-        title="Platform overview"
-        description="Every merchant, conversation, order and credit across OmniChat AI."
+        eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
+        title={bn ? "প্ল্যাটফর্ম ওভারভিউ" : "Platform overview"}
+        description={
+          bn
+            ? "OmniChat AI-এর সব মার্চেন্ট, কনভারসেশন, অর্ডার এবং ক্রেডিটের সারসংক্ষেপ।"
+            : "Every merchant, conversation, order and credit across OmniChat AI."
+        }
         actions={
           <Button asChild>
             <Link href="/admin/workspaces">
-              Manage workspaces <ArrowRight />
+              {bn ? "ওয়ার্কস্পেস ম্যানেজ করুন" : "Manage workspaces"} <ArrowRight />
             </Link>
           </Button>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Workspaces / merchants" value={formatNumber(workspaces)} hint={`${suspended} suspended · ${lowCredit} need top-up`} icon={<Building2 />} />
-        <StatCard label="Users" value={formatNumber(users)} hint="Merchant owners, staff & admins" icon={<Users />} tone="sky" />
-        <StatCard label="Conversations" value={formatNumber(conversations)} hint="Across Messenger & Instagram" icon={<MessageCircle />} tone="violet" />
-        <StatCard label="AI messages sent" value={formatNumber(aiMessages)} hint={`${formatNumber(aiMessages24h)} in the last 24h`} icon={<Bot />} tone="brand" />
-        <StatCard label="Orders booked" value={formatNumber(orders)} hint="All tenants, all channels" icon={<ReceiptText />} tone="emerald" />
-        <StatCard label="Gross order value" value={formatMoney(orderValue._sum.total ?? 0)} hint="Excluding cancelled orders" icon={<CircleDollarSign />} tone="emerald" />
-        <StatCard label="Credits consumed" value={formatNumber(-(creditsUsed._sum.amount ?? 0))} hint={`${formatNumber(-(usage7d._sum.amount ?? 0))} in the last 7 days`} icon={<Coins />} tone="amber" />
         <StatCard
-          label="AI failures (24h)"
-          value={formatNumber(failures24h)}
-          hint={`${formatNumber(outstanding)} credits outstanding platform-wide`}
+          label={bn ? "ওয়ার্কস্পেস / মার্চেন্ট" : "Workspaces / merchants"}
+          value={n(workspaces)}
+          hint={bn ? `${n(suspended)} সাসপেন্ডেড · ${n(lowCredit)} টপ-আপ প্রয়োজন` : `${n(suspended)} suspended · ${n(lowCredit)} need top-up`}
+          icon={<Building2 />}
+        />
+        <StatCard
+          label={bn ? "ব্যবহারকারী" : "Users"}
+          value={n(users)}
+          hint={bn ? "মার্চেন্ট মালিক, স্টাফ ও অ্যাডমিন" : "Merchant owners, staff & admins"}
+          icon={<Users />}
+          tone="sky"
+        />
+        <StatCard
+          label={bn ? "কনভারসেশন" : "Conversations"}
+          value={n(conversations)}
+          hint={bn ? "Messenger ও Instagram জুড়ে" : "Across Messenger & Instagram"}
+          icon={<MessageCircle />}
+          tone="violet"
+        />
+        <StatCard
+          label={bn ? "AI মেসেজ পাঠানো হয়েছে" : "AI messages sent"}
+          value={n(aiMessages)}
+          hint={bn ? `গত ২৪ ঘণ্টায় ${n(aiMessages24h)}টি` : `${n(aiMessages24h)} in the last 24h`}
+          icon={<Bot />}
+          tone="brand"
+        />
+        <StatCard
+          label={bn ? "মোট অর্ডার" : "Orders booked"}
+          value={n(orders)}
+          hint={bn ? "সব মার্চেন্ট ও সব চ্যানেল" : "All tenants, all channels"}
+          icon={<ReceiptText />}
+          tone="emerald"
+        />
+        <StatCard
+          label={bn ? "মোট বিক্রয় মূল্য" : "Gross order value"}
+          value={money(orderValue._sum.total ?? 0)}
+          hint={bn ? "শুধু কনফার্মড অর্ডার" : "Confirmed orders"}
+          icon={<CircleDollarSign />}
+          tone="emerald"
+        />
+        <StatCard
+          label={bn ? "ব্যবহৃত ক্রেডিট" : "Credits consumed"}
+          value={n(-(creditsUsed._sum.amount ?? 0))}
+          hint={bn ? `গত ৭ দিনে ${n(-(usage7d._sum.amount ?? 0))}টি` : `${n(-(usage7d._sum.amount ?? 0))} in the last 7 days`}
+          icon={<Coins />}
+          tone="amber"
+        />
+        <StatCard
+          label={bn ? "AI ব্যর্থতা (২৪ ঘণ্টা)" : "AI failures (24h)"}
+          value={n(failures24h)}
+          hint={bn ? `প্ল্যাটফর্ম জুড়ে ${n(outstanding)} ক্রেডিট বাকি` : `${n(outstanding)} credits outstanding platform-wide`}
           icon={failures24h > 0 ? <ShieldAlert /> : <Activity />}
           tone={failures24h > 0 ? "rose" : "emerald"}
         />
@@ -141,57 +187,19 @@ export default async function AdminOverviewPage() {
         </div>
       </div>
 
-      <div className="mt-6">
-        <Card className="overflow-hidden">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle>Credit activity</CardTitle>
-              <CardDescription>Latest ledger entries</CardDescription>
-            </div>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/admin/credits">
-                Audit log <ArrowRight />
-              </Link>
-            </Button>
-          </CardHeader>
-          <Table>
-            <TableBody>
-              {recentTx.map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell>
-                    <Link href={`/admin/workspaces/${t.workspace.id}`} className="font-medium hover:underline">
-                      {t.workspace.name}
-                    </Link>
-                    <p className="max-w-[260px] truncate text-xs text-muted-foreground">{t.note ?? "—"}</p>
-                  </TableCell>
-                  <TableCell>
-                    <CreditTxBadge type={t.type} />
-                  </TableCell>
-                  <TableCell className={`text-right font-semibold tabular-nums ${t.amount < 0 ? "text-rose-400" : "text-emerald-400"}`}>
-                    {t.amount > 0 ? "+" : ""}
-                    {formatNumber(t.amount)}
-                    <p className="text-xs font-normal text-muted-foreground">{formatDateTime(t.createdAt)}</p>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      </div>
-
       <Card className="mt-6 overflow-hidden">
         <CardHeader>
-          <CardTitle>Top merchants by orders</CardTitle>
+          <CardTitle>{bn ? "অর্ডার অনুযায়ী শীর্ষ মার্চেন্ট" : "Top merchants by orders"}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Workspace</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Conversations</TableHead>
-                <TableHead className="text-right">Orders</TableHead>
-                <TableHead className="text-right">Credits left</TableHead>
+                <TableHead>{bn ? "ওয়ার্কস্পেস" : "Workspace"}</TableHead>
+                <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
+                <TableHead className="text-right">{bn ? "কনভারসেশন" : "Conversations"}</TableHead>
+                <TableHead className="text-right">{bn ? "অর্ডার" : "Orders"}</TableHead>
+                <TableHead className="text-right">{bn ? "বাকি ক্রেডিট" : "Credits left"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -203,15 +211,15 @@ export default async function AdminOverviewPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <WorkspaceStatusBadge status={w.status} />
+                    <WorkspaceStatusBadge status={w.status} lang={lang} />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(w._count.conversations)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(w._count.orders)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{n(w._count.conversations)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{n(w._count.orders)}</TableCell>
                   <TableCell className="text-right">
                     {w.freeCredits + w.paidCredits === 0 ? (
-                      <Badge variant="destructive">0</Badge>
+                      <Badge variant="destructive">{n(0)}</Badge>
                     ) : (
-                      <span className="tabular-nums">{formatNumber(w.freeCredits + w.paidCredits)}</span>
+                      <span className="tabular-nums">{n(w.freeCredits + w.paidCredits)}</span>
                     )}
                   </TableCell>
                 </TableRow>

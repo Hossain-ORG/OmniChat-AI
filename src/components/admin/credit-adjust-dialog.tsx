@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberInput } from "@/components/shared/number-input";
 import { handleActionResult } from "@/lib/form-feedback";
+import { localDigits, type Lang } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
 import { creditAdjustmentSchema, type CreditAdjustmentInput } from "@/lib/validations/admin";
 import { adjustCreditsAction } from "@/server/actions/admin";
@@ -28,12 +29,16 @@ export function CreditAdjustDialog({
   open,
   onOpenChange,
   defaultDirection = "GRANT",
+  lang = "en",
 }: {
   workspace: CreditTarget;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultDirection?: "GRANT" | "DEDUCT";
+  lang?: Lang;
 }) {
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const router = useRouter();
   const defaults: CreditAdjustmentInput = { workspaceId: workspace.id, direction: defaultDirection, bucket: "PAID", amount: Number.NaN, reason: "" };
   const form = useForm<CreditAdjustmentInput>({ resolver: zodResolver(creditAdjustmentSchema), defaultValues: defaults });
@@ -57,10 +62,11 @@ export function CreditAdjustDialog({
     >
       <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-          <DialogTitle>Adjust credits</DialogTitle>
+          <DialogTitle>{bn ? "ক্রেডিট সমন্বয় করুন" : "Adjust credits"}</DialogTitle>
           <DialogDescription>
-            {workspace.name} · balance {formatNumber(workspace.freeCredits + workspace.paidCredits)} ({formatNumber(workspace.freeCredits)} free,{" "}
-            {formatNumber(workspace.paidCredits)} paid)
+            {bn
+              ? `${workspace.name} · ব্যালেন্স ${n(workspace.freeCredits + workspace.paidCredits)} (${n(workspace.freeCredits)} ফ্রি, ${n(workspace.paidCredits)} পেইড)`
+              : `${workspace.name} · balance ${n(workspace.freeCredits + workspace.paidCredits)} (${n(workspace.freeCredits)} free, ${n(workspace.paidCredits)} paid)`}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -74,10 +80,10 @@ export function CreditAdjustDialog({
                   <Tabs value={field.value} onValueChange={(v) => field.onChange(v as "GRANT" | "DEDUCT")}>
                     <TabsList className="grid w-full grid-cols-2">
                       <TabsTrigger value="GRANT">
-                        <Plus /> Grant
+                        <Plus /> {bn ? "যোগ করুন" : "Grant"}
                       </TabsTrigger>
                       <TabsTrigger value="DEDUCT">
-                        <Minus /> Deduct
+                        <Minus /> {bn ? "কাটুন" : "Deduct"}
                       </TabsTrigger>
                     </TabsList>
                   </Tabs>
@@ -90,9 +96,9 @@ export function CreditAdjustDialog({
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Credits</FormLabel>
+                    <FormLabel>{bn ? "ক্রেডিট" : "Credits"}</FormLabel>
                     <FormControl>
-                      <NumberInput min={1} placeholder="e.g. 500" {...field} />
+                      <NumberInput min={1} placeholder={bn ? "যেমন: ৫০০" : "e.g. 500"} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -103,16 +109,16 @@ export function CreditAdjustDialog({
                 name="bucket"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Bucket</FormLabel>
+                    <FormLabel>{bn ? "বাকেট" : "Bucket"}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Choose bucket" />
+                          <SelectValue placeholder={bn ? "বাকেট নির্বাচন করুন" : "Choose bucket"} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="PAID">Paid credits</SelectItem>
-                        <SelectItem value="FREE">Free credits</SelectItem>
+                        <SelectItem value="PAID">{bn ? "পেইড ক্রেডিট" : "Paid credits"}</SelectItem>
+                        <SelectItem value="FREE">{bn ? "ফ্রি ক্রেডিট" : "Free credits"}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -125,15 +131,23 @@ export function CreditAdjustDialog({
               name="reason"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Reason (audit log)</FormLabel>
+                  <FormLabel>{bn ? "কারণ (অডিট লগ)" : "Reason (audit log)"}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
-                      placeholder={direction === "GRANT" ? "e.g. bKash payment TrxID 9KJ7HD2LQ1 — 1,000 credit package" : "e.g. Reversal of duplicate top-up on 12 Dec"}
+                      placeholder={
+                        direction === "GRANT"
+                          ? bn
+                            ? "যেমন: bKash পেমেন্ট TrxID 9KJ7HD2LQ1 — ১,০০০ ক্রেডিট প্যাকেজ"
+                            : "e.g. bKash payment TrxID 9KJ7HD2LQ1 — 1,000 credit package"
+                          : bn
+                            ? "যেমন: ডুপ্লিকেট টপ-আপ রিভার্সাল"
+                            : "e.g. Reversal of duplicate top-up on 12 Dec"
+                      }
                       {...field}
                     />
                   </FormControl>
-                  <FormDescription>Stored with your name in the credit audit log.</FormDescription>
+                  <FormDescription>{bn ? "আপনার নামসহ ক্রেডিট অডিট লগে সংরক্ষিত হবে।" : "Stored with your name in the credit audit log."}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -141,11 +155,11 @@ export function CreditAdjustDialog({
             </div>
             <DialogFooter className="shrink-0 border-t border-white/[0.08] bg-background/95 px-6 py-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {bn ? "বাতিল" : "Cancel"}
               </Button>
               <Button type="submit" variant={direction === "DEDUCT" ? "destructive" : "default"} disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-                {direction === "GRANT" ? "Grant credits" : "Deduct credits"}
+                {direction === "GRANT" ? (bn ? "ক্রেডিট যোগ করুন" : "Grant credits") : (bn ? "ক্রেডিট কাটুন" : "Deduct credits")}
               </Button>
             </DialogFooter>
           </form>

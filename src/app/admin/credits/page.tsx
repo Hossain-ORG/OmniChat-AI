@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Coins, History, MinusCircle, PlusCircle } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
+import { getLang } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { adminCreditLogFilterSchema } from "@/lib/validations/admin";
@@ -20,7 +22,9 @@ const PAGE_SIZE = 10;
 
 export default async function AdminCreditsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();
-  const filters = adminCreditLogFilterSchema.parse(await searchParams);
+  const [filters, lang] = await Promise.all([adminCreditLogFilterSchema.parse(await searchParams), getLang()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
   const scope: Prisma.CreditTransactionWhereInput = filters.workspace ? { workspaceId: filters.workspace } : {};
   const where: Prisma.CreditTransactionWhereInput = { ...scope, ...(filters.type ? { type: filters.type } : {}) };
 
@@ -41,46 +45,73 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
 
   return (
     <div className="animate-fade-up">
-      <PageHeader eyebrow="System health" title="Credit audit log" description="Every credit movement across all workspaces — AI usage, top-ups and admin adjustments." />
+      <PageHeader
+        eyebrow={bn ? "সিস্টেম হেলথ" : "System health"}
+        title={bn ? "ক্রেডিট অডিট লগ" : "Credit audit log"}
+        description={
+          bn
+            ? "সব ওয়ার্কস্পেসের প্রতিটি ক্রেডিট লেনদেন — AI ব্যবহার, টপ-আপ এবং অ্যাডমিন সমন্বয়।"
+            : "Every credit movement across all workspaces — AI usage, top-ups and admin adjustments."
+        }
+      />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Credits issued" value={formatNumber(issued)} hint="Free grants, top-ups & admin grants" icon={<PlusCircle />} tone="emerald" />
-        <StatCard label="Consumed by AI" value={formatNumber(-sumOf("USAGE"))} hint="1 credit per delivered AI reply" icon={<Coins />} tone="amber" />
-        <StatCard label="Admin deductions" value={formatNumber(-sumOf("ADMIN_DEDUCT"))} icon={<MinusCircle />} tone="rose" />
-        <StatCard label="Ledger entries" value={formatNumber(total)} hint="Matching current filters" icon={<History />} tone="sky" />
+        <StatCard
+          label={bn ? "ইস্যু করা ক্রেডিট" : "Credits issued"}
+          value={n(issued)}
+          hint={bn ? "ফ্রি গ্রান্ট, টপ-আপ ও অ্যাডমিন গ্রান্ট" : "Free grants, top-ups & admin grants"}
+          icon={<PlusCircle />}
+          tone="emerald"
+        />
+        <StatCard
+          label={bn ? "AI-তে ব্যবহৃত" : "Consumed by AI"}
+          value={n(-sumOf("USAGE"))}
+          hint={bn ? "প্রতিটি ডেলিভারড AI রিপ্লাইয়ে ১ ক্রেডিট" : "1 credit per delivered AI reply"}
+          icon={<Coins />}
+          tone="amber"
+        />
+        <StatCard label={bn ? "অ্যাডমিন কর্তৃক কর্তন" : "Admin deductions"} value={n(-sumOf("ADMIN_DEDUCT"))} icon={<MinusCircle />} tone="rose" />
+        <StatCard
+          label={bn ? "লেজার এন্ট্রি" : "Ledger entries"}
+          value={n(total)}
+          hint={bn ? "বর্তমান ফিল্টার অনুযায়ী" : "Matching current filters"}
+          icon={<History />}
+          tone="sky"
+        />
       </div>
 
       <UrlFilters
+        lang={lang}
         filters={[
-          { key: "workspace", label: "Workspaces", options: workspaces.map((w) => ({ value: w.id, label: w.name })) },
+          { key: "workspace", label: bn ? "ওয়ার্কস্পেস" : "Workspaces", options: workspaces.map((w) => ({ value: w.id, label: w.name })) },
           {
             key: "type",
-            label: "Types",
+            label: bn ? "ধরন" : "Types",
             options: [
-              { value: "USAGE", label: "AI usage" },
-              { value: "TOPUP", label: "Top-up" },
-              { value: "GRANT", label: "Free grant" },
-              { value: "ADMIN_GRANT", label: "Admin grant" },
-              { value: "ADMIN_DEDUCT", label: "Admin deduct" },
+              { value: "USAGE", label: bn ? "AI ব্যবহার" : "AI usage" },
+              { value: "TOPUP", label: bn ? "টপ-আপ" : "Top-up" },
+              { value: "GRANT", label: bn ? "ফ্রি গ্রান্ট" : "Free grant" },
+              { value: "ADMIN_GRANT", label: bn ? "অ্যাডমিন গ্রান্ট" : "Admin grant" },
+              { value: "ADMIN_DEDUCT", label: bn ? "অ্যাডমিন কর্তন" : "Admin deduct" },
             ],
           },
         ]}
       />
 
       {transactions.length === 0 ? (
-        <EmptyState icon={<History />} title="No ledger entries match these filters" />
+        <EmptyState icon={<History />} title={bn ? "এই ফিল্টারে কোনো লেজার এন্ট্রি নেই" : "No ledger entries match these filters"} />
       ) : (
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>When</TableHead>
-                <TableHead>Workspace</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Bucket</TableHead>
-                <TableHead>Note</TableHead>
-                <TableHead>Actor</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>{bn ? "সময়" : "When"}</TableHead>
+                <TableHead>{bn ? "ওয়ার্কস্পেস" : "Workspace"}</TableHead>
+                <TableHead>{bn ? "ধরন" : "Type"}</TableHead>
+                <TableHead>{bn ? "বাকেট" : "Bucket"}</TableHead>
+                <TableHead>{bn ? "নোট" : "Note"}</TableHead>
+                <TableHead>{bn ? "কে করেছেন" : "Actor"}</TableHead>
+                <TableHead className="text-right">{bn ? "পরিমাণ" : "Amount"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -93,7 +124,7 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <CreditTxBadge type={t.type} />
+                    <CreditTxBadge type={t.type} lang={lang} />
                   </TableCell>
                   <TableCell>
                     <Badge variant="muted">{t.bucket}</Badge>
@@ -101,16 +132,16 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
                   <TableCell className="max-w-[300px] truncate text-xs" title={t.note ?? undefined}>
                     {t.note ?? "—"}
                   </TableCell>
-                  <TableCell className="text-xs">{t.actor ? <span title={t.actor.email}>{t.actor.name}</span> : <span className="text-muted-foreground">System</span>}</TableCell>
+                  <TableCell className="text-xs">{t.actor ? <span title={t.actor.email}>{t.actor.name}</span> : <span className="text-muted-foreground">{bn ? "সিস্টেম" : "System"}</span>}</TableCell>
                   <TableCell className={`text-right font-semibold tabular-nums ${t.amount < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                     {t.amount > 0 ? "+" : ""}
-                    {formatNumber(t.amount)}
+                    {n(t.amount)}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <Pagination page={filters.page} pageSize={PAGE_SIZE} total={total} basePath="/admin/credits" params={{ workspace: filters.workspace, type: filters.type }} />
+          <Pagination lang={lang} page={filters.page} pageSize={PAGE_SIZE} total={total} basePath="/admin/credits" params={{ workspace: filters.workspace, type: filters.type }} />
         </Card>
       )}
     </div>

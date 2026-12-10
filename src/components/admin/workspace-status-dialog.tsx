@@ -10,6 +10,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { handleActionResult } from "@/lib/form-feedback";
+import type { Lang } from "@/lib/i18n";
 import { workspaceStatusSchema, type WorkspaceStatusInput } from "@/lib/validations/admin";
 import { setWorkspaceStatusAction } from "@/server/actions/admin";
 
@@ -18,11 +19,14 @@ export function WorkspaceStatusDialog({
   workspace,
   open,
   onOpenChange,
+  lang = "en",
 }: {
   workspace: { id: string; name: string; status: WorkspaceStatus };
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  lang?: Lang;
 }) {
+  const bn = lang === "bn";
   const router = useRouter();
   const suspending = workspace.status === "ACTIVE";
   const defaults: WorkspaceStatusInput = { workspaceId: workspace.id, status: suspending ? "SUSPENDED" : "ACTIVE", reason: "" };
@@ -46,11 +50,23 @@ export function WorkspaceStatusDialog({
     >
       <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-          <DialogTitle>{suspending ? `Suspend ${workspace.name}?` : `Re-activate ${workspace.name}?`}</DialogTitle>
+          <DialogTitle>
+            {suspending
+              ? bn
+                ? `${workspace.name} সাসপেন্ড করবেন?`
+                : `Suspend ${workspace.name}?`
+              : bn
+                ? `${workspace.name} আবার সক্রিয় করবেন?`
+                : `Re-activate ${workspace.name}?`}
+          </DialogTitle>
           <DialogDescription>
             {suspending
-              ? "AI auto-replies stop on every channel and the website widget becomes unavailable. Customer messages are still saved."
-              : "AI auto-replies and the website widget resume immediately."}
+              ? bn
+                ? "সব চ্যানেলে AI অটো-রিপ্লাই বন্ধ হয়ে যাবে এবং ওয়েবসাইট উইজেট কাজ করবে না। কাস্টমারের মেসেজগুলো সংরক্ষিত থাকবে।"
+                : "AI auto-replies stop on every channel and the website widget becomes unavailable. Customer messages are still saved."
+              : bn
+                ? "AI অটো-রিপ্লাই এবং ওয়েবসাইট উইজেট সাথে সাথেই আবার চালু হবে।"
+                : "AI auto-replies and the website widget resume immediately."}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -61,15 +77,25 @@ export function WorkspaceStatusDialog({
               name="reason"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{suspending ? "Reason" : "Note (optional)"}</FormLabel>
+                  <FormLabel>{suspending ? (bn ? "কারণ" : "Reason") : (bn ? "নোট (ঐচ্ছিক)" : "Note (optional)")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={3}
-                      placeholder={suspending ? "e.g. Selling counterfeit products — reported by 3 customers" : "e.g. Merchant verified trade licence on 14 Dec"}
+                      placeholder={
+                        suspending
+                          ? bn
+                            ? "যেমন: নকল পণ্য বিক্রি — ৩ জন কাস্টমারের অভিযোগ"
+                            : "e.g. Selling counterfeit products — reported by 3 customers"
+                          : bn
+                            ? "যেমন: মার্চেন্ট ট্রেড লাইসেন্স যাচাই করেছেন"
+                            : "e.g. Merchant verified trade licence on 14 Dec"
+                      }
                       {...field}
                     />
                   </FormControl>
-                  {suspending && <FormDescription>Shown to the merchant on their dashboard.</FormDescription>}
+                  {suspending && (
+                    <FormDescription>{bn ? "মার্চেন্টের ড্যাশবোর্ডে এটি দেখানো হবে।" : "Shown to the merchant on their dashboard."}</FormDescription>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -77,11 +103,11 @@ export function WorkspaceStatusDialog({
             </div>
             <DialogFooter className="shrink-0 border-t border-white/[0.08] bg-background/95 px-6 py-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {bn ? "বাতিল" : "Cancel"}
               </Button>
               <Button type="submit" variant={suspending ? "destructive" : "success"} disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-                {suspending ? "Suspend workspace" : "Re-activate"}
+                {suspending ? (bn ? "ওয়ার্কস্পেস সাসপেন্ড করুন" : "Suspend workspace") : (bn ? "আবার সক্রিয় করুন" : "Re-activate")}
               </Button>
             </DialogFooter>
           </form>

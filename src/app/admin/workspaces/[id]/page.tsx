@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, Bot, Coins, MessageCircle, Package, ReceiptText } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { getLang } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
 import { idSchema } from "@/lib/validations/common";
@@ -33,13 +35,17 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
   });
   if (!workspace) notFound();
 
-  const [products, transactions, aiReplies, revenue, usage] = await Promise.all([
+  const [products, transactions, aiReplies, revenue, usage, lang] = await Promise.all([
     prisma.product.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10 }),
     prisma.creditTransaction.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10, include: { actor: { select: { name: true } } } }),
     prisma.message.count({ where: { workspaceId: workspace.id, role: "AI" } }),
     prisma.order.aggregate({ where: { workspaceId: workspace.id, status: "CONFIRMED" }, _sum: { total: true } }),
     prisma.creditTransaction.aggregate({ where: { workspaceId: workspace.id, type: "USAGE" }, _sum: { amount: true } }),
+    getLang(),
   ]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
+  const money = (v: number, currency?: string) => localDigits(formatMoney(v, currency), lang);
 
   const credits = workspace.freeCredits + workspace.paidCredits;
 
@@ -47,44 +53,81 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
     <div className="animate-fade-up">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2">
         <Link href="/admin/workspaces">
-          <ArrowLeft /> All workspaces
+          <ArrowLeft /> {bn ? "সব ওয়ার্কস্পেস" : "All workspaces"}
         </Link>
       </Button>
       <PageHeader
-        eyebrow={<span className="flex items-center gap-2">Workspace <WorkspaceStatusBadge status={workspace.status} /></span>}
+        eyebrow={
+          <span className="flex items-center gap-2">
+            {bn ? "ওয়ার্কস্পেস" : "Workspace"} <WorkspaceStatusBadge status={workspace.status} lang={lang} />
+          </span>
+        }
         title={workspace.name}
-        description={`/${workspace.slug} · created ${formatDateTime(workspace.createdAt)} · widget key ${workspace.publicKey}`}
-        actions={<WorkspaceHeaderActions workspace={{ id: workspace.id, name: workspace.name, status: workspace.status, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }} />}
+        description={
+          bn
+            ? `/${workspace.slug} · তৈরি হয়েছে ${formatDateTime(workspace.createdAt)} · উইজেট কী ${workspace.publicKey}`
+            : `/${workspace.slug} · created ${formatDateTime(workspace.createdAt)} · widget key ${workspace.publicKey}`
+        }
+        actions={
+          <WorkspaceHeaderActions
+            workspace={{ id: workspace.id, name: workspace.name, status: workspace.status, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
+            lang={lang}
+          />
+        }
       />
 
       {workspace.status === "SUSPENDED" && (
         <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           <Ban className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Suspended {workspace.suspendedAt ? timeAgo(workspace.suspendedAt) : ""}
+            {bn ? "সাসপেন্ড করা হয়েছে" : "Suspended"} {workspace.suspendedAt ? timeAgo(workspace.suspendedAt) : ""}
             {workspace.suspendedReason ? ` — ${workspace.suspendedReason}` : ""}
           </span>
         </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Credits remaining" value={<span className={credits === 0 ? "text-rose-400" : undefined}>{formatNumber(credits)}</span>} hint={`${formatNumber(workspace.freeCredits)} free · ${formatNumber(workspace.paidCredits)} paid`} icon={<Coins />} tone={credits === 0 ? "rose" : "amber"} />
-        <StatCard label="AI replies" value={formatNumber(aiReplies)} hint={`${formatNumber(-(usage._sum.amount ?? 0))} credits consumed`} icon={<Bot />} tone="violet" />
-        <StatCard label="Orders" value={formatNumber(workspace._count.orders)} hint={`${formatMoney(revenue._sum.total ?? 0, workspace.currency)} order value`} icon={<ReceiptText />} tone="emerald" />
-        <StatCard label="Conversations" value={formatNumber(workspace._count.conversations)} hint={`${formatNumber(workspace._count.products)} products in catalog`} icon={<MessageCircle />} tone="sky" />
+        <StatCard
+          label={bn ? "বাকি ক্রেডিট" : "Credits remaining"}
+          value={<span className={credits === 0 ? "text-rose-400" : undefined}>{n(credits)}</span>}
+          hint={bn ? `${n(workspace.freeCredits)} ফ্রি · ${n(workspace.paidCredits)} পেইড` : `${n(workspace.freeCredits)} free · ${n(workspace.paidCredits)} paid`}
+          icon={<Coins />}
+          tone={credits === 0 ? "rose" : "amber"}
+        />
+        <StatCard
+          label={bn ? "AI রিপ্লাই" : "AI replies"}
+          value={n(aiReplies)}
+          hint={bn ? `${n(-(usage._sum.amount ?? 0))} ক্রেডিট ব্যবহৃত` : `${n(-(usage._sum.amount ?? 0))} credits consumed`}
+          icon={<Bot />}
+          tone="violet"
+        />
+        <StatCard
+          label={bn ? "অর্ডার" : "Orders"}
+          value={n(workspace._count.orders)}
+          hint={bn ? `${money(revenue._sum.total ?? 0, workspace.currency)} অর্ডার মূল্য` : `${money(revenue._sum.total ?? 0, workspace.currency)} order value`}
+          icon={<ReceiptText />}
+          tone="emerald"
+        />
+        <StatCard
+          label={bn ? "কনভারসেশন" : "Conversations"}
+          value={n(workspace._count.conversations)}
+          hint={bn ? `ক্যাটালগে ${n(workspace._count.products)}টি প্রোডাক্ট` : `${n(workspace._count.products)} products in catalog`}
+          icon={<MessageCircle />}
+          tone="sky"
+        />
       </div>
 
       <Tabs defaultValue="overview" className="mt-6">
         <TabsList className="flex-wrap">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="products">Products</TabsTrigger>
-          <TabsTrigger value="credits">Credit log</TabsTrigger>
+          <TabsTrigger value="overview">{bn ? "ওভারভিউ" : "Overview"}</TabsTrigger>
+          <TabsTrigger value="products">{bn ? "প্রোডাক্ট" : "Products"}</TabsTrigger>
+          <TabsTrigger value="credits">{bn ? "ক্রেডিট লগ" : "Credit log"}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Team</CardTitle>
+              <CardTitle>{bn ? "টিম" : "Team"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {workspace.memberships.map((m) => (
@@ -96,7 +139,7 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{m.user.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {m.user.email} · last login {m.user.lastLoginAt ? timeAgo(m.user.lastLoginAt) : "never"}
+                      {m.user.email} · {bn ? "শেষ লগইন" : "last login"} {m.user.lastLoginAt ? timeAgo(m.user.lastLoginAt) : bn ? "কখনোই না" : "never"}
                     </p>
                   </div>
                   {m.user.googleId && <Badge variant="muted">Google</Badge>}
@@ -107,7 +150,7 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Channels</CardTitle>
+              <CardTitle>{bn ? "চ্যানেল" : "Channels"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {workspace.channels.map((c) => (
@@ -117,8 +160,8 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
                     <span className="text-sm">{c.name}</span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {formatNumber(c._count.conversations)} chats
-                    <Badge variant={c.isActive ? "success" : "muted"}>{c.isActive ? "Active" : "Off"}</Badge>
+                    {n(c._count.conversations)} {bn ? "চ্যাট" : "chats"}
+                    <Badge variant={c.isActive ? "success" : "muted"}>{c.isActive ? (bn ? "সক্রিয়" : "Active") : (bn ? "বন্ধ" : "Off")}</Badge>
                   </div>
                 </div>
               ))}
@@ -126,26 +169,27 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
           </Card>
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Business profile</CardTitle>
+              <CardTitle>{bn ? "বিজনেস প্রোফাইল" : "Business profile"}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Language</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{bn ? "ভাষা" : "Language"}</p>
                 <p>{workspace.language}</p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Delivery charges</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{bn ? "ডেলিভারি চার্জ" : "Delivery charges"}</p>
                 <p>
-                  Inside Dhaka {formatMoney(workspace.deliveryChargeInsideDhaka)} · Outside {formatMoney(workspace.deliveryChargeOutsideDhaka)}
+                  {bn ? "ঢাকার ভেতরে" : "Inside Dhaka"} {money(workspace.deliveryChargeInsideDhaka)} · {bn ? "বাইরে" : "Outside"}{" "}
+                  {money(workspace.deliveryChargeOutsideDhaka)}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Payment policy</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{bn ? "পেমেন্ট পলিসি" : "Payment policy"}</p>
                 <p className="text-slate-300">{workspace.paymentPolicy ?? "—"}</p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">AI auto-reply</p>
-                <p>{workspace.aiEnabled ? "Enabled" : "Disabled by merchant"}</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{bn ? "AI অটো-রিপ্লাই" : "AI auto-reply"}</p>
+                <p>{workspace.aiEnabled ? (bn ? "চালু" : "Enabled") : (bn ? "মার্চেন্ট কর্তৃক বন্ধ" : "Disabled by merchant")}</p>
               </div>
             </CardContent>
           </Card>
@@ -156,10 +200,10 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right">Stock</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>{bn ? "প্রোডাক্ট" : "Product"}</TableHead>
+                  <TableHead className="text-right">{bn ? "দাম" : "Price"}</TableHead>
+                  <TableHead className="text-right">{bn ? "স্টক" : "Stock"}</TableHead>
+                  <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -168,17 +212,17 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
                     <TableCell className="flex items-center gap-2">
                       <Package className="h-4 w-4 text-muted-foreground" /> {p.title}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatMoney(p.price, workspace.currency)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.stock}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(p.price, workspace.currency)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{n(p.stock)}</TableCell>
                     <TableCell>
-                      <Badge variant={p.isActive ? "success" : "muted"}>{p.isActive ? "Active" : "Hidden"}</Badge>
+                      <Badge variant={p.isActive ? "success" : "muted"}>{p.isActive ? (bn ? "সক্রিয়" : "Active") : (bn ? "লুকানো" : "Hidden")}</Badge>
                     </TableCell>
                   </TableRow>
                 ))}
                 {products.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
-                      No products
+                      {bn ? "কোনো প্রোডাক্ট নেই" : "No products"}
                     </TableCell>
                   </TableRow>
                 )}
@@ -192,12 +236,12 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Bucket</TableHead>
-                  <TableHead>Note</TableHead>
-                  <TableHead>By</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>{bn ? "সময়" : "When"}</TableHead>
+                  <TableHead>{bn ? "ধরন" : "Type"}</TableHead>
+                  <TableHead>{bn ? "বাকেট" : "Bucket"}</TableHead>
+                  <TableHead>{bn ? "নোট" : "Note"}</TableHead>
+                  <TableHead>{bn ? "কে করেছেন" : "By"}</TableHead>
+                  <TableHead className="text-right">{bn ? "পরিমাণ" : "Amount"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -205,14 +249,14 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
                   <TableRow key={t.id}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(t.createdAt)}</TableCell>
                     <TableCell>
-                      <CreditTxBadge type={t.type} />
+                      <CreditTxBadge type={t.type} lang={lang} />
                     </TableCell>
                     <TableCell className="text-xs">{t.bucket}</TableCell>
                     <TableCell className="max-w-[280px] truncate text-xs">{t.note ?? "—"}</TableCell>
-                    <TableCell className="text-xs">{t.actor?.name ?? "System"}</TableCell>
+                    <TableCell className="text-xs">{t.actor?.name ?? (bn ? "সিস্টেম" : "System")}</TableCell>
                     <TableCell className={`text-right font-semibold tabular-nums ${t.amount < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                       {t.amount > 0 ? "+" : ""}
-                      {formatNumber(t.amount)}
+                      {n(t.amount)}
                     </TableCell>
                   </TableRow>
                 ))}

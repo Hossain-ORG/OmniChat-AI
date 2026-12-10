@@ -80,14 +80,14 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   );
 }
 
-export function WorkspaceStatusBadge({ status }: { status: WorkspaceStatus }) {
+export function WorkspaceStatusBadge({ status, lang = "en" }: { status: WorkspaceStatus; lang?: Lang }) {
   return status === "ACTIVE" ? (
     <Badge variant="success">
-      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Active
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {lang === "bn" ? "সক্রিয়" : "Active"}
     </Badge>
   ) : (
     <Badge variant="destructive">
-      <Ban /> Suspended
+      <Ban /> {lang === "bn" ? "সাসপেন্ডেড" : "Suspended"}
     </Badge>
   );
 }

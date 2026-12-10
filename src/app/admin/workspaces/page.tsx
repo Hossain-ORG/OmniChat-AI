@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
+import { getLang } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber, initials } from "@/lib/utils";
 import { adminWorkspaceFilterSchema } from "@/lib/validations/admin";
@@ -22,7 +24,9 @@ const LOW_CREDIT_THRESHOLD = 50;
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();
-  const filters = adminWorkspaceFilterSchema.parse(await searchParams);
+  const [filters, lang] = await Promise.all([adminWorkspaceFilterSchema.parse(await searchParams), getLang()]);
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
 
   // Credit filters compare the SUM of two columns, which Prisma's where API can't express.
   let creditIds: string[] | undefined;
@@ -68,30 +72,57 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
 
   return (
     <div className="animate-fade-up">
-      <PageHeader eyebrow="Super Admin" title="Workspaces & merchants" description={`${formatNumber(total)} workspace${total === 1 ? "" : "s"} match your filters.`} />
+      <PageHeader
+        eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
+        title={bn ? "ওয়ার্কস্পেস ও মার্চেন্ট" : "Workspaces & merchants"}
+        description={
+          bn
+            ? `ফিল্টার অনুযায়ী ${n(total)}টি ওয়ার্কস্পেস পাওয়া গেছে।`
+            : `${n(total)} workspace${total === 1 ? "" : "s"} match your filters.`
+        }
+      />
       <UrlFilters
+        lang={lang}
         searchKey="q"
-        searchPlaceholder="Search shop, slug, owner name or email…"
+        searchPlaceholder={bn ? "শপ, স্লাগ, মালিকের নাম বা ইমেইল খুঁজুন…" : "Search shop, slug, owner name or email…"}
         filters={[
-          { key: "status", label: "Statuses", options: [{ value: "ACTIVE", label: "Active" }, { value: "SUSPENDED", label: "Suspended" }] },
-          { key: "credits", label: "Credit levels", options: [{ value: "LOW", label: `Low (≤ ${LOW_CREDIT_THRESHOLD})` }, { value: "EMPTY", label: "Empty (0)" }] },
+          {
+            key: "status",
+            label: bn ? "স্ট্যাটাস" : "Statuses",
+            options: [
+              { value: "ACTIVE", label: bn ? "সক্রিয়" : "Active" },
+              { value: "SUSPENDED", label: bn ? "সাসপেন্ডেড" : "Suspended" },
+            ],
+          },
+          {
+            key: "credits",
+            label: bn ? "ক্রেডিট লেভেল" : "Credit levels",
+            options: [
+              { value: "LOW", label: bn ? `কম (≤ ${n(LOW_CREDIT_THRESHOLD)})` : `Low (≤ ${n(LOW_CREDIT_THRESHOLD)})` },
+              { value: "EMPTY", label: bn ? "খালি (০)" : "Empty (0)" },
+            ],
+          },
         ]}
       />
 
       {workspaces.length === 0 ? (
-        <EmptyState icon={<Building2 />} title="No workspaces found" description="Try a different search or clear the filters." />
+        <EmptyState
+          icon={<Building2 />}
+          title={bn ? "কোনো ওয়ার্কস্পেস পাওয়া যায়নি" : "No workspaces found"}
+          description={bn ? "অন্য কিছু লিখে খুঁজুন বা ফিল্টার মুছে ফেলুন।" : "Try a different search or clear the filters."}
+        />
       ) : (
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Workspace</TableHead>
-                <TableHead>Owner</TableHead>
-                <TableHead>Channels</TableHead>
-                <TableHead className="text-right">Products</TableHead>
-                <TableHead className="text-right">Orders</TableHead>
-                <TableHead className="text-right">Credits</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{bn ? "ওয়ার্কস্পেস" : "Workspace"}</TableHead>
+                <TableHead>{bn ? "মালিক" : "Owner"}</TableHead>
+                <TableHead>{bn ? "চ্যানেল" : "Channels"}</TableHead>
+                <TableHead className="text-right">{bn ? "প্রোডাক্ট" : "Products"}</TableHead>
+                <TableHead className="text-right">{bn ? "অর্ডার" : "Orders"}</TableHead>
+                <TableHead className="text-right">{bn ? "ক্রেডিট" : "Credits"}</TableHead>
+                <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
                 <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
@@ -106,7 +137,9 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                       <Link href={`/admin/workspaces/${w.id}`} className="font-medium text-white hover:underline">
                         {w.name}
                       </Link>
-                      <p className="text-xs text-muted-foreground">Since {formatDateTime(w.createdAt)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {bn ? `যুক্ত হয়েছে ${formatDateTime(w.createdAt)}` : `Since ${formatDateTime(w.createdAt)}`}
+                      </p>
                     </TableCell>
                     <TableCell>
                       {owner ? (
@@ -121,37 +154,37 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                           </div>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">No owner</span>
+                        <span className="text-xs text-muted-foreground">{bn ? "মালিক নেই" : "No owner"}</span>
                       )}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
-                        {channelTypes.length ? channelTypes.map((t) => <ChannelBadge key={t} type={t} />) : <span className="text-xs text-muted-foreground">None</span>}
+                        {channelTypes.length ? channelTypes.map((t) => <ChannelBadge key={t} type={t} />) : <span className="text-xs text-muted-foreground">{bn ? "নেই" : "None"}</span>}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(w._count.products)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(w._count.orders)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{n(w._count.products)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{n(w._count.orders)}</TableCell>
                     <TableCell className="text-right">
                       {credits === 0 ? (
-                        <Badge variant="destructive">0</Badge>
+                        <Badge variant="destructive">{n(0)}</Badge>
                       ) : credits <= LOW_CREDIT_THRESHOLD ? (
-                        <Badge variant="warning">{formatNumber(credits)}</Badge>
+                        <Badge variant="warning">{n(credits)}</Badge>
                       ) : (
-                        <span className="font-medium tabular-nums">{formatNumber(credits)}</span>
+                        <span className="font-medium tabular-nums">{n(credits)}</span>
                       )}
                     </TableCell>
                     <TableCell>
-                      <WorkspaceStatusBadge status={w.status} />
+                      <WorkspaceStatusBadge status={w.status} lang={lang} />
                     </TableCell>
                     <TableCell>
-                      <WorkspaceRowActions workspace={{ id: w.id, name: w.name, status: w.status, freeCredits: w.freeCredits, paidCredits: w.paidCredits }} />
+                      <WorkspaceRowActions workspace={{ id: w.id, name: w.name, status: w.status, freeCredits: w.freeCredits, paidCredits: w.paidCredits }} lang={lang} />
                     </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
           </Table>
-          <Pagination page={filters.page} pageSize={PAGE_SIZE} total={total} basePath="/admin/workspaces" params={{ q: filters.q || undefined, status: filters.status, credits: filters.credits }} />
+          <Pagination lang={lang} page={filters.page} pageSize={PAGE_SIZE} total={total} basePath="/admin/workspaces" params={{ q: filters.q || undefined, status: filters.status, credits: filters.credits }} />
         </Card>
       )}
     </div>
