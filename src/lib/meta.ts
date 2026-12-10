@@ -202,7 +202,8 @@ export function parseMetaComments(payload: MetaWebhookPayload): NormalizedMetaCo
 // ---------------------------------------------------------------------------
 
 function graphUrl(path: string, accessToken: string, params: Record<string, string> = {}): string {
-  const url = new URL(`https://graph.facebook.com/${env.metaGraphVersion}/${path.replace(/^\//, "")}`);
+  const host = accessToken.startsWith("IG") ? "graph.instagram.com" : "graph.facebook.com";
+  const url = new URL(`https://${host}/${env.metaGraphVersion}/${path.replace(/^\//, "")}`);
   url.searchParams.set("access_token", accessToken);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return url.toString();
@@ -688,4 +689,92 @@ export async function subscribePageToApp(pageId: string, pageAccessToken: string
     }
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// 1-Click Instagram Login OAuth helpers (Instagram API with Instagram Login)
+// ---------------------------------------------------------------------------
+
+/** Build the Instagram OAuth consent URL for connecting an Instagram Business/Creator account directly. */
+export function createInstagramAuthorizationUrl(state: string): string {
+  const appId = env.instagramAppId;
+  if (!appId) throw new Error("INSTAGRAM_APP_ID / META_APP_ID is not configured");
+
+  const url = new URL("https://www.instagram.com/oauth/authorize");
+  url.searchParams.set("enable_fb_login", "0");
+  url.searchParams.set("force_authentication", "1");
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("redirect_uri", env.instagramRedirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", env.instagramOAuthScopes);
+  url.searchParams.set("state", state);
+  return url.toString();
+}
+
+export interface InstagramConnectedAccount {
+  id: string;
+  username: string | null;
+  profilePictureUrl: string | null;
+  accessToken: string;
+}
+
+/** Exchange an Instagram OAuth `code` for a 60-day long-lived token and fetch the account profile. */
+export async function exchangeInstagramCodeForAccount(code: string): Promise<InstagramConnectedAccount> {
+  const appId = env.instagramAppId;
+  const appSecret = env.instagramAppSecret;
+  if (!appId || !appSecret) throw new Error("Instagram OAuth is not configured");
+
+  const body = new URLSearchParams({
+    client_id: appId,
+    client_secret: appSecret,
+    grant_type: "authorization_code",
+    redirect_uri: env.instagramRedirectUri,
+    code,
+  });
+
+  const shortRes = await graphFetch<{ access_token?: string; user_id?: string | number }>(
+    "https://api.instagram.com/oauth/access_token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    },
+  );
+  if (!shortRes.access_token) throw new Error("Instagram did not return an access token");
+
+  let accessToken = shortRes.access_token;
+  try {
+    const longUrl = new URL("https://graph.instagram.com/access_token");
+    longUrl.searchParams.set("grant_type", "ig_exchange_token");
+    longUrl.searchParams.set("client_secret", appSecret);
+    longUrl.searchParams.set("access_token", shortRes.access_token);
+    const longRes = await graphFetch<{ access_token?: string }>(longUrl.toString());
+    if (longRes.access_token) accessToken = longRes.access_token;
+  } catch (err) {
+    console.warn("[instagram-oauth] Long-lived token exchange failed, keeping short-lived token:", err);
+  }
+
+  const profile = await graphFetch<{ user_id?: string; id?: string; username?: string; profile_picture_url?: string }>(
+    graphUrl("me", accessToken, { fields: "user_id,username,profile_picture_url" }),
+  );
+
+  const accountId = String(profile.user_id ?? profile.id ?? shortRes.user_id ?? "");
+  if (!accountId) throw new Error("Instagram did not return an account ID");
+
+  // Best-effort webhook subscription for Instagram messages & comments.
+  try {
+    await graphFetch<{ success?: boolean }>(
+      graphUrl("me/subscribed_apps", accessToken, { subscribed_fields: "messages,comments" }),
+      { method: "POST" },
+    );
+  } catch (err) {
+    console.warn("[instagram-oauth] Failed to subscribe Instagram account to webhooks:", err);
+  }
+
+  return {
+    id: accountId,
+    username: profile.username ?? null,
+    profilePictureUrl: profile.profile_picture_url ?? null,
+    accessToken,
+  };
 }

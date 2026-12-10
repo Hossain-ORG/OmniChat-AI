@@ -10,7 +10,7 @@ import { env } from "@/lib/env";
 import { MetaApiError, subscribePageToApp, verifyPageAccessToken, type MetaManagedPage } from "@/lib/meta";
 import { generatePublicKey } from "@/lib/tokens";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
-import { channelIdSchema, metaChannelSchema } from "@/lib/validations/channel";
+import { channelIdSchema, getMetaChannelSchema } from "@/lib/validations/channel";
 
 const selectPagesSchema = z.object({
   pageIds: z.array(z.string().min(1)).min(1, "Select at least one Facebook Page to connect"),
@@ -19,7 +19,7 @@ const selectPagesSchema = z.object({
 export async function connectMetaChannelAction(input: unknown): Promise<ActionResult> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
   const bn = lang === "bn";
-  const v = validate(metaChannelSchema, input);
+  const v = validate(getMetaChannelSchema(lang), input);
   if (!v.success) return v.result;
 
   try {

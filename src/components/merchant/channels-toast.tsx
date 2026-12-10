@@ -30,6 +30,22 @@ const ERROR_MESSAGES: Record<string, { en: string; bn: string }> = {
     en: "Could not connect to Facebook. Please try again.",
     bn: "Facebook-এর সাথে কানেক্ট করা যায়নি। আবার চেষ্টা করুন।",
   },
+  instagram_not_configured: {
+    en: "INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are not configured on this server.",
+    bn: "সার্ভারে INSTAGRAM_APP_ID এবং INSTAGRAM_APP_SECRET সেট করা নেই।",
+  },
+  instagram_cancelled: {
+    en: "Instagram connection was cancelled.",
+    bn: "Instagram কানেকশন বাতিল করা হয়েছে।",
+  },
+  instagram_already_connected: {
+    en: "This Instagram account is already connected to another workspace.",
+    bn: "এই Instagram অ্যাকাউন্টটি ইতিমধ্যে অন্য একটি ওয়ার্কস্পেসে কানেক্টেড আছে।",
+  },
+  instagram_failed: {
+    en: "Could not connect to Instagram. Make sure your account is Business/Creator and Instagram OAuth redirect URI is configured.",
+    bn: "Instagram-এর সাথে কানেক্ট করা যায়নি। অ্যাকাউন্টটি Business/Creator কিনা এবং Meta App-এ Redirect URI সেট করা আছে কিনা দেখুন।",
+  },
   no_workspace: {
     en: "No active workspace found.",
     bn: "কোনো অ্যাক্টিভ ওয়ার্কস্পেস পাওয়া যায়নি।",

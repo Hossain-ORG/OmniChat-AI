@@ -64,6 +64,24 @@ export const env = {
       "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement,pages_manage_engagement,business_management,instagram_basic,instagram_manage_messages,instagram_manage_comments"
     );
   },
+  get instagramAppId(): string | undefined {
+    return optional("INSTAGRAM_APP_ID") ?? optional("META_APP_ID");
+  },
+  get instagramAppSecret(): string | undefined {
+    return optional("INSTAGRAM_APP_SECRET") ?? optional("META_APP_SECRET");
+  },
+  get instagramOAuthEnabled(): boolean {
+    return Boolean(this.instagramAppId && this.instagramAppSecret);
+  },
+  get instagramRedirectUri(): string {
+    return `${this.appUrl}/api/instagram/callback`;
+  },
+  get instagramOAuthScopes(): string {
+    return (
+      optional("INSTAGRAM_OAUTH_SCOPES") ??
+      "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments"
+    );
+  },
   get googleClientId(): string | undefined {
     return optional("GOOGLE_CLIENT_ID");
   },

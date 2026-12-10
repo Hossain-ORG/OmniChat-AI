@@ -50,6 +50,7 @@ export default async function ChannelsPage() {
 
   const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
+  const igOauthReady = env.instagramOAuthEnabled;
   const activeChannels = channels.filter((ch) => ch.isActive).length;
   const totalConversations = channels.reduce((sum, ch) => sum + ch._count.conversations, 0);
 
@@ -158,6 +159,25 @@ export default async function ChannelsPage() {
                   )}
                 </p>
               </div>
+            )}
+            {igOauthReady ? (
+              <Button
+                asChild
+                size="lg"
+                className="bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#FCAF45] text-white hover:opacity-90"
+              >
+                <a href="/api/instagram/connect">
+                  <InstagramIcon className="h-5 w-5" /> {bn ? "Instagram দিয়ে কানেক্ট করুন" : "Continue with Instagram"}
+                </a>
+              </Button>
+            ) : (
+              <Button
+                size="lg"
+                disabled
+                className="bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#FCAF45] text-white opacity-60"
+              >
+                <InstagramIcon className="h-5 w-5" /> {bn ? "Instagram দিয়ে কানেক্ট করুন" : "Continue with Instagram"}
+              </Button>
             )}
           </div>
         </CardContent>
