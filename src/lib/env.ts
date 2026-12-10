@@ -61,7 +61,7 @@ export const env = {
   get metaOAuthScopes(): string {
     return (
       optional("META_OAUTH_SCOPES") ??
-      "pages_show_list,pages_messaging,pages_manage_metadata,business_management"
+      "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement,pages_manage_engagement,business_management,instagram_basic,instagram_manage_messages,instagram_manage_comments"
     );
   },
   get googleClientId(): string | undefined {
