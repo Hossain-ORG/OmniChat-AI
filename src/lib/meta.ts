@@ -793,3 +793,16 @@ export async function exchangeInstagramCodeForAccount(code: string): Promise<Ins
     accessToken,
   };
 }
+
+/** Best-effort lookup for an Instagram Business Account's profile picture URL. */
+export async function fetchInstagramProfilePicture(igAccountId: string, accessToken: string): Promise<string | null> {
+  try {
+    const path = accessToken.startsWith("IG") ? "me" : igAccountId;
+    const res = await graphFetch<{ profile_picture_url?: string }>(
+      graphUrl(path, accessToken, { fields: "profile_picture_url" }),
+    );
+    return res.profile_picture_url ?? null;
+  } catch {
+    return null;
+  }
+}

@@ -17,7 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata = { title: "Workspaces" };
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const LOW_CREDIT_THRESHOLD = 50;
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

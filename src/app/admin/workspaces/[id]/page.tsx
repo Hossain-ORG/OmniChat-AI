@@ -34,17 +34,17 @@ export default async function AdminWorkspaceDetailPage({ params }: { params: Pro
   if (!workspace) notFound();
 
   const [products, orders, conversations, transactions, aiReplies, revenue, usage] = await Promise.all([
-    prisma.product.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 50 }),
-    prisma.order.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 25, include: { items: true } }),
+    prisma.product.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10 }),
+    prisma.order.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10, include: { items: true } }),
     prisma.conversation.findMany({
       where: { workspaceId: workspace.id },
       orderBy: { lastMessageAt: "desc" },
-      take: 25,
+      take: 10,
       include: { channel: { select: { type: true } }, messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 } },
     }),
-    prisma.creditTransaction.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 50, include: { actor: { select: { name: true } } } }),
+    prisma.creditTransaction.findMany({ where: { workspaceId: workspace.id }, orderBy: { createdAt: "desc" }, take: 10, include: { actor: { select: { name: true } } } }),
     prisma.message.count({ where: { workspaceId: workspace.id, role: "AI" } }),
-    prisma.order.aggregate({ where: { workspaceId: workspace.id, status: { not: "CANCELLED" } }, _sum: { total: true } }),
+    prisma.order.aggregate({ where: { workspaceId: workspace.id, status: "CONFIRMED" }, _sum: { total: true } }),
     prisma.creditTransaction.aggregate({ where: { workspaceId: workspace.id, type: "USAGE" }, _sum: { amount: true } }),
   ]);
 

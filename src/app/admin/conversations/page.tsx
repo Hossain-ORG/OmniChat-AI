@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 
 export const metadata = { title: "Live conversations" };
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 10;
 const LIVE_WINDOW_MS = 15 * 60 * 1000;
 
 export default async function AdminConversationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

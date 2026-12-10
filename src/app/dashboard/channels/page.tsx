@@ -3,7 +3,7 @@ import { CheckCircle2, MessagesSquare, Plug, Radio, Sparkles, Trash2 } from "luc
 import { getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import type { MetaManagedPage } from "@/lib/meta";
+import { fetchInstagramProfilePicture, type MetaManagedPage } from "@/lib/meta";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
@@ -50,9 +50,15 @@ export default async function ChannelsPage() {
 
   const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
-  const igOauthReady = env.instagramOAuthEnabled;
   const activeChannels = channels.filter((ch) => ch.isActive).length;
   const totalConversations = channels.reduce((sum, ch) => sum + ch._count.conversations, 0);
+
+  const igPictureEntries = await Promise.all(
+    channels
+      .filter((ch) => ch.type === "INSTAGRAM" && ch.externalId && ch.accessToken)
+      .map(async (ch) => [ch.id, await fetchInstagramProfilePicture(ch.externalId!, ch.accessToken!)] as const),
+  );
+  const igPictureByChannelId = new Map<string, string | null>(igPictureEntries);
 
   return (
     <div className="animate-fade-up space-y-5">
@@ -112,6 +118,11 @@ export default async function ChannelsPage() {
               ? "Facebook দিয়ে লগইন করে আপনার পেজ সিলেক্ট করুন—OmniChat AI নিজেই ওয়েবহুক চালু করে উত্তর দেওয়া শুরু করবে।"
               : "Log in with Facebook, pick the Page(s) you manage, and OmniChat AI will automatically subscribe webhooks and start replying."}
           </CardDescription>
+          <p className="mt-2 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+            {bn
+              ? "Instagram কানেক্ট করতে চাইলে কানেক্ট করার আগে আপনার Instagram Business অ্যাকাউন্টটি Facebook পেজের সাথে (Meta Business Suite থেকে) লিঙ্ক করে নিন—তাহলে Facebook দিয়ে কানেক্ট করলেই দুটি একসাথে কানেক্ট হয়ে যাবে।"
+              : "To connect Instagram, link your Instagram Business account to your Facebook Page first in Meta Business Suite — connecting with Facebook will then connect both together."}
+          </p>
         </CardHeader>
         <CardContent className="space-y-5">
           <ol className="space-y-2 text-sm text-slate-200">
@@ -160,25 +171,6 @@ export default async function ChannelsPage() {
                 </p>
               </div>
             )}
-            {igOauthReady ? (
-              <Button
-                asChild
-                size="lg"
-                className="bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#FCAF45] text-white hover:opacity-90"
-              >
-                <a href="/api/instagram/connect">
-                  <InstagramIcon className="h-5 w-5" /> {bn ? "Instagram দিয়ে কানেক্ট করুন" : "Continue with Instagram"}
-                </a>
-              </Button>
-            ) : (
-              <Button
-                size="lg"
-                disabled
-                className="bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#FCAF45] text-white opacity-60"
-              >
-                <InstagramIcon className="h-5 w-5" /> {bn ? "Instagram দিয়ে কানেক্ট করুন" : "Continue with Instagram"}
-              </Button>
-            )}
           </div>
         </CardContent>
       </Card>
@@ -218,6 +210,13 @@ export default async function ChannelsPage() {
                     {ch.externalId && ch.type === "MESSENGER" && (
                       <AvatarImage
                         src={`https://graph.facebook.com/${env.metaGraphVersion}/${ch.externalId}/picture?type=normal`}
+                        alt={ch.name}
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
+                    {ch.type === "INSTAGRAM" && igPictureByChannelId.get(ch.id) && (
+                      <AvatarImage
+                        src={igPictureByChannelId.get(ch.id)!}
                         alt={ch.name}
                         referrerPolicy="no-referrer"
                       />
