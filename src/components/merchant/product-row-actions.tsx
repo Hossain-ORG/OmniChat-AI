@@ -96,11 +96,13 @@ export function ProductActiveSwitch({
 
 export function ProductRowActions({
   product,
+  existingCategories = [],
   currency = "BDT",
   orderCount = 0,
   lang = "en",
 }: {
   product: Product;
+  existingCategories?: string[];
   currency?: string;
   orderCount?: number;
   lang?: Lang;
@@ -175,6 +177,7 @@ export function ProductRowActions({
               <div className="min-w-0 flex-1 space-y-2">
                 <h3 className="text-base font-semibold leading-snug text-white">{product.title}</h3>
                 <div className="flex flex-wrap gap-2">
+                  {product.category && <Badge variant="outline">{product.category}</Badge>}
                   <Badge variant={product.isActive ? "success" : "secondary"}>
                     {product.isActive ? (bn ? "AI-তে দৃশ্যমান" : "Visible to AI") : bn ? "AI থেকে লুকানো" : "Hidden from AI"}
                   </Badge>
@@ -201,7 +204,7 @@ export function ProductRowActions({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">{bn ? "ভ্যারিয়েন্ট / নোট" : "Variants / notes"}</p>
+              <p className="text-xs font-medium text-muted-foreground">{bn ? "ভ্যারিয়েন্ট" : "Variants"}</p>
               <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5 text-sm text-slate-200">
                 {product.variants || (bn ? "কোনো ভ্যারিয়েন্ট দেওয়া হয়নি" : "No variants specified")}
               </p>
@@ -231,7 +234,13 @@ export function ProductRowActions({
         </DialogContent>
       </Dialog>
 
-      <ProductDialog product={product} open={editOpen} onOpenChange={setEditOpen} lang={lang} />
+      <ProductDialog
+        product={product}
+        existingCategories={existingCategories}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        lang={lang}
+      />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="max-w-md">

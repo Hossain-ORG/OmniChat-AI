@@ -30,6 +30,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const where: Prisma.ProductWhereInput = {
     workspaceId: workspace.id,
+    ...(filters.category ? { category: filters.category } : {}),
     ...(filters.visibility === "ACTIVE" ? { isActive: true } : filters.visibility === "HIDDEN" ? { isActive: false } : {}),
     ...(filters.stock === "OUT"
       ? { stock: 0 }
@@ -42,6 +43,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       ? {
           OR: [
             { title: { contains: filters.q, mode: "insensitive" } },
+            { category: { contains: filters.q, mode: "insensitive" } },
             { variants: { contains: filters.q, mode: "insensitive" } },
             { description: { contains: filters.q, mode: "insensitive" } },
           ],
@@ -49,7 +51,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       : {}),
   };
 
-  const [products, total, totalAll, activeCount, lowStockCount, outOfStockCount] = await Promise.all([
+  const [products, total, totalAll, activeCount, lowStockCount, outOfStockCount, categoryRows] = await Promise.all([
     prisma.product.findMany({
       where,
       orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
@@ -62,13 +64,23 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     prisma.product.count({ where: { workspaceId: workspace.id, isActive: true } }),
     prisma.product.count({ where: { workspaceId: workspace.id, isActive: true, stock: { gt: 0, lte: 5 } } }),
     prisma.product.count({ where: { workspaceId: workspace.id, isActive: true, stock: 0 } }),
+    prisma.product.findMany({
+      where: { workspaceId: workspace.id, category: { not: null } },
+      select: { category: true },
+      distinct: ["category"],
+      orderBy: { category: "asc" },
+    }),
   ]);
+  const existingCategories = categoryRows
+    .map((r) => r.category?.trim())
+    .filter((c): c is string => Boolean(c));
 
   const addButton = (
     <div className="flex flex-wrap items-center gap-2">
       <CsvImportDialog lang={lang} />
       <ProductDialog
         lang={lang}
+        existingCategories={existingCategories}
         trigger={
           <Button>
             <Plus /> {bn ? "পণ্য যোগ করুন" : "Add product"}
@@ -103,6 +115,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         searchKey="q"
         searchPlaceholder={bn ? "পণ্যের নাম বা ভ্যারিয়েন্ট খুঁজুন…" : "Search product name or variants…"}
         filters={[
+          ...(existingCategories.length > 0
+            ? [
+                {
+                  key: "category",
+                  label: bn ? "ক্যাটাগরি" : "Category",
+                  allLabel: bn ? "সব ক্যাটাগরি" : "All categories",
+                  options: existingCategories.map((cat) => ({ value: cat, label: cat })),
+                },
+              ]
+            : []),
           {
             key: "visibility",
             label: bn ? "দৃশ্যমানতা" : "Visibility",
@@ -146,6 +168,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <TableHeader>
               <TableRow>
                 <TableHead>{bn ? "পণ্য" : "Product"}</TableHead>
+                <TableHead>{bn ? "ক্যাটাগরি" : "Category"}</TableHead>
                 <TableHead>{bn ? "দাম" : "Price"}</TableHead>
                 <TableHead>{bn ? "স্টক" : "Stock"}</TableHead>
                 <TableHead>{bn ? "অর্ডার" : "Ordered"}</TableHead>
@@ -178,6 +201,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       </div>
                     </div>
                   </TableCell>
+                  <TableCell className="text-sm text-slate-300">{p.category || "—"}</TableCell>
                   <TableCell className="font-medium tabular-nums">{localDigits(formatMoney(p.price, workspace.currency), lang)}</TableCell>
                   <TableCell>
                     {p.stock > 0 ? (
@@ -194,7 +218,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     <ProductActiveSwitch id={p.id} isActive={p.isActive} title={p.title} lang={lang} />
                   </TableCell>
                   <TableCell>
-                    <ProductRowActions product={p} currency={workspace.currency} orderCount={p._count.orderItems} lang={lang} />
+                    <ProductRowActions
+                      product={p}
+                      existingCategories={existingCategories}
+                      currency={workspace.currency}
+                      orderCount={p._count.orderItems}
+                      lang={lang}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -205,7 +235,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             pageSize={PAGE_SIZE}
             total={total}
             basePath="/dashboard/products"
-            params={{ q: filters.q || undefined, visibility: filters.visibility, stock: filters.stock }}
+            params={{ q: filters.q || undefined, category: filters.category, visibility: filters.visibility, stock: filters.stock }}
           />
         </Card>
       )}

@@ -187,15 +187,19 @@ export function ProfileAvatarEditor({
           type="button"
           disabled={saving}
           onClick={() => fileInputRef.current?.click()}
-          title="Change profile photo"
+          title={bn ? "প্রোফাইল ছবি পরিবর্তন করুন" : "Change profile photo"}
           className="relative block rounded-full bg-gradient-to-br from-[#1a7bff] via-[#8b5cff] to-[#ff4f8b] p-[2px] transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <Avatar className="h-16 w-16 border-4 border-[#0b0d14]">
             {image && <AvatarImage src={image} alt={name} referrerPolicy="no-referrer" />}
             <AvatarFallback className="bg-[#151826] text-lg text-white">{initials(name)}</AvatarFallback>
           </Avatar>
-          <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#0b0d14] bg-indigo-600 text-white shadow">
-            {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+          <span
+            className={`absolute inset-[2px] flex items-center justify-center rounded-full bg-black/60 transition-opacity ${
+              saving ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            }`}
+          >
+            {saving ? <Loader2 className="h-5 w-5 animate-spin text-white" /> : <Camera className="h-5 w-5 text-white" />}
           </span>
         </button>
 
@@ -204,9 +208,9 @@ export function ProfileAvatarEditor({
             type="button"
             onClick={() => setConfirmRemoveOpen(true)}
             title={bn ? "প্রোফাইল ছবি মুছুন" : "Remove profile photo"}
-            className="absolute -right-1 -top-1 hidden h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-rose-600 text-white shadow group-hover:flex"
+            className="absolute -bottom-0.5 -right-0.5 hidden h-6 w-6 items-center justify-center rounded-full border-2 border-[#0b0d14] bg-rose-600 text-white shadow group-hover:flex"
           >
-            <Trash2 className="h-2.5 w-2.5" />
+            <Trash2 className="h-3 w-3" />
           </button>
         )}
       </div>

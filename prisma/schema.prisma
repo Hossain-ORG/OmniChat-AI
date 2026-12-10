@@ -203,6 +203,7 @@ model Product {
   id          String   @id @default(cuid())
   workspaceId String
   title       String
+  category    String?
   description String?
   /// Price in whole currency units (BDT taka)
   price       Int

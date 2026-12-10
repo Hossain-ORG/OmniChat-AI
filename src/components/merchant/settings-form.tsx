@@ -260,6 +260,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormControl>
                         <Textarea
                           rows={3}
+                          maxCount={1500}
                           placeholder={
                             bn
                               ? "যেমন: আমরা ১০০% অরিজিনাল মোবাইল এক্সেসরিজ ও গ্যাজেট বিক্রি করি। মিরপুর-১০, ঢাকা।"
@@ -374,6 +375,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormControl>
                         <Textarea
                           rows={2}
+                          maxCount={1000}
                           placeholder={
                             bn
                               ? "যেমন: সারা বাংলাদেশে ক্যাশ অন ডেলিভারি। ঢাকার বাইরে ১০০ টাকা বিকাশ অগ্রিম।"
@@ -395,6 +397,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormControl>
                         <Textarea
                           rows={2}
+                          maxCount={1000}
                           placeholder={
                             bn
                               ? "যেমন: ৭ দিনের মধ্যে কোনো সমস্যা থাকলে রিপ্লেসমেন্ট। পণ্য অবশ্যই অব্যবহৃত হতে হবে।"
@@ -489,6 +492,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormControl>
                         <Textarea
                           rows={3}
+                          maxCount={2000}
                           placeholder={
                             bn
                               ? "যেমন: প্রথম মেসেজে 'আসসালামু আলাইকুম' বলবে। ডিসকাউন্ট চাইলে টিমের সাথে কথা বলতে বলবে।"
@@ -545,6 +549,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormControl>
                         <Textarea
                           rows={2}
+                          maxCount={300}
                           placeholder={
                             bn
                               ? "যেমন: {name}, আপনার ইনবক্সে বিস্তারিত পাঠিয়ে দিয়েছি ✅ অনুগ্রহ করে চেক করুন।"

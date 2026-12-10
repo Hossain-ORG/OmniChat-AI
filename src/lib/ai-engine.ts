@@ -190,7 +190,8 @@ function formatProduct(p: Product, currency: string): string {
     `price: ${formatMoney(p.price, currency)}`,
     p.stock > 0 ? `stock: ${p.stock}` : "OUT OF STOCK",
   ];
-  if (p.variants) parts.push(`variants/notes: ${p.variants}`);
+  if (p.category) parts.push(`category: ${p.category}`);
+  if (p.variants) parts.push(`variants: ${p.variants}`);
   if (p.description) parts.push(`details: ${p.description.replace(/\s+/g, " ").slice(0, 400)}`);
   if (p.imageUrl) parts.push(`image: ${p.imageUrl}`);
   return `- ${parts.join(" | ")}`;
@@ -742,7 +743,30 @@ function finalizeReply(params: {
   };
 }
 
-function extractVariantOptions(variants: string): string[] {
+function extractVariantOptions(variants: string, replyContext = ""): string[] {
+  const groups = variants
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (groups.length > 1 && groups.every((g) => g.includes(":"))) {
+    const wantsColor = /(কালার|রঙ|color)/i.test(replyContext);
+    const wantsSize = /(সাইজ|size)/i.test(replyContext);
+    const preferred = groups.find((g) => {
+      const lbl = g.slice(0, g.indexOf(":")).toLowerCase();
+      if (wantsColor && /(color|colour|কালার|রঙ)/i.test(lbl)) return true;
+      if (wantsSize && /(size|সাইজ)/i.test(lbl)) return true;
+      return false;
+    });
+    const targetGroup = preferred ?? groups[0];
+    const body = targetGroup.slice(targetGroup.indexOf(":") + 1);
+    return body
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s.length <= 20)
+      .slice(0, 11);
+  }
+
   const cleaned = variants.replace(/(?:colors?|sizes?|variants?|কালার|সাইজ|রঙ)\s*[:：-]\s*/gi, "");
   return cleaned
     .split(/[,|/\n]+/)
@@ -801,7 +825,7 @@ function autoAttachQuickReplies(
     const matched = postbackProduct ?? cardProduct ?? titleMatched ?? bestByVariants ?? hoodieFallback ?? kurtiFallback;
 
     if (matched?.variants) {
-      const opts = extractVariantOptions(matched.variants);
+      const opts = extractVariantOptions(matched.variants, reply);
       if (opts.length > 0) return opts;
     }
   }

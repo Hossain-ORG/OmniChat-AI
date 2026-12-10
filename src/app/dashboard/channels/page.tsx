@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { CheckCircle2, ChevronDown, MessagesSquare, Plug, Radio, Sparkles, Trash2, Webhook } from "lucide-react";
+import { CheckCircle2, MessagesSquare, Plug, Radio, Sparkles, Trash2 } from "lucide-react";
 import { getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
@@ -10,19 +10,17 @@ import { formatNumber } from "@/lib/utils";
 import { deleteChannelAction, verifyChannelTokenAction } from "@/server/actions/channels";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
-import { CopyButton } from "@/components/shared/copy-button";
 import { ActionButton } from "@/components/shared/action-button";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
-import { MetaChannelForm } from "@/components/merchant/meta-channel-form";
 import { MetaPagePicker } from "@/components/merchant/meta-page-picker";
 import { ChannelsToast } from "@/components/merchant/channels-toast";
 import { ChannelActiveSwitch } from "@/components/merchant/channel-active-switch";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 
 export const metadata = { title: "Channels" };
 
@@ -196,20 +194,28 @@ export default async function ChannelsPage() {
             {channels.map((ch) => (
               <div key={ch.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
                 <div className="flex items-center gap-3.5">
-                  <span
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                      ch.type === "INSTAGRAM"
-                        ? "border-fuchsia-500/30 bg-fuchsia-500/15 text-fuchsia-300"
-                        : "border-sky-500/30 bg-sky-500/15 text-sky-300"
-                    }`}
-                  >
-                    {ch.type === "INSTAGRAM" ? <InstagramIcon className="h-5 w-5" /> : <FacebookIcon className="h-5 w-5" />}
-                  </span>
+                  <Avatar className="h-10 w-10 rounded-xl border border-white/10">
+                    {ch.externalId && ch.type === "MESSENGER" && (
+                      <AvatarImage
+                        src={`https://graph.facebook.com/${env.metaGraphVersion}/${ch.externalId}/picture?type=normal`}
+                        alt={ch.name}
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
+                    <AvatarFallback
+                      className={`rounded-xl ${
+                        ch.type === "INSTAGRAM"
+                          ? "bg-fuchsia-500/15 text-fuchsia-300"
+                          : "bg-sky-500/15 text-sky-300"
+                      }`}
+                    >
+                      {ch.type === "INSTAGRAM" ? <InstagramIcon className="h-5 w-5" /> : <FacebookIcon className="h-5 w-5" />}
+                    </AvatarFallback>
+                  </Avatar>
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-white">{ch.name}</span>
                       <ChannelBadge type={ch.type} />
-                      <Badge variant={ch.isActive ? "success" : "muted"}>{ch.isActive ? c.active : c.off}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {ch.externalId ? `ID ${ch.externalId} · ` : ""}
@@ -246,56 +252,6 @@ export default async function ChannelsPage() {
           </div>
         )}
       </Card>
-
-      {/* Collapsible Developer / Manual Setup Fallback */}
-      <details className="rounded-xl border border-white/10 bg-card/60">
-        <summary className="flex cursor-pointer items-center justify-between px-5 py-4 text-sm font-medium text-slate-300 hover:text-white">
-          <span>{bn ? "ডেভেলপার / ম্যানুয়াল সেটআপ (অ্যাডভান্সড)" : "Developer / Manual Setup (Advanced)"}</span>
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        </summary>
-        <div className="border-t border-white/10 p-5">
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-            <div>
-              <h3 className="mb-1 text-sm font-semibold text-white">
-                {bn ? "ম্যানুয়াল Page ID ও Access Token" : "Manual Page ID & Access Token"}
-              </h3>
-              <p className="mb-4 text-xs text-muted-foreground">
-                {bn
-                  ? "ডেভেলপারদের Graph API Explorer টোকেন দিয়ে ম্যানুয়ালি টেস্টিংয়ের জন্য।"
-                  : "For developers testing with a custom Graph API Explorer token."}
-              </p>
-              <MetaChannelForm />
-            </div>
-            <div className="space-y-4 rounded-xl border border-white/10 bg-black/20 p-4 text-sm">
-              <div className="flex items-center gap-2 font-medium text-white">
-                <Webhook className="h-4 w-4 text-indigo-400" /> {bn ? "গ্লোবাল ওয়েবহুক এন্ডপয়েন্ট" : "Global Webhook Endpoint"}
-              </div>
-              <div className="flex items-center gap-2">
-                <code className="block flex-1 truncate rounded-md bg-black/40 px-2 py-1.5 font-mono text-xs text-emerald-300">
-                  {webhookUrl}
-                </code>
-                <CopyButton value={webhookUrl} label={bn ? "কপি" : "Copy"} />
-              </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-slate-300">{c.verify}</span>
-                <Badge variant={env.metaVerifyToken ? "success" : "destructive"}>
-                  {env.metaVerifyToken ? c.configured : c.missing}
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-slate-300">{c.signature}</span>
-                <Badge variant={env.metaAppSecret ? "success" : "warning"}>
-                  {env.metaAppSecret ? c.enabled : c.disabled}
-                </Badge>
-              </div>
-              <Separator />
-              <p className="text-xs leading-relaxed text-slate-400">
-                OAuth Redirect URI: <code className="text-slate-200">{env.metaRedirectUri}</code>
-              </p>
-            </div>
-          </div>
-        </div>
-      </details>
     </div>
   );
 }

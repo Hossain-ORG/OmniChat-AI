@@ -3,6 +3,7 @@ import { idSchema, optionalText, wholeNumber } from "./common";
 
 export const productSchema = z.object({
   title: z.string().trim().min(2, "Title must be at least 2 characters").max(150, "Title is too long"),
+  category: optionalText(80, "Category"),
   price: wholeNumber("Price", 10_000_000),
   stock: wholeNumber("Stock", 1_000_000),
   description: optionalText(3000, "Description"),

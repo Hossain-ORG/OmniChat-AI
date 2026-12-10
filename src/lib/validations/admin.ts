@@ -78,6 +78,7 @@ export const merchantOrderFilterSchema = z.object({
 
 export const merchantProductFilterSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
+  category: z.string().trim().max(80).optional().transform((v) => (v && v.length > 0 ? v : undefined)).catch(undefined),
   visibility: optionalEnum(z.enum(["ACTIVE", "HIDDEN"])),
   stock: optionalEnum(z.enum(["IN_STOCK", "LOW", "OUT"])),
   page,

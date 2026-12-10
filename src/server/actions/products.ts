@@ -9,7 +9,7 @@ import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { emptyToNull } from "@/lib/validations/common";
 import { csvImportSchema, productIdSchema, productSchema, productToggleSchema, productUpdateSchema } from "@/lib/validations/product";
 
-const OPTIONAL_TEXT = ["description", "imageUrl", "variants"] as const;
+const OPTIONAL_TEXT = ["category", "description", "imageUrl", "variants"] as const;
 
 export async function createProductAction(input: unknown): Promise<ActionResult> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);

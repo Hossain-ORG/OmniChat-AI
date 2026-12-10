@@ -1,8 +1,8 @@
-import { KeyRound, Languages, UserRound } from "lucide-react";
+import { KeyRound, UserRound } from "lucide-react";
 import { requireWorkspace } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
-import { LanguagePicker, PasswordForm, ProfileForm } from "@/components/merchant/account-forms";
+import { PasswordForm, ProfileForm } from "@/components/merchant/account-forms";
 import { ProfileAvatarEditor } from "@/components/merchant/profile-avatar-editor";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -47,17 +47,6 @@ export default async function AccountPage() {
           </CardHeader>
           <CardContent>
             <PasswordForm lang={lang} hasPassword={!!user.passwordHash} />
-          </CardContent>
-        </Card>
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Languages className="h-4 w-4 text-[#a78bff]" /> {a.language}
-            </CardTitle>
-            <CardDescription>{a.languageSub}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <LanguagePicker lang={lang} />
           </CardContent>
         </Card>
       </div>
