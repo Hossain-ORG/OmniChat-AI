@@ -1037,10 +1037,15 @@ function finalizeReply(params: {
         params.userText,
       );
 
-    const isAskingOrderDetails =
-      /(পুরো নাম|মোবাইল নম্বর|ডেলিভারি ঠিকানা|নাম, ফোন|phone.*address|delivery address)/i.test(reply);
+    const isCheckoutOrAck =
+      /(ধন্যবাদ|thanks|thank you|trxid|ট্রানজ্যাকশন|transaction|স্ক্রিনশট|screenshot|পেমেন্ট|payment|যাচাই|পুরো নাম|মোবাইল নম্বর|ডেলিভারি ঠিকানা|নাম, ফোন|phone.*address|delivery address|বুকিং.*নিশ্চিত|অর্ডার.*নিশ্চিত)/i.test(
+        reply,
+      ) ||
+      /^(dichi|diyechi|disi|done|ok|okay|ha|ji|hm|hmm|yes|no|দিছি|দিয়েছি|পাঠিয়েছি|হয়েছে|জি|হ্যাঁ|ঠিক আছে)\b/i.test(
+        params.userText.trim(),
+      );
     const isExplicitBrowse =
-      /(koi|chobi|chhobi|photo|pic|picture|image|product|products|service|services|catalog|collection|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|প্রোডাক্ট|সার্ভিস|কী কী|কি কি|কালেকশন)/i.test(
+      /(koi|chobi|chhobi|photo|pic|picture|image|product|products|service|services|package|packages|catalog|collection|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|প্রোডাক্ট|সার্ভিস|প্যাকেজ|কী কী|কি কি|কালেকশন)/i.test(
         params.userText,
       );
 
@@ -1067,8 +1072,8 @@ function finalizeReply(params: {
         }
       }
       productCards.length = 0;
-    } else if (isAskingOrderDetails && !isExplicitBrowse) {
-      // Never re-send cards while collecting customer name/phone/address for checkout/booking.
+    } else if (isCheckoutOrAck && !isExplicitBrowse) {
+      // Never send cards during thank-you, payment/TrxID, checkout, or short acknowledgments.
       productCards.length = 0;
     } else {
       const mentionsProductIntent =
@@ -1119,21 +1124,22 @@ function finalizeReply(params: {
       }
     }
 
-    // If product cards are shown and the AI wrote a numbered list, strip the list so only the short intro stays above the cards.
+    // If product/service cards are shown and the AI wrote a numbered or bulleted list, strip the list so only the short intro stays above the cards.
     if (productCards.length > 0) {
+      const listItemRegex = /^(?:[১-৯0-9]+[.)]|[-*•])\s/;
       const lines = reply.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      const hasNumberedList = lines.some((l) => /^[১-৯0-9]+[.)]\s/.test(l));
+      const hasList = lines.some((l) => listItemRegex.test(l));
       const lastLine = lines[lines.length - 1] ?? "";
-      if (hasNumberedList) {
+      if (hasList) {
         const introLine =
-          lines.find((l) => !/^[১-৯0-9]+[.)]\s/.test(l)) ??
+          lines.find((l) => !listItemRegex.test(l)) ??
           (hasServices && !hasProducts
             ? "আমাদের সার্ভিসগুলো দেখুন 👇"
             : hasServices && hasProducts
               ? "আমাদের পণ্য ও সার্ভিসগুলো দেখুন 👇"
               : "আমাদের প্রোডাক্টগুলো দেখুন 👇");
         reply = introLine;
-        if (/[?？]$/.test(lastLine) && lastLine !== introLine) {
+        if (/[?？]$/.test(lastLine) && !listItemRegex.test(lastLine) && lastLine !== introLine) {
           followUpText = lastLine;
         }
       }
