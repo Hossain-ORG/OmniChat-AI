@@ -339,7 +339,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       if (!markdown) return;
       const el = editorRef.current;
       if (!el) return;
-      if (lastEmittedRef.current === currentStrValue) return;
+      if (lastEmittedRef.current === currentStrValue && (el.innerHTML !== "" || !currentStrValue.trim())) return;
       lastEmittedRef.current = currentStrValue;
       el.innerHTML = markdownToHtml(currentStrValue);
       syncBanglaOrderedLists(el);

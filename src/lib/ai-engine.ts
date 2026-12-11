@@ -185,6 +185,44 @@ export const AI_TOOLS: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "showServiceCards",
+      description:
+        "Show visual service cards (with photo, fee, duration, and 'বুক করতে চাই' / 'বিস্তারিত' buttons) in Messenger. If the customer asks generally about services ('ki ki service ache', 'service dekhao', 'ki ki ache') without naming one specific service, pass ALL active service IDs (up to 10) so Messenger shows a swipeable carousel. Pass 1 ID only when they asked about one specific service.",
+      parameters: {
+        type: "object",
+        properties: {
+          serviceIds: {
+            type: "array",
+            items: { type: "string" },
+            description: "Up to 10 service IDs from the service catalog to show as cards",
+          },
+        },
+        required: ["serviceIds"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "sendServicePhotos",
+      description:
+        "Send raw service portfolio/sample image(s) (NOT booking cards) when the customer asks for sample photos/pictures of a specific service (e.g. 'sample dekhao', 'photo dao', 'work sample').",
+      parameters: {
+        type: "object",
+        properties: {
+          serviceIds: {
+            type: "array",
+            items: { type: "string" },
+            description: "Service ID(s) whose portfolio/sample photos should be sent",
+          },
+        },
+        required: ["serviceIds"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "setQuickReplies",
       description:
         "Attach short quick-reply tap buttons (max 5 options) below your message when asking the customer to pick from options that ACTUALLY exist in that product's variants/notes (never invent sizes or colors not listed in the catalog).",
@@ -202,6 +240,17 @@ export const AI_TOOLS: ChatCompletionTool[] = [
     },
   },
 ];
+
+function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
+  const hasProducts = ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH";
+  const hasServices = ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH";
+  return AI_TOOLS.filter((tool) => {
+    const name = tool.type === "function" ? tool.function.name : "";
+    if (name === "createOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
+    if (name === "createBooking" || name === "showServiceCards" || name === "sendServicePhotos") return hasServices;
+    return true;
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Prompt construction
@@ -309,11 +358,21 @@ function sanitizeGenderedSlash(text: string, customerName: string | null | undef
   const friendlyRepl = tone === "FORMAL" ? bnFormal : bnFriendly;
   const enFriendlyRepl = tone === "FORMAL" ? enFormal : enFriendly;
 
-  return text
+  let out = text
     .replace(/\s*(?:ভাইয়া|ভাইয়া|আপু)\s*\/\s*(?:ভাইয়া|ভাইয়া|আপু)/g, friendlyRepl ? ` ${friendlyRepl}` : "")
     .replace(/\s*(?:Bhaiya|Bhai|Apu)\s*\/\s*(?:Bhaiya|Bhai|Apu)/gi, enFriendlyRepl ? ` ${enFriendlyRepl}` : "")
     .replace(/\s*(?:স্যার|ম্যাম)\s*\/\s*(?:স্যার|ম্যাম)/g, bnFormal ? ` ${bnFormal}` : "")
-    .replace(/\s*(?:Sir|Ma'am|Madam)\s*\/\s*(?:Sir|Ma'am|Madam)/gi, enFormal ? ` ${enFormal}` : "")
+    .replace(/\s*(?:Sir|Ma'am|Madam)\s*\/\s*(?:Sir|Ma'am|Madam)/gi, enFormal ? ` ${enFormal}` : "");
+
+  if (tone === "FORMAL") {
+    out = out
+      .replace(/(^|[\s,।!?"'(-])(?:ভাইয়া|ভাইয়া)(?=$|[\s,।!?"')-])/g, `$1${bnFormal || "স্যার"}`)
+      .replace(/(^|[\s,।!?"'(-])আপু(?=$|[\s,।!?"')-])/g, `$1${bnFormal || "ম্যাম"}`)
+      .replace(/\bBhaiya\b/gi, enFormal || "Sir")
+      .replace(/\bApu\b/gi, enFormal || "Ma'am");
+  }
+
+  return out
     .replace(/\s+([,।!?])/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
@@ -353,10 +412,10 @@ export function buildSystemPrompt(params: {
   const toneRule =
     ws.customerTone === "FORMAL"
       ? gender === "male"
-        ? 'Address the customer respectfully in formal "আপনি" tone as "স্যার" (Sir).'
+        ? 'Address the customer respectfully in formal "আপনি" tone as "স্যার" (Sir). STRICTLY NEVER use "ভাইয়া", "ভাইয়া", "আপু", "Bhaiya", or "Apu", even if earlier messages in the conversation used them.'
         : gender === "female"
-          ? 'Address the customer respectfully in formal "আপনি" tone as "ম্যাম" (Ma\'am).'
-          : 'Address the customer respectfully in polite "আপনি" tone WITHOUT using any gendered title (do NOT say Sir, Ma\'am, ভাইয়া, or আপু).'
+          ? 'Address the customer respectfully in formal "আপনি" tone as "ম্যাম" (Ma\'am). STRICTLY NEVER use "ভাইয়া", "ভাইয়া", "আপু", "Bhaiya", or "Apu", even if earlier messages in the conversation used them.'
+          : 'Address the customer respectfully in polite "আপনি" tone WITHOUT using any gendered title (STRICTLY NEVER say Sir, Ma\'am, স্যার, ম্যাম, ভাইয়া, or আপু, even if earlier messages used them).'
       : gender === "male"
         ? 'Address the customer warmly in polite "আপনি" tone as "ভাইয়া" (or "Bhaiya" in Banglish). Never use female titles.'
         : gender === "female"
@@ -446,6 +505,7 @@ function toChatHistory(
   latestImageUrls?: string[],
   postbackProductId?: string,
   products?: Product[],
+  services?: Service[],
 ): ChatCompletionMessageParam[] {
   const history: ChatCompletionMessageParam[] = [];
   const lastIdx = messages.length - 1;
@@ -456,8 +516,11 @@ function toChatHistory(
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     if (m.role === "CUSTOMER") {
+      const isServicePostback = Boolean(postbackProductId && services?.some((s) => s.id === postbackProductId));
       const contentText =
-        i === lastIdx && postbackProductId ? `${m.content} (Customer tapped button for Product ID: ${postbackProductId})` : m.content;
+        i === lastIdx && postbackProductId
+          ? `${m.content} (Customer tapped button for ${isServicePostback ? "Service" : "Product"} ID: ${postbackProductId})`
+          : m.content;
       const storedImgs = (m.metadata as { imageUrls?: string[] } | null)?.imageUrls;
       const imgs =
         i === lastIdx && latestImageUrls && latestImageUrls.length > 0
@@ -534,18 +597,24 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     include: { workspace: true, channel: true },
   });
   const workspace = conversation.workspace;
+  const hasProducts = workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH";
+  const hasServices = workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH";
 
   const [products, services, recentMessagesDesc, recentOrders] = await Promise.all([
-    prisma.product.findMany({
-      where: { workspaceId: workspace.id, isActive: true },
-      orderBy: [{ stock: "desc" }, { title: "asc" }],
-      take: MAX_PRODUCTS_IN_PROMPT,
-    }),
-    prisma.service.findMany({
-      where: { workspaceId: workspace.id, isActive: true },
-      orderBy: { createdAt: "desc" },
-      take: MAX_PRODUCTS_IN_PROMPT,
-    }),
+    hasProducts
+      ? prisma.product.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: [{ stock: "desc" }, { title: "asc" }],
+          take: MAX_PRODUCTS_IN_PROMPT,
+        })
+      : Promise.resolve([]),
+    hasServices
+      ? prisma.service.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: { createdAt: "desc" },
+          take: MAX_PRODUCTS_IN_PROMPT,
+        })
+      : Promise.resolve([]),
     prisma.message.findMany({
       where: { conversationId: conversation.id },
       orderBy: { createdAt: "desc" },
@@ -576,11 +645,13 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         shouldWelcome,
       }),
     },
-    ...toChatHistory(recentMessagesDesc.reverse(), input.imageUrls, input.postbackProductId, products),
+    ...toChatHistory(recentMessagesDesc.reverse(), input.imageUrls, input.postbackProductId, products, services),
   ];
 
   const { client, model } = getLlm();
+  const tools = getToolsForWorkspace(workspace);
   const createdOrderIds: string[] = [];
+  let createdBookingCount = 0;
   const productCards: MetaProductCard[] = [];
   const imageUrls: string[] = [];
   let quickReplies: string[] = [];
@@ -590,7 +661,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     const completion = await createCompletionWithRetry(client, {
       model,
       messages,
-      tools: AI_TOOLS,
+      tools,
       tool_choice: "auto",
       temperature: 0.4,
     });
@@ -608,7 +679,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         conversation,
         workspace,
         products,
+        services,
         createdOrderIds,
+        createdBookingCount,
         handoffRequested,
         productCards,
         imageUrls,
@@ -663,6 +736,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             channelType: conversation.channel.type,
             rawArgs: args,
           });
+          if (bookingResult.ok) {
+            createdBookingCount++;
+          }
           if (bookingResult.ok && !bookingResult.alreadyExisted) {
             await prisma.message.create({
               data: {
@@ -769,6 +845,68 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           };
           break;
         }
+        case "showServiceCards": {
+          const rawIds =
+            args && typeof args === "object" && "serviceIds" in args && Array.isArray((args as { serviceIds?: unknown }).serviceIds)
+              ? ((args as { serviceIds: unknown[] }).serviceIds.filter((id): id is string => typeof id === "string"))
+              : [];
+          const byId = new Map(services.map((s) => [s.id, s]));
+          const matched = rawIds.map((id) => byId.get(id)).filter((s): s is Service => Boolean(s));
+          for (const s of matched) {
+            if (!productCards.some((c) => c.id === s.id)) {
+              const sImgs = parseProductImages(s);
+              productCards.push({
+                id: s.id,
+                title: s.title,
+                priceText: `ফি ${formatMoney(s.price, workspace.currency)}`,
+                stock: 1,
+                imageUrl: sImgs[0]?.url ?? s.imageUrl,
+                kind: "SERVICE",
+                duration: s.duration,
+              });
+            }
+          }
+          result = {
+            ok: true,
+            shownCount: matched.length,
+            note:
+              matched.length > 0
+                ? "Visual service cards will be attached right below your message (each card already shows the service name, fee, and 'বুক করতে চাই' button). Write ONLY 1 short intro sentence."
+                : "No matching active services found.",
+          };
+          break;
+        }
+        case "sendServicePhotos": {
+          const rawIds =
+            args && typeof args === "object" && "serviceIds" in args && Array.isArray((args as { serviceIds?: unknown }).serviceIds)
+              ? ((args as { serviceIds: unknown[] }).serviceIds.filter((id): id is string => typeof id === "string"))
+              : [];
+          const byId = new Map(services.map((s) => [s.id, s]));
+          let sentPhotos = 0;
+          for (const id of rawIds) {
+            const s = byId.get(id);
+            if (!s) continue;
+            const urls = parseProductImages(s).map((i) => i.url);
+            if (urls.length === 0 && s.imageUrl && /^https?:\/\//i.test(s.imageUrl)) {
+              urls.push(s.imageUrl);
+            }
+            for (const url of urls) {
+              if (!imageUrls.includes(url)) {
+                imageUrls.push(url);
+                sentPhotos++;
+              }
+            }
+          }
+          result = {
+            ok: true,
+            photoCount: sentPhotos,
+            note:
+              sentPhotos > 0
+                ? `Sending ${sentPhotos} service portfolio photo(s). Do NOT call showServiceCards.`
+                : "This service has no photo uploaded in the catalog.",
+          };
+          break;
+        }
         case "setQuickReplies": {
           const rawOpts =
             args && typeof args === "object" && "options" in args && Array.isArray((args as { options?: unknown }).options)
@@ -797,7 +935,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     conversation,
     workspace,
     products,
+    services,
     createdOrderIds,
+    createdBookingCount,
     handoffRequested,
     productCards,
     imageUrls,
@@ -813,13 +953,17 @@ function finalizeReply(params: {
   conversation: { customerName: string | null; channel: { type: ChannelType } };
   workspace: Workspace;
   products: Product[];
+  services: Service[];
   createdOrderIds: string[];
+  createdBookingCount: number;
   handoffRequested: boolean;
   productCards: MetaProductCard[];
   imageUrls: string[];
   quickReplies: string[];
   model: string;
 }): AiEngineResult {
+  const hasProducts = params.workspace.businessType === "PRODUCT_STORE" || params.workspace.businessType === "BOTH";
+  const hasServices = params.workspace.businessType === "SERVICE_BUSINESS" || params.workspace.businessType === "BOTH";
   let reply = sanitizeGenderedSlash(params.rawReply, params.conversation.customerName, params.workspace.customerTone)
     .replace(/\s*\((?:পণ্য\s*)?হাতে\s*পেয়ে\s*(?:মূল্য|টাকা)\s*পরিশোধ[^)]*\)/gi, "")
     .replace(/ {2,}/g, " ")
@@ -829,31 +973,53 @@ function finalizeReply(params: {
   const productCards = params.productCards;
   const imageUrls = params.imageUrls;
 
-  if (params.createdOrderIds.length === 0 && params.conversation.channel.type === "MESSENGER") {
+  if (
+    params.createdOrderIds.length === 0 &&
+    params.createdBookingCount === 0 &&
+    params.conversation.channel.type === "MESSENGER"
+  ) {
     const wantsRawProductPhotos =
       imageUrls.length > 0 ||
-      /(ei product|এই প্রোডাক্ট|etar|এটার|kichu photo|more photo|aro chobi|আরো ছবি|কিছু ছবি)/i.test(params.userText);
+      /(ei product|এই প্রোডাক্ট|etar|এটার|kichu photo|more photo|aro chobi|আরো ছবি|কিছু ছবি|sample|স্যাম্পল)/i.test(
+        params.userText,
+      );
 
     const isAskingOrderDetails =
       /(পুরো নাম|মোবাইল নম্বর|ডেলিভারি ঠিকানা|নাম, ফোন|phone.*address|delivery address)/i.test(reply);
     const isExplicitBrowse =
-      /(koi|chobi|chhobi|photo|pic|picture|image|product|products|catalog|collection|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|প্রোডাক্ট|কী কী|কি কি|কালেকশন)/i.test(
+      /(koi|chobi|chhobi|photo|pic|picture|image|product|products|service|services|catalog|collection|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|প্রোডাক্ট|সার্ভিস|কী কী|কি কি|কালেকশন)/i.test(
         params.userText,
       );
 
     if (wantsRawProductPhotos) {
-      // User asked for photos of a specific product: send raw image(s), not a sales carousel card.
+      // User asked for photos of a specific product/service: send raw image(s), not a sales carousel card.
       for (const card of productCards) {
         if (card.imageUrl && /^https?:\/\//i.test(card.imageUrl) && !imageUrls.includes(card.imageUrl)) {
           imageUrls.push(card.imageUrl);
         }
       }
+      if (hasServices && !hasProducts && imageUrls.length === 0) {
+        for (const s of params.services) {
+          if (reply.toLowerCase().includes(s.title.toLowerCase()) || params.services.length === 1) {
+            const imgs = parseProductImages(s).map((i) => i.url);
+            if (imgs.length === 0 && s.imageUrl && /^https?:\/\//i.test(s.imageUrl)) imgs.push(s.imageUrl);
+            for (const u of imgs) {
+              if (!imageUrls.includes(u)) imageUrls.push(u);
+            }
+          }
+        }
+      }
       productCards.length = 0;
     } else if (isAskingOrderDetails && !isExplicitBrowse) {
-      // Never re-send product cards while collecting customer name/phone/address for checkout.
+      // Never re-send cards while collecting customer name/phone/address for checkout/booking.
       productCards.length = 0;
     } else {
-      autoAttachMentionedCards(reply, params.userText, params.products, productCards, params.workspace.currency);
+      if (hasProducts && params.products.length > 0) {
+        autoAttachMentionedCards(reply, params.userText, params.products, productCards, params.workspace.currency);
+      }
+      if (hasServices && params.services.length > 0) {
+        autoAttachMentionedServiceCards(reply, params.userText, params.services, productCards, params.workspace.currency);
+      }
     }
     const inferredQuickReplies = autoAttachQuickReplies(reply, params.products, productCards, params.postbackProductId);
     if (quickReplies.length === 0) {
@@ -873,7 +1039,9 @@ function finalizeReply(params: {
       const hasNumberedList = lines.some((l) => /^[১-৯0-9]+[.)]\s/.test(l));
       const lastLine = lines[lines.length - 1] ?? "";
       if (hasNumberedList) {
-        const introLine = lines.find((l) => !/^[১-৯0-9]+[.)]\s/.test(l)) ?? "আমাদের প্রোডাক্টগুলো দেখুন 👇";
+        const introLine =
+          lines.find((l) => !/^[১-৯0-9]+[.)]\s/.test(l)) ??
+          (hasServices && !hasProducts ? "আমাদের সার্ভিসগুলো দেখুন 👇" : "আমাদের প্রোডাক্টগুলো দেখুন 👇");
         reply = introLine;
         if (/[?？]$/.test(lastLine) && lastLine !== introLine) {
           followUpText = lastLine;
@@ -1050,6 +1218,61 @@ function autoAttachMentionedCards(
   }
 }
 
+function autoAttachMentionedServiceCards(
+  reply: string,
+  userText: string,
+  services: Service[],
+  target: MetaProductCard[],
+  currency: string,
+): void {
+  const lowerUser = userText.toLowerCase();
+  const isGeneralBrowse =
+    /(koi|chobi|chhobi|photo|pic|picture|image|service|services|package|packages|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|সার্ভিস|প্যাকেজ|কী কী|কি কি)/i.test(
+      userText,
+    );
+  const userNamedSpecific = services.some((s) => {
+    const words = s.title.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
+    return words.some((w) => lowerUser.includes(w));
+  });
+
+  if (isGeneralBrowse && !userNamedSpecific) {
+    for (const s of services.slice(0, 10)) {
+      if (!target.some((c) => c.id === s.id)) {
+        const imgs = parseProductImages(s);
+        target.push({
+          id: s.id,
+          title: s.title,
+          priceText: `ফি ${formatMoney(s.price, currency)}`,
+          stock: 1,
+          imageUrl: imgs[0]?.url ?? s.imageUrl,
+          kind: "SERVICE",
+          duration: s.duration,
+        });
+      }
+    }
+    return;
+  }
+
+  if (target.length > 0) return;
+
+  const lowerReply = reply.toLowerCase();
+  for (const s of services) {
+    if (target.length >= 10) break;
+    if (lowerReply.includes(s.title.toLowerCase())) {
+      const imgs = parseProductImages(s);
+      target.push({
+        id: s.id,
+        title: s.title,
+        priceText: `ফি ${formatMoney(s.price, currency)}`,
+        stock: 1,
+        imageUrl: imgs[0]?.url ?? s.imageUrl,
+        kind: "SERVICE",
+        duration: s.duration,
+      });
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Comment replies (Facebook / Instagram post comments)
 // ---------------------------------------------------------------------------
@@ -1083,17 +1306,23 @@ export interface CommentReplyResult {
  */
 export async function generateCommentReplies(input: CommentReplyInput): Promise<CommentReplyResult> {
   const { workspace, channelType, name, comment, postId, postPermalink, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
+  const hasProducts = workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH";
+  const hasServices = workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH";
   const [products, services] = await Promise.all([
-    prisma.product.findMany({
-      where: { workspaceId: workspace.id, isActive: true },
-      orderBy: [{ stock: "desc" }, { title: "asc" }],
-      take: MAX_PRODUCTS_IN_PROMPT,
-    }),
-    prisma.service.findMany({
-      where: { workspaceId: workspace.id, isActive: true },
-      orderBy: { createdAt: "desc" },
-      take: MAX_PRODUCTS_IN_PROMPT,
-    }),
+    hasProducts
+      ? prisma.product.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: [{ stock: "desc" }, { title: "asc" }],
+          take: MAX_PRODUCTS_IN_PROMPT,
+        })
+      : Promise.resolve([]),
+    hasServices
+      ? prisma.service.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: { createdAt: "desc" },
+          take: MAX_PRODUCTS_IN_PROMPT,
+        })
+      : Promise.resolve([]),
   ]);
   const linkedProduct = findLinkedProductForPost(products, { postId, permalink: postPermalink });
   const platform = channelType === "INSTAGRAM" ? "Instagram" : "Facebook";

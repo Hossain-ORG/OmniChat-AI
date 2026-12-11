@@ -109,6 +109,12 @@ export function parseMetaEvents(payload: MetaWebhookPayload): NormalizedMetaEven
         } else if (payload.startsWith("DETAILS_PRODUCT:")) {
           text = title || "বিস্তারিত";
           postbackProductId = payload.slice("DETAILS_PRODUCT:".length);
+        } else if (payload.startsWith("BOOK_SERVICE:")) {
+          text = title || "বুক করতে চাই";
+          postbackProductId = payload.slice("BOOK_SERVICE:".length);
+        } else if (payload.startsWith("DETAILS_SERVICE:")) {
+          text = title || "বিস্তারিত";
+          postbackProductId = payload.slice("DETAILS_SERVICE:".length);
         }
         if (!text) continue;
         events.push({
@@ -290,6 +296,8 @@ export interface MetaProductCard {
   priceText: string;
   stock: number;
   imageUrl?: string | null;
+  kind?: "PRODUCT" | "SERVICE";
+  duration?: string | null;
 }
 
 /** Send a raw image attachment in Messenger / Instagram. */
@@ -343,23 +351,30 @@ export async function sendMetaProductCarousel(params: {
   products: MetaProductCard[];
   quickReplies?: string[];
 }): Promise<void> {
-  const elements = params.products.slice(0, 10).map((p) => ({
-    title: p.title.slice(0, 80),
-    subtitle: `${p.priceText}${p.stock <= 0 ? " · স্টক শেষ" : ""}`.slice(0, 80),
-    ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: p.imageUrl } : {}),
-    buttons: [
-      {
-        type: "postback",
-        title: "এটি নিতে চাই",
-        payload: `ORDER_PRODUCT:${p.id}`,
-      },
-      {
-        type: "postback",
-        title: "বিস্তারিত",
-        payload: `DETAILS_PRODUCT:${p.id}`,
-      },
-    ],
-  }));
+  const elements = params.products.slice(0, 10).map((p) => {
+    const isService = p.kind === "SERVICE";
+    const subtitle = isService
+      ? `${p.priceText}${p.duration ? ` · ${p.duration}` : ""}`.slice(0, 80)
+      : `${p.priceText}${p.stock <= 0 ? " · স্টক শেষ" : ""}`.slice(0, 80);
+
+    return {
+      title: p.title.slice(0, 80),
+      subtitle,
+      ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: p.imageUrl } : {}),
+      buttons: [
+        {
+          type: "postback",
+          title: isService ? "বুক করতে চাই" : "এটি নিতে চাই",
+          payload: `${isService ? "BOOK_SERVICE" : "ORDER_PRODUCT"}:${p.id}`,
+        },
+        {
+          type: "postback",
+          title: "বিস্তারিত",
+          payload: `${isService ? "DETAILS_SERVICE" : "DETAILS_PRODUCT"}:${p.id}`,
+        },
+      ],
+    };
+  });
   if (elements.length === 0) return;
 
   const quickReplies = params.quickReplies?.length
