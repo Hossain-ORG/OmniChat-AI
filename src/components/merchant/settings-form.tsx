@@ -818,9 +818,17 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <div className="space-y-1">
                         <FormLabel>{bn ? "ইনবক্সে বিস্তারিত পাঠান" : "Send details to their inbox"}</FormLabel>
                         <FormDescription>
-                          {bn
-                            ? "দাম, স্টক ও ডেলিভারি তথ্যসহ প্রাইভেট মেসেজ পাঠাবে। এরপর ইনবক্স থেকেই অর্ডার নেবে।"
-                            : "A private Messenger / Instagram message with price, stock and delivery info. The chat then continues in your Inbox."}
+                          {hasServices && !hasProducts
+                            ? bn
+                              ? "সার্ভিস ফি, প্যাকেজ ও সময়কালসহ প্রাইভেট মেসেজ পাঠাবে। এরপর ইনবক্স থেকেই বুকিং নেবে।"
+                              : "A private Messenger / Instagram message with fee, packages and duration info. The chat then takes bookings in your Inbox."
+                            : hasServices && hasProducts
+                              ? bn
+                                ? "দাম/ফি, স্টক/প্যাকেজ ও বিস্তারিত তথ্যসহ প্রাইভেট মেসেজ পাঠাবে। এরপর ইনবক্স থেকেই অর্ডার বা বুকিং নেবে।"
+                                : "A private Messenger / Instagram message with price/fee, availability and details. The chat then takes orders or bookings in your Inbox."
+                              : bn
+                                ? "দাম, স্টক ও ডেলিভারি তথ্যসহ প্রাইভেট মেসেজ পাঠাবে। এরপর ইনবক্স থেকেই অর্ডার নেবে।"
+                                : "A private Messenger / Instagram message with price, stock and delivery info. The chat then continues in your Inbox."}
                         </FormDescription>
                       </div>
                       <FormControl>
