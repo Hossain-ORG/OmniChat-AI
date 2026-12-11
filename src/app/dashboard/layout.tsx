@@ -32,7 +32,7 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const [unread, unseenOrders, unrepliedComments, billingSetting] = await Promise.all([
+  const [unread, unseenOrders, unrepliedComments, unreadAnnouncements, billingSetting] = await Promise.all([
     prisma.conversation.count({
       where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
     }),
@@ -41,6 +41,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     }),
     prisma.comment.count({
       where: { workspaceId: workspace.id, status: { not: "REPLIED" }, seenByHuman: false },
+    }),
+    prisma.announcement.count({
+      where: { isPublished: true, reads: { none: { workspaceId: workspace.id } } },
     }),
     prisma.platformBillingSetting.findUnique({
       where: { id: "default" },
@@ -68,6 +71,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       unread={unread}
       unseenOrders={unseenOrders}
       unrepliedComments={unrepliedComments}
+      unreadAnnouncements={unreadAnnouncements}
     >
       {billingSetting?.announcementActive && billingSetting.announcementText && (
         <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-[#7db4ff]/30 bg-gradient-to-r from-[#1a7bff]/15 via-[#8b5cff]/10 to-transparent px-4 py-3 text-sm text-slate-100 backdrop-blur">

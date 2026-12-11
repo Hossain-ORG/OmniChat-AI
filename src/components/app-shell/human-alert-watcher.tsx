@@ -29,6 +29,13 @@ interface HumanAlert {
   lastMessageAt?: string;
 }
 
+interface AnnouncementAlert {
+  id: string;
+  title: string;
+  preview: string;
+  category: string;
+}
+
 interface HumanPollResponse {
   workspaceId?: string;
   pusher?: { key: string; cluster: string } | null;
@@ -37,6 +44,8 @@ interface HumanPollResponse {
   humanUnreadCount: number;
   unseenOrders?: number;
   unrepliedComments?: number;
+  unreadAnnouncements?: number;
+  latestAnnouncement?: AnnouncementAlert | null;
   alerts: HumanAlert[];
 }
 
@@ -118,12 +127,14 @@ export function HumanAlertWatcher({
   onUnreadChange,
   onUnseenOrdersChange,
   onUnrepliedCommentsChange,
+  onUnreadAnnouncementsChange,
   onAiOrderCreated,
 }: {
   lang: Lang;
   onUnreadChange?: (totalUnread: number) => void;
   onUnseenOrdersChange?: (unseenOrders: number) => void;
   onUnrepliedCommentsChange?: (unrepliedComments: number) => void;
+  onUnreadAnnouncementsChange?: (unreadAnnouncements: number) => void;
   onAiOrderCreated?: () => void;
 }) {
   const bn = lang === "bn";
@@ -140,18 +151,22 @@ export function HumanAlertWatcher({
 
   const initializedRef = useRef(false);
   const seenKeysRef = useRef<Set<string>>(new Set());
+  const seenAnnouncementIdsRef = useRef<Set<string>>(new Set());
   const triggerAlertRef = useRef<(alert: HumanAlert) => void>(() => undefined);
+  const triggerAnnouncementRef = useRef<(a: AnnouncementAlert) => void>(() => undefined);
   const onUnreadChangeRef = useRef(onUnreadChange);
   const onUnseenOrdersChangeRef = useRef(onUnseenOrdersChange);
   const onUnrepliedCommentsChangeRef = useRef(onUnrepliedCommentsChange);
+  const onUnreadAnnouncementsChangeRef = useRef(onUnreadAnnouncementsChange);
   const onAiOrderCreatedRef = useRef(onAiOrderCreated);
 
   useEffect(() => {
     onUnreadChangeRef.current = onUnreadChange;
     onUnseenOrdersChangeRef.current = onUnseenOrdersChange;
     onUnrepliedCommentsChangeRef.current = onUnrepliedCommentsChange;
+    onUnreadAnnouncementsChangeRef.current = onUnreadAnnouncementsChange;
     onAiOrderCreatedRef.current = onAiOrderCreated;
-  }, [onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onAiOrderCreated]);
+  }, [onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onAiOrderCreated]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -211,6 +226,28 @@ export function HumanAlertWatcher({
   useEffect(() => {
     triggerAlertRef.current = triggerInAppAlert;
   }, [triggerInAppAlert]);
+
+  const triggerAnnouncementAlert = useCallback(
+    (ann: AnnouncementAlert) => {
+      if (seenAnnouncementIdsRef.current.has(ann.id)) return;
+      seenAnnouncementIdsRef.current.add(ann.id);
+      playNotificationChime();
+      toast.info(bn ? `নতুন ঘোষণা: ${ann.title}` : `New announcement: ${ann.title}`, {
+        description: ann.preview,
+        duration: 8000,
+        action: {
+          label: bn ? "দেখুন" : "View",
+          onClick: () => router.push("/dashboard/announcements"),
+        },
+      });
+      router.refresh();
+    },
+    [bn, router],
+  );
+
+  useEffect(() => {
+    triggerAnnouncementRef.current = triggerAnnouncementAlert;
+  }, [triggerAnnouncementAlert]);
 
   useEffect(() => {
     if (notifPermission === "granted" && vapidPublicKey) {
@@ -287,10 +324,14 @@ export function HumanAlertWatcher({
         onUnreadChangeRef.current?.(data.totalUnread);
         onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
         onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
+        onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
 
         if (!initializedRef.current) {
           for (const alert of data.alerts) {
             seenKeysRef.current.add(alert.eventKey);
+          }
+          if (data.latestAnnouncement) {
+            seenAnnouncementIdsRef.current.add(data.latestAnnouncement.id);
           }
           initializedRef.current = true;
         } else {
@@ -298,6 +339,9 @@ export function HumanAlertWatcher({
           if (freshAlerts.length > 0) {
             triggerAlertRef.current(freshAlerts[0]);
             for (const a of data.alerts) seenKeysRef.current.add(a.eventKey);
+          }
+          if (data.latestAnnouncement && !seenAnnouncementIdsRef.current.has(data.latestAnnouncement.id)) {
+            triggerAnnouncementRef.current(data.latestAnnouncement);
           }
         }
 
@@ -351,9 +395,22 @@ export function HumanAlertWatcher({
       onAiOrderCreatedRef.current?.();
     });
 
+    const annChannel = pusher.subscribe("platform-announcements");
+    annChannel.bind("announcement", (payload: AnnouncementAlert) => {
+      void fetch("/api/notifications/human", { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
+        .then((data) => {
+          if (data) onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
+        })
+        .catch(() => undefined);
+      triggerAnnouncementRef.current(payload);
+    });
+
     return () => {
       channel.unbind_all();
+      annChannel.unbind_all();
       pusher.unsubscribe(`workspace-${workspaceId}`);
+      pusher.unsubscribe("platform-announcements");
       pusher.disconnect();
     };
   }, [workspaceId, pusherCfg]);

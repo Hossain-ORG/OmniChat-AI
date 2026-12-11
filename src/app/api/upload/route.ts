@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const kindSchema = z.enum(["product", "workspace", "avatar", "chat_image", "chat_audio"]).default("product");
+const kindSchema = z.enum(["product", "workspace", "avatar", "chat_image", "chat_audio", "announcement"]).default("product");
 const deleteBodySchema = z.object({ url: z.string().url() });
 
 export async function POST(req: NextRequest) {
@@ -37,9 +37,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No active workspace" }, { status: 403 });
   }
 
-  let scopeId = `user-${user.id}`;
-  let orgName = user.name;
-  if (wsId) {
+  let scopeId = kind === "announcement" ? "platform" : `user-${user.id}`;
+  let orgName = kind === "announcement" ? "announcement" : user.name;
+  if (wsId && kind !== "announcement") {
     const ws = await prisma.workspace.findUnique({ where: { id: wsId }, select: { slug: true, name: true } });
     const safeSlug = ws?.slug.replace(/[^a-zA-Z0-9_-]/g, "") || wsId;
     scopeId = safeSlug;

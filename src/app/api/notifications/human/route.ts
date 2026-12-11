@@ -14,7 +14,15 @@ export async function GET() {
 
   const workspaceId = await getActiveWorkspaceIdForUser(user.id);
   if (!workspaceId) {
-    return NextResponse.json({ totalUnread: 0, humanUnreadCount: 0, unseenOrders: 0, unrepliedComments: 0, alerts: [] });
+    return NextResponse.json({
+      totalUnread: 0,
+      humanUnreadCount: 0,
+      unseenOrders: 0,
+      unrepliedComments: 0,
+      unreadAnnouncements: 0,
+      latestAnnouncement: null,
+      alerts: [],
+    });
   }
 
   const now = new Date();
@@ -24,7 +32,7 @@ export async function GET() {
     unreadCount: { gt: 0 },
   };
 
-  const [totalUnread, humanConversations, unseenOrders, unrepliedComments] = await Promise.all([
+  const [totalUnread, humanConversations, unseenOrders, unrepliedComments, unreadAnnouncements, latestAnnouncement] = await Promise.all([
     prisma.conversation.count({ where: baseWhere }),
     prisma.conversation.findMany({
       where: {
@@ -51,6 +59,12 @@ export async function GET() {
     }),
     prisma.order.count({ where: { workspaceId, source: "AI", seenByHuman: false } }),
     prisma.comment.count({ where: { workspaceId, status: { not: "REPLIED" }, seenByHuman: false } }),
+    prisma.announcement.count({ where: { isPublished: true, reads: { none: { workspaceId } } } }),
+    prisma.announcement.findFirst({
+      where: { isPublished: true, reads: { none: { workspaceId } } },
+      orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
+      select: { id: true, title: true, description: true, category: true, publishedAt: true },
+    }),
   ]);
 
   const humanUnreadCount = humanConversations.length;
@@ -77,6 +91,15 @@ export async function GET() {
     humanUnreadCount,
     unseenOrders,
     unrepliedComments,
+    unreadAnnouncements,
+    latestAnnouncement: latestAnnouncement
+      ? {
+          id: latestAnnouncement.id,
+          title: latestAnnouncement.title,
+          preview: latestAnnouncement.description.replace(/\s+/g, " ").trim().slice(0, 120),
+          category: latestAnnouncement.category,
+        }
+      : null,
     alerts,
   });
 }

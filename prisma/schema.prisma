@@ -180,6 +180,7 @@ model Workspace {
   pushSubscriptions  PushSubscription[]
   topupRequests      CreditTopupRequest[]
   supportThread      SupportThread?
+  announcementReads  AnnouncementRead[]
 }
 
 model Membership {
@@ -506,4 +507,45 @@ model SupportMessage {
   thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
   @@index([threadId, createdAt])
+}
+
+enum AnnouncementCategory {
+  FEATURE
+  BUG_FIX
+  MAINTENANCE
+  GENERAL
+}
+
+/// Platform-wide announcements created by Super Admin (new features, bug fixes, maintenance).
+model Announcement {
+  id             String               @id @default(cuid())
+  title          String
+  description    String               @db.Text
+  category       AnnouncementCategory @default(FEATURE)
+  version        String?
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentType String?
+  isPinned       Boolean              @default(false)
+  isPublished    Boolean              @default(true)
+  publishedAt    DateTime             @default(now())
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  reads AnnouncementRead[]
+
+  @@index([isPublished, isPinned, publishedAt])
+}
+
+model AnnouncementRead {
+  id             String   @id @default(cuid())
+  announcementId String
+  workspaceId    String
+  readAt         DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, workspaceId])
+  @@index([workspaceId])
 }

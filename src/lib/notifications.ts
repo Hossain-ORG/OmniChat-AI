@@ -163,3 +163,136 @@ export async function sendSupportReplyPushNotification(params: {
     }),
   );
 }
+
+/**
+ * Broadcasts real-time Pusher + Web Push notifications to all workspaces
+ * when the Super Admin publishes a new platform announcement.
+ */
+export async function sendAnnouncementNotifications(input: {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+}): Promise<void> {
+  const body = input.description.replace(/\s+/g, " ").trim().slice(0, 140) || "নতুন প্ল্যাটফর্ম ঘোষণা";
+  const tasks: Promise<unknown>[] = [];
+
+  const pusher = getPusher();
+  if (pusher) {
+    tasks.push(
+      pusher
+        .trigger("platform-announcements", "announcement", {
+          id: input.id,
+          title: input.title,
+          preview: body,
+          category: input.category,
+          createdAt: new Date().toISOString(),
+        })
+        .catch((err) => console.error("[notifications] Pusher announcement trigger failed:", err)),
+    );
+  }
+
+  if (ensureWebPush()) {
+    tasks.push(
+      (async () => {
+        const subs = await prisma.pushSubscription.findMany({
+          select: { id: true, endpoint: true, p256dh: true, auth: true },
+        });
+        if (subs.length === 0) return;
+
+        const payload = JSON.stringify({
+          title: `নতুন ঘোষণা: ${input.title}`,
+          body,
+          tag: `announcement-${input.id}`,
+          url: "/dashboard/announcements",
+        });
+
+        await Promise.all(
+          subs.map(async (sub) => {
+            try {
+              await webpush.sendNotification(
+                { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                payload,
+              );
+            } catch (err) {
+              const status = (err as { statusCode?: number })?.statusCode;
+              if (status === 404 || status === 410) {
+                await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => undefined);
+              }
+            }
+          }),
+        );
+      })(),
+    );
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+}
+
+/**
+ * Broadcasts a platform-wide announcement via Pusher and Web Push to all subscribed merchant workspaces.
+ */
+export async function sendAnnouncementNotification(input: {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+}): Promise<void> {
+  const tasks: Promise<unknown>[] = [];
+  const preview = input.description.replace(/\s+/g, " ").trim().slice(0, 140);
+
+  const pusher = getPusher();
+  if (pusher) {
+    tasks.push(
+      pusher
+        .trigger("platform-announcements", "new-announcement", {
+          id: input.id,
+          title: input.title,
+          category: input.category,
+          preview,
+          createdAt: new Date().toISOString(),
+        })
+        .catch((err) => console.error("[notifications] Pusher announcement trigger failed:", err)),
+    );
+  }
+
+  if (ensureWebPush()) {
+    tasks.push(
+      (async () => {
+        const subs = await prisma.pushSubscription.findMany({
+          select: { id: true, endpoint: true, p256dh: true, auth: true },
+        });
+        if (subs.length === 0) return;
+
+        const payload = JSON.stringify({
+          title: `নতুন অ্যানাউন্সমেন্ট: ${input.title}`,
+          body: preview || "অ্যাডমিন থেকে নতুন আপডেট এসেছে",
+          tag: `announcement-${input.id}`,
+          url: "/dashboard/announcements",
+        });
+
+        await Promise.all(
+          subs.map(async (sub) => {
+            try {
+              await webpush.sendNotification(
+                { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                payload,
+              );
+            } catch (err) {
+              const status = (err as { statusCode?: number })?.statusCode;
+              if (status === 404 || status === 410) {
+                await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => undefined);
+              }
+            }
+          }),
+        );
+      })(),
+    );
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+}

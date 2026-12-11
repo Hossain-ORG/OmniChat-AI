@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { env } from "@/lib/env";
 import { slugify } from "@/lib/utils";
 
-export type UploadKind = "product" | "workspace" | "avatar" | "chat_image" | "chat_audio";
+export type UploadKind = "product" | "workspace" | "avatar" | "chat_image" | "chat_audio" | "announcement";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -27,6 +27,8 @@ function getFolderAndTransform(kind: UploadKind, orgFolder: string): { folder: s
       return { folder: `omnichat/${orgFolder}/chat`, transformation: "c_limit,w_1200,h_1200,q_auto" };
     case "chat_audio":
       return { folder: `omnichat/${orgFolder}/audio`, transformation: "br_32k" };
+    case "announcement":
+      return { folder: `omnichat/${orgFolder}/announcements`, transformation: "c_limit,w_1600,h_1600,q_auto" };
   }
 }
 
@@ -50,13 +52,14 @@ export async function uploadToCloudinary(params: {
 
   const { file, filename = "upload.png", kind, scopeId, nameHint, orgName } = params;
   const isAudio = kind === "chat_audio";
-  if (file.size === 0) throw new Error(isAudio ? "Audio file is empty" : "Image file is empty");
+  const isAnnouncementDoc = kind === "announcement" && (!file.type || !file.type.startsWith("image/"));
+  if (file.size === 0) throw new Error(isAudio ? "Audio file is empty" : "File is empty");
   if (file.size > MAX_FILE_BYTES) throw new Error("File must be under 10 MB");
   if (isAudio) {
     if (file.type && !file.type.startsWith("audio/") && !file.type.startsWith("video/")) {
       throw new Error("Only audio files are supported");
     }
-  } else if (file.type && !file.type.startsWith("image/")) {
+  } else if (kind !== "announcement" && file.type && !file.type.startsWith("image/")) {
     throw new Error("Only image files are supported");
   }
 
@@ -66,18 +69,20 @@ export async function uploadToCloudinary(params: {
     kind === "product"
       ? (nameHint?.trim() ? nameHint : orgName ?? scopeId)
       : (orgName ?? nameHint ?? scopeId);
-  const baseSlug = slugify(rawBase) || (isAudio ? "voice" : "image");
+  const baseSlug = slugify(rawBase) || (isAudio ? "voice" : isAnnouncementDoc ? "document" : "image");
   const uniqueCode = randomBytes(3).toString("hex");
-  const publicId = `${baseSlug}-${uniqueCode}`;
-  const targetFormat = isAudio ? "mp3" : "webp";
-  const resourceType = isAudio ? "video" : "image";
+  const rawExt = isAnnouncementDoc && filename.includes(".") ? `.${filename.split(".").pop()!.replace(/[^a-zA-Z0-9]/g, "")}` : "";
+  const publicId = `${baseSlug}-${uniqueCode}${rawExt}`;
+  const targetFormat = isAudio ? "mp3" : isAnnouncementDoc ? "" : "webp";
+  const resourceType = isAudio ? "video" : isAnnouncementDoc ? "raw" : "image";
+  const effectiveTransformation = isAnnouncementDoc ? "" : transformation;
 
   const signable: Record<string, string> = {
     folder,
-    format: targetFormat,
+    ...(targetFormat ? { format: targetFormat } : {}),
     public_id: publicId,
     timestamp,
-    ...(transformation ? { transformation } : {}),
+    ...(effectiveTransformation ? { transformation: effectiveTransformation } : {}),
   };
   const signature = signParams(signable, apiSecret);
 
@@ -86,9 +91,9 @@ export async function uploadToCloudinary(params: {
   form.append("api_key", apiKey);
   form.append("timestamp", timestamp);
   form.append("folder", folder);
-  form.append("format", targetFormat);
+  if (targetFormat) form.append("format", targetFormat);
   form.append("public_id", publicId);
-  if (transformation) form.append("transformation", transformation);
+  if (effectiveTransformation) form.append("transformation", effectiveTransformation);
   form.append("signature", signature);
 
   const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {

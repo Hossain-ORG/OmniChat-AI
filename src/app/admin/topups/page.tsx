@@ -138,8 +138,8 @@ export default async function AdminTopupsPage({
                 <TableRow>
                   <TableHead>{bn ? "সময়" : "When"}</TableHead>
                   <TableHead>{bn ? "ওয়ার্কস্পেস" : "Workspace"}</TableHead>
-                  <TableHead>{bn ? "প্যাকেজ" : "Package"}</TableHead>
-                  <TableHead>{bn ? "TrxID ও নম্বর" : "TrxID & sender"}</TableHead>
+                  <TableHead>TrxID</TableHead>
+                  <TableHead>{bn ? "ফোন নম্বর" : "Phone"}</TableHead>
                   <TableHead className="text-right">{bn ? "টাকা / ক্রেডিট" : "Amount / Credits"}</TableHead>
                   <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
                   <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
@@ -157,10 +157,11 @@ export default async function AdminTopupsPage({
                       </Link>
                       <p className="text-xs text-muted-foreground">{r.user.name}</p>
                     </TableCell>
-                    <TableCell className="text-sm">{r.packageName}</TableCell>
                     <TableCell>
-                      <p className="font-mono text-xs font-semibold text-pink-300">{r.transactionId}</p>
-                      {r.senderNumber && <p className="text-xs text-muted-foreground">{r.senderNumber}</p>}
+                      <span className="font-mono text-xs font-semibold text-pink-300">{r.transactionId}</span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs text-slate-300">
+                      {r.senderNumber || "—"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       <p className="font-semibold text-white">{money(r.amountBdt)}</p>
@@ -189,20 +190,23 @@ export default async function AdminTopupsPage({
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {r.status === "PENDING" ? (
-                        <TopupReviewActions
-                          requestId={r.id}
-                          workspaceName={r.workspace.name}
-                          transactionId={r.transactionId}
-                          amountBdt={r.amountBdt}
-                          credits={r.credits}
-                          lang={lang}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {r.reviewedBy?.name ?? "—"}
-                        </span>
-                      )}
+                      <TopupReviewActions
+                        requestId={r.id}
+                        status={r.status}
+                        workspaceName={r.workspace.name}
+                        userName={r.user.name}
+                        userEmail={r.user.email}
+                        packageName={r.packageName}
+                        transactionId={r.transactionId}
+                        senderNumber={r.senderNumber}
+                        amountBdt={r.amountBdt}
+                        credits={r.credits}
+                        createdAt={r.createdAt.toISOString()}
+                        reviewedAt={r.reviewedAt?.toISOString() ?? null}
+                        reviewedByName={r.reviewedBy?.name ?? null}
+                        adminNote={r.adminNote}
+                        lang={lang}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
