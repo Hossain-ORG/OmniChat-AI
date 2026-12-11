@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, Bot, Headset, MessageCircle } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -109,7 +110,7 @@ export default async function AdminSupportPage({
 
   return (
     <div className="animate-fade-up space-y-5">
-      <AutoRefresh intervalMs={6000} />
+      {!env.pusherEnabled && <AutoRefresh intervalMs={6000} />}
       <PageHeader
         eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
         title={bn ? "সাপোর্ট চ্যাট" : "Support chats"}

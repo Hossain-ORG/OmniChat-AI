@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSuperAdminOrNull } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
+    pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
     pendingTopups,
     pendingSupport,
     alerts: recentPending.map((r) => ({

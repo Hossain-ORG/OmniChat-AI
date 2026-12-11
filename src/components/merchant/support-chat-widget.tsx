@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Pusher from "pusher-js";
 import { Bot, Headset, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Lang } from "@/lib/i18n";
@@ -49,6 +50,8 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [messages, setMessages] = useState<SupportMsg[]>([]);
   const [draft, setDraft] = useState("");
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [pusherCfg, setPusherCfg] = useState<{ key: string; cluster: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
   const hasLoadedRef = useRef(false);
@@ -121,8 +124,16 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
     try {
       const res = await fetch(`/api/support${markRead ? "?markRead=1" : ""}`, { cache: "no-store" });
       if (!res.ok || sendingRef.current) return;
-      const data = (await res.json()) as { needsAdmin: boolean; unreadByUser?: number; messages: SupportMsg[] };
+      const data = (await res.json()) as {
+        workspaceId?: string;
+        pusher?: { key: string; cluster: string } | null;
+        needsAdmin: boolean;
+        unreadByUser?: number;
+        messages: SupportMsg[];
+      };
       hasLoadedRef.current = true;
+      if (data.workspaceId) setWorkspaceId(data.workspaceId);
+      if (data.pusher !== undefined) setPusherCfg(data.pusher);
       setNeedsAdmin(data.needsAdmin);
       setMessages(data.messages);
       notifyIncoming(data.messages);
@@ -136,27 +147,30 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
     }
   }, [notifyIncoming]);
 
+  // Load initial state once, and mark read when opened (NO polling intervals!)
   useEffect(() => {
     if (open) {
       setUnreadCount(0);
       void loadMessages(!hasLoadedRef.current, true);
-    } else {
+    } else if (!hasLoadedRef.current) {
       void loadMessages(false, false);
     }
-
-    const interval = open ? 5000 : 8000;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadMessages(false, openRef.current);
-      }
-    }, interval);
-    const onFocus = () => void loadMessages(false, openRef.current);
-    window.addEventListener("focus", onFocus);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
   }, [open, loadMessages]);
+
+  // Real-time WebSocket updates via Pusher when Super Admin replies
+  useEffect(() => {
+    if (!workspaceId || !pusherCfg) return;
+    const pusher = new Pusher(pusherCfg.key, { cluster: pusherCfg.cluster });
+    const channel = pusher.subscribe(`workspace-${workspaceId}`);
+    channel.bind("support-reply", () => {
+      void loadMessages(false, openRef.current);
+    });
+    return () => {
+      channel.unbind_all();
+      pusher.unsubscribe(`workspace-${workspaceId}`);
+      pusher.disconnect();
+    };
+  }, [workspaceId, pusherCfg, loadMessages]);
 
   useEffect(() => {
     const el = scrollRef.current;

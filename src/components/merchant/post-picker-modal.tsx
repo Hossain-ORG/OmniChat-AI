@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
+import { Check, ChevronDown, Link2, Loader2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
-import type { Lang } from "@/lib/i18n";
+import { localDigits, type Lang } from "@/lib/i18n";
 import type { MetaChannelPost } from "@/lib/meta";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -37,6 +37,7 @@ export function PostPickerModal({
   const [posts, setPosts] = useState<MetaChannelPost[]>([]);
   const [hasConnectedMeta, setHasConnectedMeta] = useState(true);
   const [loadedOnce, setLoadedOnce] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   async function loadPosts(force = false) {
     if (loadingPosts || (loadedOnce && !force)) return;
@@ -208,25 +209,26 @@ export function PostPickerModal({
             )}
           </div>
 
-          {/* Selected links */}
+          {/* Connected summary */}
           {postLinks.length > 0 && (
-            <div className="scrollbar-thin max-h-36 space-y-1.5 overflow-y-auto overflow-x-hidden pr-1">
-              {postLinks.map((url) => (
-                <div
-                  key={url}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200"
-                >
-                  <span className="min-w-0 flex-1 truncate">{url}</span>
-                  <button
-                    type="button"
-                    onClick={() => onChangePostLinks(postLinks.filter((u) => u !== url))}
-                    className="shrink-0 text-rose-400 hover:text-rose-300"
-                    aria-label={bn ? "লিংক সরান" : "Remove link"}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs">
+              <span className="flex items-center gap-2 font-medium text-emerald-200">
+                <Link2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                {bn
+                  ? `${localDigits(postLinks.length, lang)}টি পোস্ট কানেক্টেড`
+                  : `${postLinks.length} ${postLinks.length === 1 ? "post" : "posts"} connected`}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setConfirmClearOpen(true)}
+                aria-label={bn ? "সব পোস্ট সরান" : "Remove all posts"}
+                title={bn ? "সব পোস্ট সরান" : "Remove all posts"}
+                className="h-7 w-7 shrink-0 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
             </div>
           )}
         </div>
@@ -241,6 +243,34 @@ export function PostPickerModal({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <Dialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{bn ? "সব কানেক্টেড পোস্ট সরিয়ে ফেলবেন?" : "Remove all connected posts?"}</DialogTitle>
+            <DialogDescription>
+              {bn
+                ? `এই পণ্য/সার্ভিসের সাথে যুক্ত ${localDigits(postLinks.length, lang)}টি পোস্টের সবগুলো সরিয়ে ফেলা হবে।`
+                : `All ${postLinks.length} connected posts will be unlinked from this item.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmClearOpen(false)}>
+              {bn ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                onChangePostLinks([]);
+                setConfirmClearOpen(false);
+              }}
+            >
+              {bn ? "হ্যাঁ, সব সরান" : "Yes, remove all"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

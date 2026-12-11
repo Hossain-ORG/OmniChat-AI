@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -121,7 +122,7 @@ export default async function AdminOverviewPage() {
 
   return (
     <div className="animate-fade-up space-y-6">
-      <AutoRefresh intervalMs={15000} />
+      {!env.pusherEnabled && <AutoRefresh intervalMs={15000} />}
       <PageHeader
         eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
         title={bn ? "প্ল্যাটফর্ম ওভারভিউ" : "Platform overview"}

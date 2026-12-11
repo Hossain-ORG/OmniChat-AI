@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { getSuperAdminOrNull, requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
@@ -216,6 +217,8 @@ export async function submitTopupRequestAction(input: unknown): Promise<ActionRe
       status: "PENDING",
     },
   });
+
+  void sendAdminAlertNotification({ type: "topup" });
 
   revalidatePath("/dashboard/credits");
   revalidatePath("/dashboard/topup");

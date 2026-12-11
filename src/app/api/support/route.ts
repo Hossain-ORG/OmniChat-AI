@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWorkspace } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { runSupportAi } from "@/lib/support-ai";
 
@@ -35,6 +37,8 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
+    workspaceId: workspace.id,
+    pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
     needsAdmin: thread?.needsAdmin ?? false,
     unreadByUser,
     messages: (thread?.messages ?? []).map((m) => ({
@@ -86,6 +90,7 @@ export async function POST(req: Request) {
         lastMessageAt: new Date(),
       },
     });
+    void sendAdminAlertNotification({ type: "support" });
   } else {
     try {
       const aiRes = await runSupportAi({
@@ -120,6 +125,7 @@ export async function POST(req: Request) {
             lastMessageAt: new Date(),
           },
         });
+        void sendAdminAlertNotification({ type: "support" });
       } else {
         await prisma.supportThread.update({
           where: { id: thread.id },

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, FlaskConical, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -203,7 +204,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="animate-fade-up space-y-5">
-      <AutoRefresh intervalMs={5000} />
+      {!env.pusherEnabled && <AutoRefresh intervalMs={5000} />}
       <PageHeader
         eyebrow={bn ? "ইউনিফাইড ইনবক্স" : "Unified inbox"}
         title={bn ? "কনভারসেশন" : "Conversations"}

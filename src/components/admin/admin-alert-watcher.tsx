@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Pusher from "pusher-js";
 import { Bell, Clock, Headset } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -38,6 +39,7 @@ interface AdminSupportAlert {
 }
 
 interface AdminNotificationsResponse {
+  pusher?: { key: string; cluster: string } | null;
   pendingTopups: number;
   pendingSupport: number;
   alerts: AdminTopupAlert[];
@@ -92,6 +94,7 @@ export function AdminAlertWatcher({
   const [supportCount, setSupportCount] = useState(0);
   const [alerts, setAlerts] = useState<AdminTopupAlert[]>([]);
   const [supportAlerts, setSupportAlerts] = useState<AdminSupportAlert[]>([]);
+  const [pusherCfg, setPusherCfg] = useState<{ key: string; cluster: string } | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const seenSupportRef = useRef<Map<string, string>>(new Map());
   const initializedRef = useRef(false);
@@ -102,6 +105,7 @@ export function AdminAlertWatcher({
       if (!res.ok) return;
       const data = (await res.json()) as AdminNotificationsResponse;
 
+      if (data.pusher !== undefined) setPusherCfg(data.pusher);
       setPendingCount(data.pendingTopups);
       setSupportCount(data.pendingSupport ?? 0);
       setAlerts(data.alerts);
@@ -166,18 +170,32 @@ export function AdminAlertWatcher({
 
   useEffect(() => {
     void poll();
+  }, [poll]);
+
+  useEffect(() => {
+    if (pusherCfg) {
+      const pusher = new Pusher(pusherCfg.key, { cluster: pusherCfg.cluster });
+      const channel = pusher.subscribe("admin-alerts");
+      channel.bind("alert", () => {
+        void poll();
+      });
+      return () => {
+        channel.unbind_all();
+        pusher.unsubscribe("admin-alerts");
+        pusher.disconnect();
+      };
+    }
+
+    // Fallback polling ONLY when Pusher is not configured
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
         void poll();
       }
-    }, 8000);
-    const onFocus = () => void poll();
-    window.addEventListener("focus", onFocus);
+    }, 15000);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
     };
-  }, [poll]);
+  }, [pusherCfg, poll]);
 
   const totalBell = pendingCount + supportCount;
 
