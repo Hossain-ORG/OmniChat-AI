@@ -261,7 +261,7 @@ export function ServiceRowActions({
 
             {service.packages && (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">{bn ? "প্যাকেজ / টায়ার" : "Packages"}</p>
+                <p className="text-xs font-medium text-muted-foreground">{bn ? "প্যাকেজ" : "Packages"}</p>
                 <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-sm text-slate-200">
                   {service.packages}
                 </div>

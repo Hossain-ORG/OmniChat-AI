@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { BookingRowActions, BookingStatusBadge } from "@/components/merchant/booking-row-actions";
+import { ManualBookingDialog } from "@/components/merchant/manual-booking-dialog";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -58,7 +59,7 @@ export default async function BookingsPage({
       : {}),
   };
 
-  const [bookings, total, pendingCount, confirmedCount, completedCount] = await Promise.all([
+  const [bookings, total, pendingCount, confirmedCount, completedCount, services] = await Promise.all([
     prisma.booking.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -69,6 +70,11 @@ export default async function BookingsPage({
     prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "PENDING" } }),
     prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "CONFIRMED" } }),
     prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "COMPLETED" } }),
+    prisma.service.findMany({
+      where: { workspaceId: workspace.id },
+      orderBy: [{ isActive: "desc" }, { title: "asc" }],
+      select: { id: true, title: true, price: true, duration: true, packages: true },
+    }),
   ]);
 
   return (
@@ -81,6 +87,7 @@ export default async function BookingsPage({
             ? "চ্যাট থেকে AI যেসব সার্ভিস বুকিং নিয়েছে সেগুলো এখান থেকে কনফার্ম ও ম্যানেজ করুন।"
             : "Review and manage service bookings & appointments scheduled through AI chat."
         }
+        actions={<ManualBookingDialog services={services} lang={lang} />}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">

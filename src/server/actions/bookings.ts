@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
+import { normalizeBdPhone } from "@/lib/utils";
 import { idSchema } from "@/lib/validations/common";
 
 const bookingStatusSchema = z.object({
@@ -32,4 +33,65 @@ export async function updateBookingStatusAction(input: unknown): Promise<ActionR
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");
   return { ok: true, message: bn ? "বুকিং স্ট্যাটাস আপডেট হয়েছে" : "Booking status updated" };
+}
+
+const manualBookingSchema = z.object({
+  serviceId: idSchema,
+  packageName: z.string().trim().max(120).optional().or(z.literal("")),
+  price: z.coerce.number().int().min(0),
+  customerName: z.string().trim().min(2),
+  phone: z.string().trim().min(6).max(30),
+  location: z.string().trim().max(300).optional().or(z.literal("")),
+  preferredDate: z.string().trim().max(80).optional().or(z.literal("")),
+  preferredTime: z.string().trim().max(80).optional().or(z.literal("")),
+  note: z.string().trim().max(500).optional().or(z.literal("")),
+  channelType: z.enum(["MESSENGER", "INSTAGRAM", "WEB"]).default("WEB"),
+  status: z.enum(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"]).default("CONFIRMED"),
+});
+
+export async function createManualBookingAction(input: unknown): Promise<ActionResult> {
+  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const bn = lang === "bn";
+  const v = validate(manualBookingSchema, input);
+  if (!v.success) return v.result;
+
+  const service = await prisma.service.findFirst({
+    where: { id: v.data.serviceId, workspaceId: workspace.id },
+  });
+  if (!service) {
+    return fail(bn ? "নির্বাচিত সার্ভিসটি পাওয়া যায়নি" : "Selected service was not found");
+  }
+
+  const normalizedPhone = normalizeBdPhone(v.data.phone) ?? v.data.phone.trim();
+  const last = await prisma.booking.findFirst({
+    where: { workspaceId: workspace.id },
+    orderBy: { bookingNumber: "desc" },
+    select: { bookingNumber: true },
+  });
+  const nextNumber = (last?.bookingNumber ?? 0) + 1;
+
+  await prisma.booking.create({
+    data: {
+      bookingNumber: nextNumber,
+      workspaceId: workspace.id,
+      serviceId: service.id,
+      channelType: v.data.channelType,
+      serviceTitle: service.title,
+      packageName: v.data.packageName?.trim() || null,
+      price: v.data.price,
+      customerName: v.data.customerName.trim(),
+      phone: normalizedPhone,
+      location: v.data.location?.trim() || null,
+      preferredDate: v.data.preferredDate?.trim() || null,
+      preferredTime: v.data.preferredTime?.trim() || null,
+      note: v.data.note?.trim() || null,
+      source: "MANUAL",
+      status: v.data.status,
+      seenByHuman: true,
+    },
+  });
+
+  revalidatePath("/dashboard/bookings");
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, message: bn ? "ম্যানুয়াল বুকিং তৈরি হয়েছে" : "Manual booking created" };
 }

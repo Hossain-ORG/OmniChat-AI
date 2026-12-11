@@ -143,6 +143,7 @@ model Workspace {
   serviceMode                String?
   serviceArea                String?
   serviceHours               String?
+  serviceOffDays             String[]     @default([])
   returnPolicy               String?
   paymentPolicy              String?
   supportPhone               String?

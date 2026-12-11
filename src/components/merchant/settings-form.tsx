@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Bot, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
+import { Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
 import type { Workspace } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NumberInput } from "@/components/shared/number-input";
 import { ImageUploader } from "@/components/shared/image-uploader";
+import { TimePicker12h } from "@/components/shared/time-picker-12h";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
 import { getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
@@ -73,6 +75,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       serviceMode: workspace.serviceMode ?? "",
       serviceArea: workspace.serviceArea ?? "",
       serviceHours: workspace.serviceHours ?? "",
+      serviceOffDays: workspace.serviceOffDays ?? [],
       paymentPolicy: workspace.paymentPolicy ?? "",
       returnPolicy: workspace.returnPolicy ?? "",
       supportPhone: workspace.supportPhone ?? "",
@@ -126,8 +129,22 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
               {bn ? "বিজনেস প্রোফাইল" : "Business Profile"}
             </TabsTrigger>
             <TabsTrigger value="delivery" className="gap-1.5 py-2">
-              <Truck className="h-3.5 w-3.5" />
-              {bn ? "ডেলিভারি ও পেমেন্ট" : "Delivery & Payment"}
+              {hasServices && !hasProducts ? (
+                <Briefcase className="h-3.5 w-3.5" />
+              ) : (
+                <Truck className="h-3.5 w-3.5" />
+              )}
+              {hasServices && !hasProducts
+                ? bn
+                  ? "সার্ভিস ও পেমেন্ট"
+                  : "Service & Payment"
+                : hasServices && hasProducts
+                  ? bn
+                    ? "ডেলিভারি, সার্ভিস ও পেমেন্ট"
+                    : "Delivery, Service & Payment"
+                  : bn
+                    ? "ডেলিভারি ও পেমেন্ট"
+                    : "Delivery & Payment"}
             </TabsTrigger>
             <TabsTrigger value="support" className="gap-1.5 py-2">
               <Bot className="h-3.5 w-3.5" />
@@ -267,24 +284,40 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                 <FormField
                   control={form.control}
                   name="businessDescription"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{bn ? "বিজনেস সম্পর্কে" : "About the business"}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          rows={3}
-                          maxCount={1500}
-                          placeholder={
-                            bn
-                              ? "যেমন: আমরা ১০০% অরিজিনাল মোবাইল এক্সেসরিজ ও গ্যাজেট বিক্রি করি। মিরপুর-১০, ঢাকা।"
-                              : "e.g. 100% original mobile accessories with home delivery all over Bangladesh. Shop in Mirpur-10, Dhaka."
-                          }
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const len = (field.value ?? "").length;
+                    const isOver = len > 1500;
+                    const isNear = !isOver && len >= 1350;
+                    return (
+                      <FormItem>
+                        <FormLabel>{bn ? "বিজনেস সম্পর্কে" : "About the business"}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={3}
+                            showCount={false}
+                            placeholder={
+                              bn
+                                ? "যেমন: আমরা ১০০% অরিজিনাল মোবাইল এক্সেসরিজ ও গ্যাজেট বিক্রি করি। মিরপুর-১০, ঢাকা।"
+                                : "e.g. 100% original mobile accessories with home delivery all over Bangladesh. Shop in Mirpur-10, Dhaka."
+                            }
+                            {...field}
+                          />
+                        </FormControl>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <FormMessage />
+                          </div>
+                          <span
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {len} / 1500
+                          </span>
+                        </div>
+                      </FormItem>
+                    );
+                  }}
                 />
               </CardContent>
             </Card>
@@ -338,9 +371,9 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                               </FormControl>
                               <SelectContent>
                                 <SelectItem value="__NONE__">{bn ? "যেকোনো" : "Flexible"}</SelectItem>
-                                <SelectItem value="ONLINE">{bn ? "অনলাইন / রিমোট" : "Online / Remote"}</SelectItem>
-                                <SelectItem value="HOME_VISIT">{bn ? "হোম সার্ভিস (বাসায় গিয়ে)" : "Home Visit"}</SelectItem>
-                                <SelectItem value="CENTER_VISIT">{bn ? "অফিস / সেন্টারে এসে" : "In-Center / Office"}</SelectItem>
+                                <SelectItem value="ONLINE">{bn ? "অনলাইন" : "Online"}</SelectItem>
+                                <SelectItem value="HOME_VISIT">{bn ? "হোম সার্ভিস" : "Home Visit"}</SelectItem>
+                                <SelectItem value="CENTER_VISIT">{bn ? "অফিস" : "In-Office"}</SelectItem>
                               </SelectContent>
                             </Select>
                             <FormMessage />
@@ -354,7 +387,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           <FormItem>
                             <FormLabel>{bn ? "সার্ভিস এলাকা" : "Service area"}</FormLabel>
                             <FormControl>
-                              <Input placeholder={bn ? "যেমন: ঢাকা সিটি / অনলাইন" : "e.g. Dhaka City / Online"} {...field} />
+                              <Input placeholder={bn ? "যেমন: ঢাকা সিটি / বাংলাদেশ" : "e.g. Dhaka City / Bangladesh"} {...field} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -363,17 +396,86 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                       <FormField
                         control={form.control}
                         name="serviceHours"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{bn ? "সার্ভিস সময়সূচি" : "Service hours"}</FormLabel>
-                            <FormControl>
-                              <Input placeholder={bn ? "যেমন: সকাল ১০টা - রাত ৮টা" : "e.g. 10 AM - 8 PM"} {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
+                        render={({ field }) => {
+                          const parts = (field.value ?? "").split(" - ").map((s) => s.trim());
+                          const startVal = parts[0] || "";
+                          const endVal = parts[1] || "";
+
+                          return (
+                            <FormItem>
+                              <FormLabel>{bn ? "সার্ভিস সময়সূচি" : "Service hours"}</FormLabel>
+                              <div className="flex items-center gap-1.5">
+                                <TimePicker12h
+                                  value={startVal}
+                                  placeholder={bn ? "শুরু" : "From"}
+                                  onChange={(nextStart) => {
+                                    field.onChange(`${nextStart} - ${endVal || "8:00 PM"}`);
+                                  }}
+                                />
+                                <span className="text-xs text-slate-400">–</span>
+                                <TimePicker12h
+                                  value={endVal}
+                                  placeholder={bn ? "শেষ" : "To"}
+                                  onChange={(nextEnd) => {
+                                    field.onChange(`${startVal || "10:00 AM"} - ${nextEnd}`);
+                                  }}
+                                />
+                              </div>
+                              <FormMessage />
+                            </FormItem>
+                          );
+                        }}
                       />
                     </div>
+
+                    <FormField
+                      control={form.control}
+                      name="serviceOffDays"
+                      render={({ field }) => {
+                        const DAYS = [
+                          { value: "Saturday", bn: "শনিবার", en: "Sat" },
+                          { value: "Sunday", bn: "রবিবার", en: "Sun" },
+                          { value: "Monday", bn: "সোমবার", en: "Mon" },
+                          { value: "Tuesday", bn: "মঙ্গলবার", en: "Tue" },
+                          { value: "Wednesday", bn: "বুধবার", en: "Wed" },
+                          { value: "Thursday", bn: "বৃহস্পতিবার", en: "Thu" },
+                          { value: "Friday", bn: "শুক্রবার", en: "Fri" },
+                        ] as const;
+                        const selected = field.value ?? [];
+                        const toggleDay = (day: string) => {
+                          if (selected.includes(day)) {
+                            field.onChange(selected.filter((d) => d !== day));
+                          } else {
+                            field.onChange([...selected, day]);
+                          }
+                        };
+                        return (
+                          <FormItem>
+                            <FormLabel>{bn ? "সাপ্তাহিক বন্ধের দিন" : "Weekly Off Days"}</FormLabel>
+                            <div className="flex flex-wrap gap-2 pt-0.5">
+                              {DAYS.map((d) => {
+                                const active = selected.includes(d.value);
+                                return (
+                                  <button
+                                    key={d.value}
+                                    type="button"
+                                    onClick={() => toggleDay(d.value)}
+                                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                                      active
+                                        ? "border-rose-400/60 bg-rose-500/20 text-rose-200"
+                                        : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                                    }`}
+                                  >
+                                    {bn ? d.bn : d.en}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <FormMessage />
+                          </FormItem>
+                        );
+                      }}
+                    />
                   </div>
                 )}
 
@@ -457,46 +559,76 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                 <FormField
                   control={form.control}
                   name="paymentPolicy"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{bn ? "পেমেন্ট ও অগ্রিম নিয়ম" : "Payment & advance policy"}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          rows={2}
-                          maxCount={1000}
-                          placeholder={
-                            bn
-                              ? "যেমন: সারা বাংলাদেশে ক্যাশ অন ডেলিভারি। ঢাকার বাইরে ১০০ টাকা বিকাশ অগ্রিম।"
-                              : "Cash on Delivery available. Outside Dhaka requires 100 BDT bKash advance."
-                          }
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const len = (field.value ?? "").length;
+                    const isOver = len > 2000;
+                    const isNear = !isOver && len >= 1800;
+                    return (
+                      <FormItem>
+                        <FormLabel>{bn ? "পেমেন্ট ও অগ্রিম নিয়ম" : "Payment & advance policy"}</FormLabel>
+                        <FormControl>
+                          <MarkdownTextarea
+                            rows={2}
+                            placeholder={
+                              bn
+                                ? "যেমন: সারা বাংলাদেশে ক্যাশ অন ডেলিভারি। ঢাকার বাইরে ১০০ টাকা বিকাশ অগ্রিম।"
+                                : "Cash on Delivery available. Outside Dhaka requires 100 BDT bKash advance."
+                            }
+                            {...field}
+                          />
+                        </FormControl>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <FormMessage />
+                          </div>
+                          <span
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {len} / 2000
+                          </span>
+                        </div>
+                      </FormItem>
+                    );
+                  }}
                 />
                 <FormField
                   control={form.control}
                   name="returnPolicy"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{bn ? "রিটার্ন ও এক্সচেঞ্জ নিয়ম" : "Return / exchange policy"}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          rows={2}
-                          maxCount={1000}
-                          placeholder={
-                            bn
-                              ? "যেমন: ৭ দিনের মধ্যে কোনো সমস্যা থাকলে রিপ্লেসমেন্ট। পণ্য অবশ্যই অব্যবহৃত হতে হবে।"
-                              : "e.g. 7-day replacement for manufacturing defects. Product must be unused and in original box."
-                          }
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const len = (field.value ?? "").length;
+                    const isOver = len > 2000;
+                    const isNear = !isOver && len >= 1800;
+                    return (
+                      <FormItem>
+                        <FormLabel>{bn ? "রিটার্ন ও এক্সচেঞ্জ নিয়ম" : "Return / exchange policy"}</FormLabel>
+                        <FormControl>
+                          <MarkdownTextarea
+                            rows={2}
+                            placeholder={
+                              bn
+                                ? "যেমন: ৭ দিনের মধ্যে কোনো সমস্যা থাকলে রিপ্লেসমেন্ট। পণ্য অবশ্যই অব্যবহৃত হতে হবে।"
+                                : "e.g. 7-day replacement for manufacturing defects. Product must be unused and in original box."
+                            }
+                            {...field}
+                          />
+                        </FormControl>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <FormMessage />
+                          </div>
+                          <span
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {len} / 2000
+                          </span>
+                        </div>
+                      </FormItem>
+                    );
+                  }}
                 />
               </CardContent>
             </Card>
@@ -574,24 +706,40 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                 <FormField
                   control={form.control}
                   name="aiInstructions"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{bn ? "অতিরিক্ত নির্দেশনা (ঐচ্ছিক)" : "Extra instructions (optional)"}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          rows={3}
-                          maxCount={2000}
-                          placeholder={
-                            bn
-                              ? "যেমন: প্রথম মেসেজে 'আসসালামু আলাইকুম' বলবে। ডিসকাউন্ট চাইলে টিমের সাথে কথা বলতে বলবে।"
-                              : "e.g. Always greet with 'Assalamu Alaikum'. Never promise discounts — ask the team."
-                          }
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const len = (field.value ?? "").length;
+                    const isOver = len > 2000;
+                    const isNear = !isOver && len >= 1800;
+                    return (
+                      <FormItem>
+                        <FormLabel>{bn ? "অতিরিক্ত নির্দেশনা (ঐচ্ছিক)" : "Extra instructions (optional)"}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={3}
+                            showCount={false}
+                            placeholder={
+                              bn
+                                ? "যেমন: প্রথম মেসেজে 'আসসালামু আলাইকুম' বলবে। ডিসকাউন্ট চাইলে টিমের সাথে কথা বলতে বলবে।"
+                                : "e.g. Always greet with 'Assalamu Alaikum'. Never promise discounts — ask the team."
+                            }
+                            {...field}
+                          />
+                        </FormControl>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <FormMessage />
+                          </div>
+                          <span
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {len} / 2000
+                          </span>
+                        </div>
+                      </FormItem>
+                    );
+                  }}
                 />
               </CardContent>
             </Card>
@@ -687,9 +835,6 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
         </Tabs>
 
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" disabled={!form.formState.isDirty || form.formState.isSubmitting} onClick={() => form.reset()}>
-            {bn ? "পরিবর্তন বাতিল" : "Discard changes"}
-          </Button>
           <Button type="submit" disabled={form.formState.isSubmitting}>
             {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
             {bn ? "সেভ করুন" : "Save settings"}

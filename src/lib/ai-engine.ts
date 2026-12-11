@@ -400,6 +400,9 @@ export function buildSystemPrompt(params: {
           ws.serviceMode ? `- Service mode: ${ws.serviceMode === "ONLINE" ? "Online / Remote" : ws.serviceMode === "HOME_VISIT" ? "Home Visit" : ws.serviceMode === "CENTER_VISIT" ? "In-Center / Office Visit" : ws.serviceMode}` : "",
           ws.serviceArea ? `- Service area: ${ws.serviceArea}` : "",
           ws.serviceHours ? `- Service hours: ${ws.serviceHours}` : "",
+          ws.serviceOffDays && ws.serviceOffDays.length > 0
+            ? `- Weekly off days (closed): ${ws.serviceOffDays.join(", ")} (do NOT book appointments on these off days; politely inform the customer we are closed on those days and suggest another day).`
+            : "",
         ]
       : []),
     `- Payment & advance policy: ${ws.paymentPolicy ?? (hasProducts ? "Cash on delivery available." : "Pay upon confirmation or as agreed.")}`,

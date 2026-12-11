@@ -362,6 +362,7 @@ export function ReplyBox({ conversationId, lang = "en" }: { conversationId: stri
                 <FormControl>
                   <Textarea
                     rows={1}
+                    markdown={false}
                     maxLength={2000}
                     showCount={false}
                     className="min-h-[44px] max-h-32 flex-1 resize-none rounded-xl border-white/10 bg-white/[0.04] text-sm text-slate-100 placeholder:text-slate-400"

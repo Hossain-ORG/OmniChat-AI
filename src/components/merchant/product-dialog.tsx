@@ -866,6 +866,7 @@ export function ProductForm({
                   key={`uploader-${watchedImages.length}`}
                   kind="product"
                   lang={lang}
+                  multiple
                   value=""
                   onChange={(url) => {
                     if (!url) return;
@@ -873,6 +874,15 @@ export function ProductForm({
                     syncImagesAndPhotoRows(
                       [...watchedImages, { url }],
                       [...photoStockRows, [{ variant: "", stock: undefined }]],
+                    );
+                  }}
+                  onMultiChange={(urls) => {
+                    const existing = new Set(watchedImages.map((i) => i.url));
+                    const addedUrls = urls.filter((u) => u && !existing.has(u));
+                    if (addedUrls.length === 0) return;
+                    syncImagesAndPhotoRows(
+                      [...watchedImages, ...addedUrls.map((url) => ({ url }))],
+                      [...photoStockRows, ...addedUrls.map(() => [{ variant: "", stock: undefined }])],
                     );
                   }}
                   nameHint={form.watch("title")}

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Trash2 } from "lucide-react";
+import { ChevronDown, Loader2, Plus, Trash2 } from "lucide-react";
 import type { Service } from "@prisma/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NumberInput } from "@/components/shared/number-input";
 import { ImageUploader } from "@/components/shared/image-uploader";
 import { handleActionResult } from "@/lib/form-feedback";
@@ -23,6 +22,203 @@ import type { Lang } from "@/lib/i18n";
 import { parseProductImages } from "@/lib/product-variants";
 import { serviceSchema, type ServiceInput } from "@/lib/validations/service";
 import { createServiceAction, updateServiceAction } from "@/server/actions/services";
+
+interface PackageRow {
+  label: string;
+  amount: string;
+}
+
+function parsePackagesString(raw: string): PackageRow[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  return trimmed
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((seg) => {
+      const idx = seg.indexOf(":");
+      if (idx === -1) return { label: seg, amount: "" };
+      const label = seg.slice(0, idx).trim();
+      const amount = seg.slice(idx + 1).replace(/[^\d]/g, "");
+      return { label, amount };
+    });
+}
+
+function serializePackages(rows: PackageRow[]): string {
+  return rows
+    .map((r) => ({ label: r.label.trim(), amount: r.amount.trim() }))
+    .filter((r) => r.label || r.amount)
+    .map((r) => (r.amount ? `${r.label}: ${r.amount}` : r.label))
+    .join(" | ");
+}
+
+function CategoryCombobox({
+  value,
+  onChange,
+  suggestions,
+  bn,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  suggestions: string[];
+  bn: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function onDocClick(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const query = value.trim().toLowerCase();
+  const filtered = suggestions.filter((s) => !query || s.toLowerCase().includes(query));
+  const exactExists = suggestions.some((s) => s.toLowerCase() === query);
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <div className="relative">
+        <Input
+          value={value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          placeholder={bn ? "যেমন: হোম সার্ভিস, কনসাল্টেশন (বা নিচে থেকে বেছে নিন)" : "e.g. Home Service, Consultation (or pick)"}
+          className="pr-9"
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => setOpen((o) => !o)}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white"
+          aria-label={bn ? "ক্যাটাগরি তালিকা" : "Toggle category suggestions"}
+        >
+          <ChevronDown className="h-4 w-4" />
+        </button>
+      </div>
+
+      {open && (filtered.length > 0 || (query && !exactExists)) && (
+        <div className="scrollbar-thin absolute z-50 mt-1.5 max-h-48 w-full overflow-y-auto rounded-xl border border-white/10 bg-[#0f1322] p-1 shadow-elevated">
+          {filtered.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(item);
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-200 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
+              <span>{item}</span>
+              {item.toLowerCase() === query && <span className="text-[10px] text-indigo-300">✓</span>}
+            </button>
+          ))}
+          {query && !exactExists && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(value.trim());
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-500/15"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {bn ? `নতুন ক্যাটাগরি যোগ করুন: “${value.trim()}”` : `Use new category: “${value.trim()}”`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PackagesBuilder({
+  value,
+  onChange,
+  bn,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  bn: boolean;
+}) {
+  const [rows, setRows] = useState<PackageRow[]>(() => {
+    const parsed = parsePackagesString(value);
+    return parsed.length > 0 ? parsed : [{ label: "", amount: "" }];
+  });
+
+  function commitRows(nextRows: PackageRow[]) {
+    setRows(nextRows);
+    onChange(serializePackages(nextRows));
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {rows.map((row, idx) => (
+        <div key={idx} className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5">
+          <Input
+            value={row.label}
+            onChange={(e) => {
+              const next = rows.map((r, i) => (i === idx ? { ...r, label: e.target.value } : r));
+              commitRows(next);
+            }}
+            placeholder={bn ? "Label (যেমন: Basic, Standard)" : "Label (e.g. Basic, Standard)"}
+            className="h-9 flex-1 text-xs"
+          />
+          <NumberInput
+            min={0}
+            value={row.amount ? Number(row.amount) : Number.NaN}
+            onChange={(val) => {
+              const next = rows.map((r, i) =>
+                i === idx ? { ...r, amount: Number.isFinite(val) ? String(Math.max(0, Math.floor(val))) : "" } : r,
+              );
+              commitRows(next);
+            }}
+            placeholder={bn ? "দাম (৳)" : "Amount (৳)"}
+            className="h-9 w-32 shrink-0 text-xs"
+          />
+          {(rows.length > 1 || row.label || row.amount) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                if (rows.length === 1) {
+                  commitRows([{ label: "", amount: "" }]);
+                } else {
+                  commitRows(rows.filter((_, i) => i !== idx));
+                }
+              }}
+              className="h-9 w-8 shrink-0 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"
+              aria-label={bn ? "প্যাকেজ মুছুন" : "Remove package"}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      ))}
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-full gap-1.5 border-dashed border-white/15 bg-white/[0.02] text-xs text-slate-300 hover:bg-white/[0.05] hover:text-white"
+        onClick={() => commitRows([...rows, { label: "", amount: "" }])}
+      >
+        <Plus className="h-3.5 w-3.5" />
+        {bn ? "আরেকটি প্যাকেজ যোগ করুন" : "Add another package"}
+      </Button>
+    </div>
+  );
+}
 
 function toFormValues(service?: Service): ServiceInput {
   const images = parseProductImages(service).map(({ url, variant }) => ({ url, ...(variant ? { variant } : {}) }));
@@ -53,7 +249,6 @@ export function ServiceForm({
   const bn = lang === "bn";
   const router = useRouter();
   const [confirmRemoveIdx, setConfirmRemoveIdx] = useState<number | null>(null);
-  const [customCategory, setCustomCategory] = useState(false);
 
   const form = useForm<ServiceInput>({
     resolver: zodResolver(serviceSchema),
@@ -62,8 +257,19 @@ export function ServiceForm({
   });
 
   const watchedImages = form.watch("images") ?? [];
-  const categoryVal = form.watch("category") ?? "";
-  const showCustomCategory = customCategory || (Boolean(categoryVal) && !existingCategories.includes(categoryVal));
+  const watchedPackages = form.watch("packages") ?? "";
+  const pkgPrices = parsePackagesString(watchedPackages)
+    .filter((p) => p.amount !== "")
+    .map((p) => Number(p.amount))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  const hasPackagePrices = pkgPrices.length > 0;
+  const minPackagePrice = hasPackagePrices ? Math.min(...pkgPrices) : null;
+
+  useEffect(() => {
+    if (minPackagePrice !== null && form.getValues("price") !== minPackagePrice) {
+      form.setValue("price", minPackagePrice, { shouldValidate: true });
+    }
+  }, [minPackagePrice, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     const res = await withTopLoader(() =>
@@ -105,54 +311,15 @@ export function ServiceForm({
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "ক্যাটাগরি (ঐচ্ছিক)" : "Category (optional)"}</FormLabel>
-                      {existingCategories.length > 0 && !showCustomCategory ? (
-                        <Select
-                          value={field.value || "__NONE__"}
-                          onValueChange={(v) => {
-                            if (v === "__CUSTOM__") {
-                              setCustomCategory(true);
-                              field.onChange("");
-                            } else {
-                              field.onChange(v === "__NONE__" ? "" : v);
-                            }
-                          }}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={bn ? "ক্যাটাগরি বেছে নিন" : "Choose category"} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="__NONE__">{bn ? "কোনো ক্যাটাগরি নেই" : "No category"}</SelectItem>
-                            {existingCategories.map((c) => (
-                              <SelectItem key={c} value={c}>
-                                {c}
-                              </SelectItem>
-                            ))}
-                            <SelectItem value="__CUSTOM__">{bn ? "+ নতুন ক্যাটাগরি লিখুন" : "+ Add new category"}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <div className="flex gap-2">
-                          <FormControl>
-                            <Input placeholder={bn ? "যেমন: হোম সার্ভিস, কনসাল্টেশন" : "e.g. Home Service, Consultation"} {...field} />
-                          </FormControl>
-                          {existingCategories.length > 0 && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setCustomCategory(false);
-                                field.onChange("");
-                              }}
-                            >
-                              {bn ? "তালিকা" : "List"}
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      <FormLabel>{bn ? "ক্যাটাগরি" : "Category"}</FormLabel>
+                      <FormControl>
+                        <CategoryCombobox
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          suggestions={existingCategories}
+                          bn={bn}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -166,7 +333,15 @@ export function ServiceForm({
                       <FormItem>
                         <FormLabel>{bn ? "ফি / দাম (৳)" : "Fee / Price (BDT)"}</FormLabel>
                         <FormControl>
-                          <NumberInput min={0} value={field.value} onChange={field.onChange} placeholder="500" />
+                          {hasPackagePrices ? (
+                            <Input
+                              disabled
+                              value=""
+                              placeholder={bn ? "প্যাকেজ থেকে দাম নেবে" : "Taken from packages"}
+                            />
+                          ) : (
+                            <NumberInput min={0} value={field.value} onChange={field.onChange} placeholder="500" />
+                          )}
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -177,7 +352,7 @@ export function ServiceForm({
                     name="duration"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "সময়কাল (ঐচ্ছিক)" : "Duration (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "সময়কাল" : "Duration"}</FormLabel>
                         <FormControl>
                           <Input placeholder={bn ? "যেমন: ৪৫ মিনিট / ৩ দিন" : "e.g. 45 mins / 3 days"} {...field} />
                         </FormControl>
@@ -192,18 +367,10 @@ export function ServiceForm({
                   name="packages"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "প্যাকেজ / টায়ার (ঐচ্ছিক)" : "Packages / Tiers (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "প্যাকেজ" : "Packages"}</FormLabel>
                       <FormControl>
-                        <Input
-                          placeholder={bn ? "যেমন: Basic: ৳500 | Standard: ৳1200 | Premium: ৳2500" : "e.g. Basic: 500 | Standard: 1200 | Premium: 2500"}
-                          {...field}
-                        />
+                        <PackagesBuilder value={field.value ?? ""} onChange={field.onChange} bn={bn} />
                       </FormControl>
-                      <FormDescription>
-                        {bn
-                          ? "একাধিক প্যাকেজ থাকলে | দিয়ে আলাদা করে লিখুন — AI কাস্টমারকে এগুলো জানাবে।"
-                          : "Separate multiple tiers with | so the AI can quote package options."}
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -300,11 +467,20 @@ export function ServiceForm({
                   key={`svc-uploader-${watchedImages.length}`}
                   kind="product"
                   lang={lang}
+                  multiple
                   value=""
                   onChange={(url) => {
                     if (!url) return;
                     if (watchedImages.some((i) => i.url === url)) return;
                     const next = [...watchedImages, { url }];
+                    form.setValue("images", next, { shouldValidate: true });
+                    form.setValue("imageUrl", next[0]?.url ?? "", { shouldValidate: true });
+                  }}
+                  onMultiChange={(urls) => {
+                    const existing = new Set(watchedImages.map((i) => i.url));
+                    const added = urls.filter((u) => u && !existing.has(u)).map((url) => ({ url }));
+                    if (added.length === 0) return;
+                    const next = [...watchedImages, ...added];
                     form.setValue("images", next, { shouldValidate: true });
                     form.setValue("imageUrl", next[0]?.url ?? "", { shouldValidate: true });
                   }}

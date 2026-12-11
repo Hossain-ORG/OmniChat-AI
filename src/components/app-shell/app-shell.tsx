@@ -82,8 +82,8 @@ const MERCHANT_NAV: NavSection[] = [
       { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, badgeKey: "unrepliedComments", tint: "from-[#8b5cff] to-[#d946ef]" },
       { href: "/dashboard/orders", key: "orders", icon: ReceiptText, badgeKey: "unseenOrders", scope: "products", tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/dashboard/products", key: "products", icon: Package, scope: "products", tint: "from-[#f59e0b] to-[#ff7a45]" },
-      { href: "/dashboard/bookings", key: "bookings", icon: CalendarCheck2, badgeKey: "unseenBookings", scope: "services", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/dashboard/services", key: "services", icon: Briefcase, scope: "services", tint: "from-[#0ea5e9] to-[#8b5cff]" },
+      { href: "/dashboard/bookings", key: "bookings", icon: CalendarCheck2, badgeKey: "unseenBookings", scope: "services", tint: "from-[#10b981] to-[#0ea5e9]" },
     ],
   },
   {

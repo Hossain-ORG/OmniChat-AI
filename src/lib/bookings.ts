@@ -59,6 +59,28 @@ function findMatchingService(services: Service[], serviceId?: string | null, ser
   return null;
 }
 
+function resolvePackagePrice(packagesRaw: string | null, packageName?: string | null): number | null {
+  if (!packagesRaw || !packageName?.trim()) return null;
+  const q = packageName.trim().toLowerCase();
+  const segments = packagesRaw
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const seg of segments) {
+    const colonIdx = seg.indexOf(":");
+    if (colonIdx === -1) continue;
+    const label = seg.slice(0, colonIdx).trim().toLowerCase();
+    const rawAmount = seg.slice(colonIdx + 1).replace(/[^\d]/g, "");
+    if (!label || !rawAmount) continue;
+    if (label === q || label.includes(q) || q.includes(label)) {
+      const parsed = Number.parseInt(rawAmount, 10);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+  }
+  return null;
+}
+
 export async function createBookingFromAi(params: {
   workspace: Workspace;
   conversationId: string;
@@ -141,6 +163,7 @@ export async function createBookingFromAi(params: {
     select: { bookingNumber: true },
   });
   const nextNumber = (last?.bookingNumber ?? 0) + 1;
+  const effectivePrice = resolvePackagePrice(matched.packages, args.packageName) ?? matched.price;
 
   const created = await prisma.booking.create({
     data: {
@@ -151,7 +174,7 @@ export async function createBookingFromAi(params: {
       channelType: params.channelType,
       serviceTitle: matched.title,
       packageName: args.packageName?.trim() || null,
-      price: matched.price,
+      price: effectivePrice,
       customerName: args.customerName.trim(),
       phone: normalizedPhone,
       location: args.location?.trim() || null,

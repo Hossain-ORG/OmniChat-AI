@@ -13,6 +13,8 @@ export type ImageUploaderKind = "product" | "workspace" | "avatar";
 interface ImageUploaderProps {
   value: string;
   onChange: (url: string) => void;
+  onMultiChange?: (urls: string[]) => void;
+  multiple?: boolean;
   kind: ImageUploaderKind;
   /** The original URL saved in DB so we don't delete it until the form is actually saved. */
   savedUrl?: string | null;
@@ -33,6 +35,8 @@ const ASPECT_RATIO: Record<AspectPreset, number> = {
 export function ImageUploader({
   value,
   onChange,
+  onMultiChange,
+  multiple = false,
   kind,
   savedUrl,
   lockSquare = false,
@@ -140,6 +144,77 @@ export function ImageUploader({
     }
   }
 
+  async function uploadMultipleFiles(files: File[]) {
+    const valid = files.filter((f) => {
+      if (!f.type.startsWith("image/")) {
+        toast.error(bn ? `${f.name}: অনুগ্রহ করে একটি ইমেজ ফাইল সিলেক্ট করুন।` : `${f.name}: Please select an image file.`);
+        return false;
+      }
+      if (f.size > 10 * 1024 * 1024) {
+        toast.error(bn ? `${f.name}: ছবির সাইজ ১০ MB-এর কম হতে হবে।` : `${f.name}: Image must be under 10 MB.`);
+        return false;
+      }
+      return true;
+    });
+    if (valid.length === 0) return;
+
+    setUploadMode("original");
+    try {
+      const results = await Promise.allSettled(
+        valid.map(async (file) => {
+          const fd = new FormData();
+          fd.append("file", file, file.name);
+          fd.append("kind", kind);
+          if (nameHint?.trim()) {
+            fd.append("nameHint", nameHint.trim());
+          }
+          const res = await fetch("/api/upload", { method: "POST", body: fd });
+          const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+          if (!res.ok || !data.url) {
+            throw new Error(data.error ?? "Upload failed");
+          }
+          unsavedUploadsRef.current.add(data.url);
+          return data.url;
+        }),
+      );
+
+      const urls = results
+        .filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled")
+        .map((r) => r.value);
+      const failedCount = results.length - urls.length;
+
+      if (urls.length > 0) {
+        if (onMultiChange) {
+          onMultiChange(urls);
+        } else {
+          urls.forEach((u) => onChange(u));
+        }
+        toast.success(
+          bn ? `${urls.length}টি ছবি আপলোড হয়েছে!` : `${urls.length} photo${urls.length > 1 ? "s" : ""} uploaded!`,
+        );
+      }
+      if (failedCount > 0) {
+        toast.error(
+          bn
+            ? `${failedCount}টি ছবি আপলোড করা যায়নি।`
+            : `Could not upload ${failedCount} image${failedCount > 1 ? "s" : ""}.`,
+        );
+      }
+    } finally {
+      setUploadMode(null);
+    }
+  }
+
+  function handleSelectedFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    if (multiple && files.length > 1) {
+      void uploadMultipleFiles(files);
+      return;
+    }
+    openCropper(files[0]);
+  }
+
   async function handleCropAndUpload() {
     if (!sourceUrl || !imgDims || !sourceFile) return;
     const img = new Image();
@@ -205,11 +280,12 @@ export function ImageUploader({
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        multiple={multiple}
         className="hidden"
         onChange={(e) => {
-          const f = e.target.files?.[0];
+          const files = e.target.files;
+          handleSelectedFiles(files);
           e.target.value = "";
-          if (f) openCropper(f);
         }}
       />
 
@@ -252,8 +328,7 @@ export function ImageUploader({
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            const f = e.dataTransfer.files?.[0];
-            if (f) openCropper(f);
+            handleSelectedFiles(e.dataTransfer.files);
           }}
           className="flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/20 bg-white/[0.02] px-4 py-5 text-center transition-colors hover:border-indigo-500/50 hover:bg-white/[0.04] disabled:opacity-50"
         >

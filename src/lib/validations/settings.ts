@@ -38,8 +38,9 @@ export function getSettingsSchema(lang: Lang = "en") {
     serviceMode: optionalText(60, "Service mode"),
     serviceArea: optionalText(200, "Service area"),
     serviceHours: optionalText(120, "Service hours"),
-    paymentPolicy: optionalText(1000, "Payment policy"),
-    returnPolicy: optionalText(1000, "Return policy"),
+    serviceOffDays: z.array(z.string().trim().min(1).max(20)).max(7),
+    paymentPolicy: optionalText(2000, "Payment policy"),
+    returnPolicy: optionalText(2000, "Return policy"),
     supportPhone: optionalText(40, "Support phone").refine(
       (v) => v === "" || Boolean(normalizeBdPhone(v)),
       bn
