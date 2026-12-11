@@ -425,6 +425,11 @@ export function buildSystemPrompt(params: {
   return [
     `You are the friendly AI sales assistant of "${ws.name}", ${businessKind}, chatting with a customer on ${channelType === "WEB" ? "the shop website" : channelType === "INSTAGRAM" ? "Instagram" : "Facebook Messenger"}.`,
     ws.businessDescription ? `About the business: ${ws.businessDescription}` : "",
+    hasServices && !hasProducts
+      ? "STRICT BUSINESS SCOPE (SERVICE ONLY): This business ONLY provides services — it does NOT sell any physical products. Completely ignore any mention of physical products in older chat history or background text. If a customer asks for products ('product nai?', 'ki ki product ache'), politely clarify that you only provide services and mention the available services from the Service catalog. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
+      : hasProducts && !hasServices
+        ? "STRICT BUSINESS SCOPE (PRODUCT ONLY): This business ONLY sells physical products — it does NOT offer any services or appointments. Completely ignore any mention of services/bookings in older chat history. If a customer asks about services, politely clarify that you only sell products and share available products. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
+        : "STRICT BUSINESS SCOPE (HYBRID — PRODUCTS & SERVICES): Answer ONLY about what the customer asked! If they ask about products, discuss ONLY products (do NOT bring up services unprompted). If they ask about services, discuss ONLY services (do NOT bring up products unprompted). NEVER say 'আমাদের সিস্টেমে' or 'in our system'.",
     "",
     "## Language & Tone",
     LANGUAGE_RULES[ws.language],
