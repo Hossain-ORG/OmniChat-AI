@@ -51,6 +51,8 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
+  const hasLoadedRef = useRef(false);
+  const sendingRef = useRef(false);
   const seenReplyIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
 
@@ -114,11 +116,13 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   );
 
   const loadMessages = useCallback(async (showSpinner = false, markRead = false) => {
+    if (sendingRef.current) return;
     if (showSpinner) setLoading(true);
     try {
       const res = await fetch(`/api/support${markRead ? "?markRead=1" : ""}`, { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok || sendingRef.current) return;
       const data = (await res.json()) as { needsAdmin: boolean; unreadByUser?: number; messages: SupportMsg[] };
+      hasLoadedRef.current = true;
       setNeedsAdmin(data.needsAdmin);
       setMessages(data.messages);
       notifyIncoming(data.messages);
@@ -135,7 +139,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   useEffect(() => {
     if (open) {
       setUnreadCount(0);
-      void loadMessages(messages.length === 0, true);
+      void loadMessages(!hasLoadedRef.current, true);
     } else {
       void loadMessages(false, false);
     }
@@ -152,7 +156,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [open, loadMessages, messages.length]);
+  }, [open, loadMessages]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -167,6 +171,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
     if (!text || sending) return;
 
     const tempId = `temp-${Date.now()}`;
+    sendingRef.current = true;
     setMessages((prev) => [
       ...prev,
       { id: tempId, role: "USER", content: text, createdAt: new Date().toISOString() },
@@ -193,6 +198,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
         setUnreadCount(data.unreadByUser ?? 1);
       }
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -278,7 +284,16 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
                           ? bn
                             ? "সুপার অ্যাডমিন"
                             : "Super Admin"
-                          : "AI"}
+                          : bn
+                            ? "AI অ্যাসিস্ট্যান্ট"
+                            : "AI Assistant"}
+                      {" · "}
+                      {new Date(m.createdAt).toLocaleString(bn ? "bn-BD" : "en-US", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
                     </span>
                   </div>
                 );

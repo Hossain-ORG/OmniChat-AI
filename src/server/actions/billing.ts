@@ -41,6 +41,7 @@ export async function saveBillingSettingsAction(input: unknown): Promise<ActionR
 
   revalidatePath("/admin/billing");
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   return {
     ok: true,
     message: bn ? "বিকাশ পেমেন্ট নম্বর সেভ হয়েছে" : "bKash payment number saved",
@@ -97,6 +98,7 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
   revalidatePath("/admin/settings");
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   return {
     ok: true,
     message: bn ? "সাপোর্ট ও যোগাযোগের তথ্য সেভ হয়েছে" : "Support contact settings saved",
@@ -125,6 +127,7 @@ export async function upsertCreditPackageAction(input: unknown): Promise<ActionR
 
   revalidatePath("/admin/billing");
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   return {
     ok: true,
     message: id
@@ -148,6 +151,7 @@ export async function deleteCreditPackageAction(idInput: unknown): Promise<Actio
   await prisma.creditPackage.delete({ where: { id: parsed.data } });
   revalidatePath("/admin/billing");
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   return {
     ok: true,
     message: bn ? "প্যাকেজ মুছে ফেলা হয়েছে" : "Package deleted",
@@ -214,6 +218,7 @@ export async function submitTopupRequestAction(input: unknown): Promise<ActionRe
   });
 
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   revalidatePath("/admin/topups");
   revalidatePath("/admin/billing");
   return {
@@ -293,6 +298,7 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
   revalidatePath("/admin/topups");
   revalidatePath("/admin/billing");
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   return {
     ok: true,
     message:
@@ -330,6 +336,7 @@ export async function cancelTopupRequestAction(idInput: unknown): Promise<Action
   }
 
   revalidatePath("/dashboard/credits");
+  revalidatePath("/dashboard/topup");
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/topups");
   return {

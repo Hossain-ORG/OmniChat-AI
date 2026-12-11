@@ -29,7 +29,7 @@ export async function runSupportAi(params: {
   workspaceName: string;
   userName: string;
 }): Promise<{ reply: string; handover: boolean; handoverReason?: string }> {
-  const [setting, packages, history] = await Promise.all([
+  const [setting, packages, history, thread] = await Promise.all([
     prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
     prisma.creditPackage.findMany({
       where: { isActive: true },
@@ -41,7 +41,35 @@ export async function runSupportAi(params: {
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
+    prisma.supportThread.findUnique({
+      where: { id: params.threadId },
+      select: {
+        workspace: {
+          select: {
+            freeCredits: true,
+            paidCredits: true,
+            status: true,
+            aiEnabled: true,
+            _count: { select: { products: true, channels: true, orders: true } },
+            topupRequests: {
+              orderBy: { createdAt: "desc" },
+              take: 3,
+              select: { packageName: true, amountBdt: true, credits: true, status: true, transactionId: true },
+            },
+          },
+        },
+      },
+    }),
   ]);
+
+  const ws = thread?.workspace;
+  const totalCredits = ws ? ws.freeCredits + ws.paidCredits : null;
+  const recentTopupsText =
+    ws && ws.topupRequests.length > 0
+      ? ws.topupRequests
+          .map((t) => `${t.packageName} (${t.amountBdt} BDT / +${t.credits} credits, TrxID: ${t.transactionId}) -> ${t.status}`)
+          .join("; ")
+      : "None";
 
   const orderedHistory = history.reverse();
   const packageText =
@@ -62,19 +90,32 @@ export async function runSupportAi(params: {
   const systemPrompt = `You are the helpful Platform Support AI for OmniChat AI (a multi-channel AI sales & inbox automation SaaS for e-commerce/f-commerce merchants in Bangladesh).
 You are chatting with merchant "${params.userName}" from workspace "${params.workspaceName}".
 
-Language rule:
-- Always reply in the same language/style the merchant uses (Bangla in Bengali script, Banglish if they write Banglish, or English if they write English). Keep replies concise, friendly, and clear.
+Language & brevity rule:
+- Always reply in the same language/style the merchant uses (Bangla in Bengali script, Banglish if they write Banglish, or English if they write English).
+- ALWAYS keep replies short, direct, and friendly — strictly 1 to 3 short sentences max. Never write long multi-paragraph explanations or extra fluff unless the merchant specifically asks for detailed steps.
 
 Built-in platform knowledge:
 - Channels: Facebook Messenger & Instagram (connected via Facebook OAuth in /dashboard/channels; Instagram must be linked to the Facebook Page), plus Website Chat Widget.
 - Inbox & AI: AI automatically replies to customer DMs, processes images & voice messages, shows product cards, and books orders. Merchants can pause AI per chat ("AI অটো-রিপ্লাই") and reply manually with text, images, or emojis.
 - Comments: Auto-replies publicly on Facebook/Instagram post comments and sends a private DM.
-- Products: Supports manual add/edit and bulk import via CSV/Excel (.xlsx/.xls/.csv) in /dashboard/products.
+- Products: Supports manual add/edit (with multi-image & variant-wise stock) and bulk import via CSV/Excel (.xlsx/.xls/.csv) in /dashboard/products.
 - Credits: Text reply = 1 credit, Image processing = 2 credits, Voice message = 3 credits (Voice + Image = 4).
-- Billing & Top-up: Merchants can buy credits in /dashboard/credits by doing bKash Send Money to ${setting?.bkashNumber ?? "(not configured yet)"} and submitting the Transaction ID (TrxID). Super Admin verifies & approves it.
+- Billing & Top-up: Merchants can buy credits in /dashboard/topup by doing bKash Send Money to ${setting?.bkashNumber ?? "(not configured yet)"} and submitting the Transaction ID (TrxID). Credit usage & history is in /dashboard/credits. Super Admin verifies & approves top-ups.
+- Announcements: Platform updates, new features, bug fixes & maintenance notices are in /dashboard/announcements.
 - Active Credit Packages:
 ${packageText}
 ${contactLines ? `- Platform Support Contacts: ${contactLines}` : ""}
+
+${
+  ws
+    ? `Live Workspace Account Info (use this to directly answer questions about their credits, status, products, orders, or recent top-ups):
+- Total Remaining Credits: ${totalCredits} (Free: ${ws.freeCredits}, Paid: ${ws.paidCredits})
+- Workspace Status: ${ws.status} | AI Auto-Reply: ${ws.aiEnabled ? "Enabled" : "Paused"}
+- Products: ${ws._count.products} | Connected Channels: ${ws._count.channels} | Total Orders: ${ws._count.orders}
+- Recent Top-up Requests: ${recentTopupsText}
+`
+    : ""
+}
 
 ${setting?.supportAiPrompt?.trim() ? `Custom instructions from Super Admin (ALWAYS follow these):\n${setting.supportAiPrompt.trim()}\n` : ""}
 Handover rule:
@@ -95,7 +136,7 @@ Handover rule:
     tools: SUPPORT_TOOLS,
     tool_choice: "auto",
     temperature: 0.4,
-    max_tokens: 500,
+    max_tokens: 220,
   });
 
   const choice = completion.choices[0]?.message;

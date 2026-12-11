@@ -24,7 +24,6 @@ import {
   Package,
   Phone,
   Plug,
-  Plus,
   ReceiptText,
   Send,
   Settings,
@@ -51,7 +50,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { DICTS, localDigits, type Dict, type Lang } from "@/lib/i18n";
 import { cn, initials } from "@/lib/utils";
 import { logoutAction } from "@/server/actions/auth";
-import { addTestCreditsAction } from "@/server/actions/channels";
 import { setLanguageAction } from "@/server/actions/lang";
 
 type NavKey = keyof Dict["nav"];
@@ -86,6 +84,7 @@ const MERCHANT_NAV: NavSection[] = [
     key: "sectionManage",
     items: [
       { href: "/dashboard/channels", key: "channels", icon: Plug, tint: "from-[#1a7bff] to-[#8b5cff]" },
+      { href: "/dashboard/topup", key: "topup", icon: Wallet, tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/dashboard/credits", key: "credits", icon: Coins, tint: "from-[#f59e0b] to-[#ff4f8b]" },
       { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
       { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#8b5cff]" },
@@ -145,7 +144,6 @@ interface AppShellProps {
   pendingTopups?: number;
   pendingSupport?: number;
   lang: Lang;
-  allowTestCredits?: boolean;
   children: ReactNode;
 }
 
@@ -371,10 +369,8 @@ function LanguageToggle({ lang }: { lang: Lang }) {
   );
 }
 
-function CreditsMenu({ workspace, lang, allowTestCredits }: { workspace: ShellWorkspace; lang: Lang; allowTestCredits?: boolean }) {
+function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lang }) {
   const t = DICTS[lang];
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
   const total = workspace.freeCredits + workspace.paidCredits;
   const freePct = total > 0 ? Math.round((workspace.freeCredits / total) * 100) : 0;
   const fmt = (n: number) => localDigits(n.toLocaleString("en-US"), lang);
@@ -419,22 +415,6 @@ function CreditsMenu({ workspace, lang, allowTestCredits }: { workspace: ShellWo
             <CreditCard /> {t.bar.viewLedger}
           </Link>
         </DropdownMenuItem>
-        {allowTestCredits && (
-          <DropdownMenuItem
-            disabled={pending}
-            onSelect={(e) => {
-              e.preventDefault();
-              startTransition(async () => {
-                const res = await addTestCreditsAction();
-                if (res.ok) toast.success(res.message ?? "Credits added");
-                else toast.error(res.message);
-                router.refresh();
-              });
-            }}
-          >
-            <Plus /> {t.bar.addTest}
-          </DropdownMenuItem>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -512,7 +492,7 @@ function TopBar(
     onAiOrderCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, lang, allowTestCredits, onMenu, onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated } = props;
+  const { variant, user, workspace, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -555,7 +535,7 @@ function TopBar(
               onAiOrderCreated={onAiOrderCreated}
             />
           )}
-          {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} allowTestCredits={allowTestCredits} />}
+          {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} />}
           <AccountMenu user={user} variant={variant} lang={lang} />
         </div>
       </div>

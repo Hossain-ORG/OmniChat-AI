@@ -4,11 +4,8 @@ import { AlertTriangle, Ban, Megaphone, PowerOff } from "lucide-react";
 import { requireWorkspace, isSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
-import { env } from "@/lib/env";
 import { getI18n } from "@/lib/i18n-server";
-import { addTestCreditsAction } from "@/server/actions/channels";
 import { AppShell } from "@/components/app-shell/app-shell";
-import { ActionButton } from "@/components/shared/action-button";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +61,6 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <AppShell
       variant="merchant"
       lang={lang}
-      allowTestCredits={env.allowTestCredits}
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
       workspace={{ name: workspace.name, logoUrl: workspace.logoUrl, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
       supportContact={billingSetting}
@@ -90,11 +86,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           tone="red"
           icon={<AlertTriangle />}
           action={
-            env.allowTestCredits ? (
-              <ActionButton action={addTestCreditsAction} payload={undefined} variant="destructive">
-                {t.bar.addTest}
-              </ActionButton>
-            ) : undefined
+            <Button asChild size="sm" variant="destructive">
+              <Link href="/dashboard/topup">{lang === "bn" ? "টপ-আপ করুন" : "Top up"}</Link>
+            </Button>
           }
         >
           <strong>{t.banner.noCredits}</strong> {t.banner.noCreditsBody}

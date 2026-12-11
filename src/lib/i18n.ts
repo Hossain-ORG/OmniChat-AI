@@ -4,7 +4,7 @@
  */
 export type Lang = "bn" | "en";
 export const LANGS: Lang[] = ["en", "bn"];
-export const DEFAULT_LANG: Lang = "en";
+export const DEFAULT_LANG: Lang = "bn";
 export const LANG_COOKIE = "lang";
 
 export function isLang(v: unknown): v is Lang {
@@ -20,7 +20,8 @@ const en = {
     products: "Products",
     channels: "Channels",
     settings: "Business settings",
-    credits: "Credits",
+    topup: "Top-up",
+    credits: "Credit history",
     announcements: "Announcements",
     account: "Account",
     adminOverview: "Platform overview",
@@ -187,7 +188,8 @@ const bn: Dict = {
     products: "প্রোডাক্ট",
     channels: "চ্যানেল",
     settings: "বিজনেস সেটিংস",
-    credits: "ক্রেডিট",
+    topup: "টপ-আপ",
+    credits: "ক্রেডিট হিস্ট্রি",
     announcements: "অ্যানাউন্সমেন্ট",
     account: "অ্যাকাউন্ট",
     adminOverview: "প্ল্যাটফর্ম ওভারভিউ",

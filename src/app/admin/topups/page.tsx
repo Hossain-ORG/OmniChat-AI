@@ -155,7 +155,6 @@ export default async function AdminTopupsPage({
                       <Link href={`/admin/workspaces/${r.workspace.id}`} className="font-medium text-white hover:underline">
                         {r.workspace.name}
                       </Link>
-                      <p className="text-xs text-muted-foreground">{r.user.name}</p>
                     </TableCell>
                     <TableCell>
                       <span className="font-mono text-xs font-semibold text-pink-300">{r.transactionId}</span>

@@ -5,8 +5,6 @@ import { revalidatePath } from "next/cache";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { clearMetaPickToken, getMetaPickPages, requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
-import { addPaidCredits } from "@/lib/credits";
-import { env } from "@/lib/env";
 import { MetaApiError, subscribePageToApp, verifyPageAccessToken, type MetaManagedPage } from "@/lib/meta";
 import { generatePublicKey } from "@/lib/tokens";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -191,17 +189,6 @@ export async function deleteChannelAction(input: unknown): Promise<ActionResult>
   if (result.count === 0) return fail(bn ? "চ্যানেল পাওয়া যায়নি" : "Channel not found (the website channel cannot be removed)");
   revalidatePath("/dashboard/channels");
   return { ok: true, message: bn ? "চ্যানেল ডিসকানেক্ট হয়েছে" : "Channel disconnected" };
-}
-
-export async function addTestCreditsAction(): Promise<ActionResult> {
-  const lang = await getLang();
-  const bn = lang === "bn";
-  if (!env.allowTestCredits) return fail(bn ? "এই সার্ভারে টেস্ট ক্রেডিট বন্ধ রয়েছে" : "Test credits are disabled on this server");
-  const { workspace } = await requireWorkspace();
-  if (workspace.status === "SUSPENDED") return fail(bn ? "এই ওয়ার্কস্পেসটি স্থগিত রয়েছে" : "This workspace is suspended");
-  await addPaidCredits(workspace.id, 100, "Test credits added from dashboard");
-  revalidatePath("/dashboard", "layout");
-  return { ok: true, message: bn ? "১০০টি টেস্ট ক্রেডিট যোগ হয়েছে" : "100 test credits added" };
 }
 
 export async function regeneratePublicKeyAction(): Promise<ActionResult> {
