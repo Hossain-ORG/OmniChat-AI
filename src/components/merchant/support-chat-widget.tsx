@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, Headset, Loader2, MessageCircle, Send, X } from "lucide-react";
+import { toast } from "sonner";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,30 @@ interface SupportMsg {
   createdAt: string;
 }
 
+function playSupportChime() {
+  if (typeof window === "undefined") return;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(987.77, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
+    setTimeout(() => void ctx.close().catch(() => undefined), 400);
+  } catch {
+    // ignore autoplay restriction
+  }
+}
+
 export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   const bn = lang === "bn";
   const [open, setOpen] = useState(false);
@@ -26,10 +51,67 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
+  const seenReplyIdsRef = useRef<Set<string>>(new Set());
+  const initializedRef = useRef(false);
 
   useEffect(() => {
     openRef.current = open;
   }, [open]);
+
+  const notifyIncoming = useCallback(
+    (incoming: SupportMsg[]) => {
+      if (!initializedRef.current) {
+        for (const m of incoming) seenReplyIdsRef.current.add(m.id);
+        initializedRef.current = true;
+        return;
+      }
+
+      const freshReplies = incoming.filter(
+        (m) => (m.role === "ADMIN" || m.role === "AI") && !seenReplyIdsRef.current.has(m.id),
+      );
+      for (const m of incoming) seenReplyIdsRef.current.add(m.id);
+
+      if (freshReplies.length > 0 && !openRef.current) {
+        const latest = freshReplies[freshReplies.length - 1];
+        const senderLabel =
+          latest.role === "ADMIN"
+            ? bn
+              ? "সুপার অ্যাডমিন থেকে নতুন মেসেজ"
+              : "New message from Super Admin"
+            : bn
+              ? "সাপোর্ট AI থেকে উত্তর এসেছে"
+              : "Reply from Support AI";
+        const preview = latest.content.replace(/[*_`]/g, "").slice(0, 90);
+
+        playSupportChime();
+        toast.info(senderLabel, {
+          description: preview,
+          action: {
+            label: bn ? "দেখুন" : "View",
+            onClick: () => setOpen(true),
+          },
+        });
+
+        if (
+          typeof Notification !== "undefined" &&
+          Notification.permission === "granted" &&
+          document.visibilityState !== "visible"
+        ) {
+          try {
+            const notif = new Notification(senderLabel, { body: preview });
+            notif.onclick = () => {
+              window.focus();
+              setOpen(true);
+              notif.close();
+            };
+          } catch {
+            // ignore notification errors
+          }
+        }
+      }
+    },
+    [bn],
+  );
 
   const loadMessages = useCallback(async (showSpinner = false, markRead = false) => {
     if (showSpinner) setLoading(true);
@@ -39,6 +121,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
       const data = (await res.json()) as { needsAdmin: boolean; unreadByUser?: number; messages: SupportMsg[] };
       setNeedsAdmin(data.needsAdmin);
       setMessages(data.messages);
+      notifyIncoming(data.messages);
       if (!openRef.current) {
         setUnreadCount(data.unreadByUser ?? 0);
       } else {
@@ -47,7 +130,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
     } finally {
       if (showSpinner) setLoading(false);
     }
-  }, []);
+  }, [notifyIncoming]);
 
   useEffect(() => {
     if (open) {
@@ -102,9 +185,11 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
       setNeedsAdmin(data.needsAdmin);
       setMessages(data.messages);
       if (openRef.current) {
+        for (const m of data.messages) seenReplyIdsRef.current.add(m.id);
         setUnreadCount(0);
         void fetch("/api/support?markRead=1", { cache: "no-store" });
       } else {
+        notifyIncoming(data.messages);
         setUnreadCount(data.unreadByUser ?? 1);
       }
     } finally {
@@ -232,7 +317,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-7 w-7" />}
         {!open && unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex min-w-[22px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d]">
+          <span className="absolute right-0 top-0 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d]">
             {localDigits(unreadCount > 99 ? "99+" : unreadCount, lang)}
           </span>
         )}

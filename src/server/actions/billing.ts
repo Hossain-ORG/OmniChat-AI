@@ -63,6 +63,8 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
   const supportAiPrompt = v.data.supportAiPrompt || null;
   const announcementText = v.data.announcementText || null;
   const announcementActive = v.data.announcementActive;
+  const parsedBudget = v.data.aiBudgetUsd ? Number(v.data.aiBudgetUsd) : null;
+  const aiBudgetUsd = parsedBudget !== null && Number.isFinite(parsedBudget) ? parsedBudget : null;
 
   await prisma.platformBillingSetting.upsert({
     where: { id: "default" },
@@ -76,6 +78,7 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
       supportAiPrompt,
       announcementText,
       announcementActive,
+      aiBudgetUsd,
     },
     update: {
       supportPhone,
@@ -86,9 +89,11 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
       supportAiPrompt,
       announcementText,
       announcementActive,
+      aiBudgetUsd,
     },
   });
 
+  revalidatePath("/admin");
   revalidatePath("/admin/settings");
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/credits");

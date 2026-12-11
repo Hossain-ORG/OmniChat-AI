@@ -500,15 +500,16 @@ export async function fetchMetaPostContext(params: {
   channelType: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   postId: string;
-}): Promise<{ caption: string | null; imageUrl: string | null }> {
+}): Promise<{ caption: string | null; imageUrl: string | null; permalink: string | null }> {
   try {
     if (params.channelType === "INSTAGRAM") {
-      const data = await graphFetch<{ caption?: string; media_url?: string; thumbnail_url?: string }>(
-        graphUrl(params.postId, params.accessToken, { fields: "caption,media_url,thumbnail_url" }),
+      const data = await graphFetch<{ caption?: string; media_url?: string; thumbnail_url?: string; permalink?: string }>(
+        graphUrl(params.postId, params.accessToken, { fields: "caption,media_url,thumbnail_url,permalink" }),
       );
       return {
         caption: data.caption?.trim() || null,
         imageUrl: data.media_url ?? data.thumbnail_url ?? null,
+        permalink: data.permalink?.trim() || null,
       };
     }
 
@@ -516,18 +517,19 @@ export async function fetchMetaPostContext(params: {
       message?: string;
       story?: string;
       full_picture?: string;
+      permalink_url?: string;
       attachments?: { data?: Array<{ title?: string; description?: string; media?: { image?: { src?: string } } }> };
     }>(
       graphUrl(params.postId, params.accessToken, {
-        fields: "message,story,full_picture,attachments{title,description,media{image{src}}}",
+        fields: "message,story,full_picture,permalink_url,attachments{title,description,media{image{src}}}",
       }),
     );
     const att = data.attachments?.data?.[0];
     const caption = [data.message, att?.title, att?.description, data.story].find((v) => v && v.trim())?.trim() ?? null;
     const imageUrl = data.full_picture ?? att?.media?.image?.src ?? null;
-    return { caption, imageUrl };
+    return { caption, imageUrl, permalink: data.permalink_url?.trim() || null };
   } catch {
-    return { caption: null, imageUrl: null };
+    return { caption: null, imageUrl: null, permalink: null };
   }
 }
 

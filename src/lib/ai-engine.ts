@@ -9,6 +9,8 @@ import { env } from "@/lib/env";
 import { createOrderFromAi } from "@/lib/orders";
 import type { MetaProductCard } from "@/lib/meta";
 import { formatMoney, formatOrderCode } from "@/lib/utils";
+import { findLinkedProductForPost } from "@/lib/post-match";
+import { findVariantImageUrls, parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { sendAiOrderCreatedNotification } from "@/lib/notifications";
 
 const MAX_TOOL_ROUNDS = 5;
@@ -138,7 +140,7 @@ export const AI_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "sendProductPhotos",
       description:
-        "Send raw product image(s) (NOT sales cards) when the customer asks for photos/pictures of a specific product they are already looking at (e.g. 'ei product er kichu photo dao', 'aro chobi dao'). Each catalog product currently has at most 1 photo; if they ask for multiple photos and only 1 exists, tell them honestly only 1 photo is available.",
+        "Send raw product image(s) (NOT sales cards) when the customer asks for photos/pictures of a specific product or a specific color/variant (e.g. 'black color er photo dao', 'aro chobi dao'). Products may have up to 4 photos, sometimes tagged by variant/color. Pass `variant` when the customer asks for a specific color or variant photo.",
       parameters: {
         type: "object",
         properties: {
@@ -146,6 +148,10 @@ export const AI_TOOLS: ChatCompletionTool[] = [
             type: "array",
             items: { type: "string" },
             description: "Product ID(s) whose raw photo should be sent",
+          },
+          variant: {
+            type: "string",
+            description: "Optional variant/color/size name (e.g. 'Black', 'Off-White') to send that specific variant's photo",
           },
         },
         required: ["productIds"],
@@ -193,8 +199,22 @@ function formatProduct(p: Product, currency: string): string {
   ];
   if (p.category) parts.push(`category: ${p.category}`);
   if (p.variants) parts.push(`variants: ${p.variants}`);
+  const vStocks = parseVariantStocks(p.variantStocks);
+  if (vStocks.length > 0) {
+    parts.push(
+      `variant stocks: ${vStocks
+        .map((v) => `${v.variant}: ${v.stock > 0 ? v.stock : "OUT OF STOCK"}`)
+        .join(", ")}`,
+    );
+  }
+  const imgs = parseProductImages(p);
+  const taggedVariants = imgs.map((i) => i.variant).filter((v): v is string => Boolean(v));
+  if (taggedVariants.length > 0) {
+    parts.push(`photo variants: ${Array.from(new Set(taggedVariants)).join(", ")}`);
+  } else if (imgs.length > 0) {
+    parts.push(`photos: ${imgs.length}`);
+  }
   if (p.description) parts.push(`details: ${p.description.replace(/\s+/g, " ").slice(0, 400)}`);
-  if (p.imageUrl) parts.push(`image: ${p.imageUrl}`);
   return `- ${parts.join(" | ")}`;
 }
 
@@ -610,13 +630,21 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             args && typeof args === "object" && "productIds" in args && Array.isArray((args as { productIds?: unknown }).productIds)
               ? ((args as { productIds: unknown[] }).productIds.filter((id): id is string => typeof id === "string"))
               : [];
+          const variantArg =
+            args && typeof args === "object" && "variant" in args && typeof (args as { variant?: unknown }).variant === "string"
+              ? (args as { variant: string }).variant.trim()
+              : undefined;
           const byId = new Map(products.map((p) => [p.id, p]));
           let sentPhotos = 0;
           for (const id of rawIds) {
             const p = byId.get(id);
-            if (p?.imageUrl && /^https?:\/\//i.test(p.imageUrl) && !imageUrls.includes(p.imageUrl)) {
-              imageUrls.push(p.imageUrl);
-              sentPhotos++;
+            if (!p) continue;
+            const urls = findVariantImageUrls(p, variantArg);
+            for (const url of urls) {
+              if (!imageUrls.includes(url)) {
+                imageUrls.push(url);
+                sentPhotos++;
+              }
             }
           }
           result = {
@@ -624,7 +652,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             photoCount: sentPhotos,
             note:
               sentPhotos > 0
-                ? `Sending ${sentPhotos} raw product photo(s). Do NOT call showProductCards.`
+                ? `Sending ${sentPhotos} raw product photo(s)${variantArg ? ` for variant "${variantArg}"` : ""}. Do NOT call showProductCards.`
                 : "This product has no photo uploaded in the catalog.",
           };
           break;
@@ -920,6 +948,8 @@ export interface CommentReplyInput {
   /** Commenter's first name (Facebook) or username (Instagram) */
   name: string | null;
   comment: string;
+  postId?: string | null;
+  postPermalink?: string | null;
   postCaption?: string | null;
   postImageUrl?: string | null;
   writePublicReply: boolean;
@@ -940,12 +970,13 @@ export interface CommentReplyResult {
  *  - inboxMessage: the full answer, sent privately to their Messenger / Instagram inbox
  */
 export async function generateCommentReplies(input: CommentReplyInput): Promise<CommentReplyResult> {
-  const { workspace, channelType, name, comment, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
+  const { workspace, channelType, name, comment, postId, postPermalink, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
   const products = await prisma.product.findMany({
     where: { workspaceId: workspace.id, isActive: true },
     orderBy: [{ stock: "desc" }, { title: "asc" }],
     take: MAX_PRODUCTS_IN_PROMPT,
   });
+  const linkedProduct = findLinkedProductForPost(products, { postId, permalink: postPermalink });
   const platform = channelType === "INSTAGRAM" ? "Instagram" : "Facebook";
   const inbox = channelType === "INSTAGRAM" ? "Instagram DM" : "Messenger inbox";
 
@@ -954,6 +985,11 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     "",
     "## COMMENT MODE (overrides the chat instructions above)",
     `Someone commented on one of the shop's ${platform} posts. You cannot call tools here and you cannot book orders from a comment.`,
+    ...(linkedProduct
+      ? [
+          `LINKED PRODUCT OVERRIDE: The merchant explicitly linked this post to the product "${linkedProduct.title}" (Price: ${formatMoney(linkedProduct.price, workspace.currency)}, Stock: ${linkedProduct.stock}${linkedProduct.variants ? `, Variants: ${linkedProduct.variants}` : ""}). Unless the commenter explicitly asks about a different product, treat this post as being specifically about "${linkedProduct.title}" and answer ONLY about it.`,
+        ]
+      : []),
     name ? `The commenter's exact first name is "${name}". ALWAYS write "${name}" in the EXACT script/spelling given (e.g. if it is English "Farjana", write "Farjana" — NEVER transliterate to "ফারজানা"; if it is Bangla "হুসাইন", write "হুসাইন").` : "The commenter's name is unknown; do not invent one.",
     "Return ONLY a JSON object with these keys:",
     '- "shouldReply": false ONLY for spam, links/ads from other sellers, abusive comments, or comments that just tag other people. true for everything else, including short ones like "price?", "dam koto", "details", "interested", emojis.',

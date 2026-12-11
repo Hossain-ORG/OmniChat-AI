@@ -124,3 +124,42 @@ export async function sendAiOrderCreatedNotification(input: {
     console.error("[notifications] Pusher ai-order trigger failed:", err);
   }
 }
+
+/**
+ * Dispatches background Web Push system notification to a merchant's subscribed devices
+ * when the Super Admin replies in Support Chat (works even if the browser tab is closed).
+ */
+export async function sendSupportReplyPushNotification(params: {
+  workspaceId: string;
+  preview: string;
+}): Promise<void> {
+  if (!ensureWebPush()) return;
+  const subs = await prisma.pushSubscription.findMany({
+    where: { workspaceId: params.workspaceId },
+    select: { id: true, endpoint: true, p256dh: true, auth: true },
+  });
+  if (subs.length === 0) return;
+
+  const payload = JSON.stringify({
+    title: "সুপার অ্যাডমিন থেকে নতুন মেসেজ",
+    body: params.preview.trim().slice(0, 140) || "সাপোর্ট চ্যাটে নতুন উত্তর এসেছে",
+    tag: `support-${params.workspaceId}`,
+    url: "/dashboard",
+  });
+
+  await Promise.all(
+    subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          payload,
+        );
+      } catch (err) {
+        const status = (err as { statusCode?: number })?.statusCode;
+        if (status === 404 || status === 410) {
+          await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => undefined);
+        }
+      }
+    }),
+  );
+}

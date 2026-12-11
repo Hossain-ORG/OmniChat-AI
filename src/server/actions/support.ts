@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSuperAdminOrNull } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
+import { sendSupportReplyPushNotification } from "@/lib/notifications";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 
 const replySchema = z.object({
@@ -47,6 +48,11 @@ export async function sendAdminSupportReplyAction(input: unknown): Promise<Actio
       },
     }),
   ]);
+
+  await sendSupportReplyPushNotification({
+    workspaceId: thread.workspaceId,
+    preview: v.data.text,
+  }).catch(() => undefined);
 
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/support");

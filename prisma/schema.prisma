@@ -225,7 +225,12 @@ model Product {
   /// Price in whole currency units (BDT taka)
   price       Int
   stock       Int      @default(0)
-  imageUrl    String?
+  imageUrl       String?
+  /// Up to 4 images with optional variant tags: [{ url: string, variant?: string }]
+  images         Json?
+  /// Optional variant-wise stock: [{ variant: string, stock: number }]
+  variantStocks  Json?
+  linkedPostUrls String[] @default([])
   /// Free-text variants / notes, e.g. "Colors: Black, White | Warranty: 6 months"
   variants    String?
   isActive    Boolean  @default(true)
@@ -416,6 +421,7 @@ model PlatformBillingSetting {
   supportAiPrompt    String?
   announcementText   String?
   announcementActive Boolean  @default(false)
+  aiBudgetUsd        Float?
   updatedAt          DateTime @updatedAt
 }
 

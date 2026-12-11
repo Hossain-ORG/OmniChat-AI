@@ -38,6 +38,7 @@ export default async function AdminSettingsPage() {
           supportAiPrompt: setting?.supportAiPrompt ?? "",
           announcementText: setting?.announcementText ?? "",
           announcementActive: setting?.announcementActive ?? false,
+          aiBudgetUsd: setting?.aiBudgetUsd != null ? String(setting.aiBudgetUsd) : "",
         }}
       />
     </div>

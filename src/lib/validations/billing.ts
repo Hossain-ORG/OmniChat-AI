@@ -124,6 +124,12 @@ export function makeSupportSettingsSchema(lang: Lang = "en") {
       .trim()
       .max(300, bn ? "সর্বোচ্চ ৩০০ অক্ষর" : "Max 300 characters"),
     announcementActive: z.boolean(),
+    aiBudgetUsd: z
+      .string()
+      .trim()
+      .refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100000), {
+        message: bn ? "সঠিক USD পরিমাণ দিন (যেমন: 10 বা 300)" : "Enter a valid USD amount (e.g. 10 or 300)",
+      }),
   });
 }
 

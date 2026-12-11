@@ -20,10 +20,33 @@ const SAMPLE_ROWS = [
     STOCK: 20,
     VARIANTS: "Color: Off-White, Black | Size: L, XL",
     DESCRIPTION: "শীতের পোশাকে আভিজাত্য ও আধুনিকতার সমন্বয়। স্টাইলিশ রিবড ডিজাইন এবং মিনিমাল লুক আপনার দৈনন্দিন ফ্যাশনকে করে তুলবে আরও আকর্ষণীয়।",
-    IMAGEURL:
+    IMAGES:
       "https://res.cloudinary.com/y4pxyvqi/image/upload/f_auto,q_auto,c_limit,w_256/v1796869459/RFC-Gadget/products/high_neck_black_and_off_white_5eb38796.webp",
   },
 ];
+
+function parseImagesCell(raw: string, fallbackUrl: string): Array<{ url: string; variant?: string }> {
+  const list: Array<{ url: string; variant?: string }> = [];
+  const entries = raw
+    .split(/[\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const entry of entries) {
+    const match = entry.match(/^(https?:\/\/\S+?)(?:\s*\(([^)]+)\))?$/i);
+    if (!match) continue;
+    const url = match[1].trim();
+    const variant = match[2]?.trim() || undefined;
+    if (!list.some((x) => x.url === url)) {
+      list.push({ url, ...(variant ? { variant } : {}) });
+    }
+  }
+
+  if (list.length === 0 && /^https?:\/\/\S+\.\S+$/i.test(fallbackUrl)) {
+    list.push({ url: fallbackUrl });
+  }
+  return list;
+}
 
 function pickCell(row: Record<string, unknown>, keys: string[]): string {
   const entries = Object.entries(row);
@@ -53,6 +76,10 @@ function parseSpreadsheetRows(buffer: ArrayBuffer): ProductInput[] {
     const variants = pickCell(row, ["variants", "variant", "variants / notes", "options", "ভ্যারিয়েন্ট"]);
     const description = pickCell(row, ["description", "details", "বিবরণ"]);
     const imageUrl = pickCell(row, ["imageurl", "image_url", "image", "photo", "ছবি"]);
+    const imagesRaw = pickCell(row, ["images", "photos", "gallery", "image_list", "ছবিসমূহ", "সব ছবি"]);
+
+    const images = parseImagesCell(imagesRaw, imageUrl);
+    const effectiveImageUrl = images[0]?.url ?? imageUrl;
 
     parsed.push({
       title,
@@ -61,7 +88,8 @@ function parseSpreadsheetRows(buffer: ArrayBuffer): ProductInput[] {
       stock: Math.max(0, Math.round(Number(stockRaw) || 0)),
       variants,
       description,
-      imageUrl,
+      imageUrl: effectiveImageUrl,
+      ...(images.length > 0 ? { images } : {}),
       isActive: true,
     });
   }
@@ -104,7 +132,7 @@ export function CsvImportDialog({ lang = "en" }: { lang?: Lang }) {
       { header: "STOCK", key: "STOCK", width: 12 },
       { header: "VARIANTS", key: "VARIANTS", width: 36 },
       { header: "DESCRIPTION", key: "DESCRIPTION", width: 52 },
-      { header: "IMAGEURL", key: "IMAGEURL", width: 48 },
+      { header: "IMAGES", key: "IMAGES", width: 56 },
     ];
 
     const headerRow = ws.getRow(1);

@@ -90,13 +90,15 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     try {
       const postContext = comment.postId
         ? await fetchMetaPostContext({ channelType: comment.channelType, accessToken, postId: comment.postId })
-        : { caption: null, imageUrl: null };
+        : { caption: null, imageUrl: null, permalink: null };
 
       const ai = await generateCommentReplies({
         workspace,
         channelType: comment.channelType,
         name: comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName),
         comment: comment.text,
+        postId: comment.postId,
+        postPermalink: postContext.permalink,
         postCaption: postContext.caption,
         postImageUrl: postContext.imageUrl,
         writePublicReply: aiWritesPublic,

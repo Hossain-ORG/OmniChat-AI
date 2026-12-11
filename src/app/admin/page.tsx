@@ -22,7 +22,7 @@ import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
-import { ChannelBadge, WorkspaceStatusBadge } from "@/components/shared/status-badges";
+import { WorkspaceStatusBadge } from "@/components/shared/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,8 +51,6 @@ export default async function AdminOverviewPage() {
     pendingSupportCount,
     pendingSupportThreads,
     lowCreditWorkspaces,
-    channelBreakdown,
-    recentAiErrors,
     topWorkspaces,
     msgSeries,
     orderSeries,
@@ -103,18 +101,6 @@ export default async function AdminOverviewPage() {
       orderBy: [{ freeCredits: "asc" }, { paidCredits: "asc" }],
       take: 4,
       select: { id: true, name: true, freeCredits: true, paidCredits: true },
-    }),
-    prisma.channel.groupBy({ by: ["type"], where: { isActive: true }, _count: true }),
-    prisma.message.findMany({
-      where: { role: "SYSTEM", content: { startsWith: "AI reply failed" } },
-      orderBy: { createdAt: "desc" },
-      take: 3,
-      select: {
-        id: true,
-        content: true,
-        createdAt: true,
-        workspace: { select: { id: true, name: true } },
-      },
     }),
     prisma.workspace.findMany({
       take: 5,
@@ -435,7 +421,7 @@ export default async function AdminOverviewPage() {
             <CardTitle className="flex items-center justify-between text-base">
               <span className="flex items-center gap-2">
                 <Bot className="h-4 w-4 text-emerald-400" />
-                {bn ? "AI ও চ্যানেল হেলথ" : "AI & channel health"}
+                {bn ? "AI ক্রেডিট ব্যালেন্স" : "AI credit balance"}
               </span>
               <Badge variant={systemHealth.ai.configured ? "success" : "destructive"}>
                 {systemHealth.ai.provider === "gemini" ? "Gemini" : "OpenAI"}
@@ -443,25 +429,48 @@ export default async function AdminOverviewPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              {channelBreakdown.map((c) => (
-                <div key={c.type} className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2 py-1 text-xs">
-                  <ChannelBadge type={c.type} />
-                  <span className="font-semibold text-white tabular-nums">{n(c._count)}</span>
+            {systemHealth.ai.budgetUsd !== null && systemHealth.ai.remainingUsd !== null ? (
+              <>
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="text-xl font-bold text-white tabular-nums">
+                    ${localDigits(systemHealth.ai.remainingUsd.toFixed(2), lang)}
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {bn ? "বাকি" : "left"} / ${localDigits(systemHealth.ai.budgetUsd.toFixed(2), lang)}
+                  </span>
                 </div>
-              ))}
-            </div>
-            {recentAiErrors.length > 0 ? (
-              <p className="truncate text-xs text-rose-300" title={recentAiErrors[0].content}>
-                {recentAiErrors[0].workspace.name}: {recentAiErrors[0].content}
-              </p>
+                <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                    style={{ width: `${Math.min(100, Math.max(2, systemHealth.ai.usedPercent ?? 0))}%` }}
+                  />
+                </div>
+                <p className="text-xs text-slate-400">
+                  {bn
+                    ? `আনুমানিক খরচ: $${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}`
+                    : `Est. spent: $${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}`}
+                </p>
+              </>
             ) : (
-              <p className="text-xs text-emerald-400">{bn ? "কোনো সাম্প্রতিক AI এরর নেই।" : "No recent AI errors."}</p>
+              <>
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="text-xl font-bold text-white tabular-nums">
+                    ${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{bn ? "আনুমানিক খরচ" : "Est. spent"}</span>
+                </div>
+                <p className="text-xs text-slate-400">
+                  {bn ? "বাকি ক্রেডিট ট্র্যাক করতে সেটিংস থেকে মোট বাজেট ($) দিন।" : "Set your total AI credit ($) in Settings to track remaining balance."}{" "}
+                  <Link href="/admin/settings" className="text-[#7db4ff] hover:underline">
+                    {bn ? "বাজেট সেট করুন" : "Set budget"}
+                  </Link>
+                </p>
+              </>
             )}
             <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 text-[11px]">
               <span className="truncate font-mono text-slate-400">{systemHealth.ai.model}</span>
               <a href={systemHealth.ai.billingUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-[#7db4ff] hover:underline">
-                {bn ? "AI বিলিং" : "AI Billing"} <ExternalLink className="h-3 w-3" />
+                {bn ? "অফিসিয়াল বিলিং" : "AI Billing"} <ExternalLink className="h-3 w-3" />
               </a>
             </div>
           </CardContent>

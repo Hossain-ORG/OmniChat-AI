@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Package, PackageX, Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
@@ -11,7 +12,6 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { StatCard } from "@/components/shared/stat-card";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
-import { ProductDialog } from "@/components/merchant/product-dialog";
 import { CsvImportDialog } from "@/components/merchant/csv-import-dialog";
 import { ProductActiveSwitch, ProductRowActions } from "@/components/merchant/product-row-actions";
 import { Badge } from "@/components/ui/badge";
@@ -78,15 +78,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const addButton = (
     <div className="flex flex-wrap items-center gap-2">
       <CsvImportDialog lang={lang} />
-      <ProductDialog
-        lang={lang}
-        existingCategories={existingCategories}
-        trigger={
-          <Button>
-            <Plus /> {bn ? "পণ্য যোগ করুন" : "Add product"}
-          </Button>
-        }
-      />
+      <Button asChild>
+        <Link href="/dashboard/products/new">
+          <Plus /> {bn ? "পণ্য যোগ করুন" : "Add product"}
+        </Link>
+      </Button>
     </div>
   );
 
