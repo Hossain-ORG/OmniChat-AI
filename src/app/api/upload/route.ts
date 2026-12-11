@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const kindSchema = z.enum(["product", "workspace", "avatar", "chat_image", "chat_audio", "announcement"]).default("product");
+const kindSchema = z
+  .enum(["product", "workspace", "avatar", "chat_image", "chat_audio", "announcement", "creator_image", "creator_doc"])
+  .default("product");
 const deleteBodySchema = z.object({ url: z.string().url() });
 
 export async function POST(req: NextRequest) {
@@ -33,7 +35,15 @@ export async function POST(req: NextRequest) {
   const kind = parsedKind.data;
 
   const wsId = await getActiveWorkspaceIdForUser(user.id);
-  if ((kind === "product" || kind === "workspace" || kind === "chat_image" || kind === "chat_audio") && !wsId) {
+  if (
+    (kind === "product" ||
+      kind === "workspace" ||
+      kind === "chat_image" ||
+      kind === "chat_audio" ||
+      kind === "creator_image" ||
+      kind === "creator_doc") &&
+    !wsId
+  ) {
     return NextResponse.json({ error: "No active workspace" }, { status: 403 });
   }
 

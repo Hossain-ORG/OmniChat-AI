@@ -18,6 +18,7 @@ export async function provisionWorkspace(
       slug: `${slugify(params.businessName) || "shop"}-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`,
       publicKey: generatePublicKey(),
       freeCredits: credits,
+      onboardingCompleted: false,
       memberships: { create: { userId: params.userId, role: "OWNER" } },
       channels: { create: { type: "WEB", name: "Website Chat" } },
     },

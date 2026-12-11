@@ -8,6 +8,7 @@ import { Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck }
 import type { Workspace } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
@@ -57,6 +58,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
   const initialPolicy = workspace.paymentPolicy ?? "";
   const [codEnabled, setCodEnabled] = useState(() => !initialPolicy || /cash|cod|ক্যাশ/i.test(initialPolicy));
   const [bkashAdvance, setBkashAdvance] = useState(() => /bkash|nagad|advance|বিকাশ|অগ্রিম/i.test(initialPolicy));
+  const [pendingBizType, setPendingBizType] = useState<SettingsInput["businessType"] | null>(null);
 
   const form = useForm<SettingsInput>({
     resolver: zodResolver(getSettingsSchema(lang)),
@@ -89,8 +91,10 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
   });
 
   const bizType = form.watch("businessType");
+  const isCreator = bizType === "CONTENT_CREATOR";
   const hasProducts = bizType === "PRODUCT_STORE" || bizType === "BOTH";
   const hasServices = bizType === "SERVICE_BUSINESS" || bizType === "BOTH";
+  const effectiveTab = isCreator && tab === "delivery" ? "profile" : tab;
 
   function syncPaymentCheckboxes(nextCod: boolean, nextBkash: boolean) {
     setCodEnabled(nextCod);
@@ -122,30 +126,32 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
   return (
     <Form {...form}>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
-          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+        <Tabs value={effectiveTab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
+          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 ${isCreator ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
             <TabsTrigger value="profile" className="gap-1.5 py-2">
               <Store className="h-3.5 w-3.5" />
-              {bn ? "বিজনেস প্রোফাইল" : "Business Profile"}
+              {isCreator ? (bn ? "ক্রিয়েটর প্রোফাইল" : "Creator Profile") : bn ? "বিজনেস প্রোফাইল" : "Business Profile"}
             </TabsTrigger>
-            <TabsTrigger value="delivery" className="gap-1.5 py-2">
-              {hasServices && !hasProducts ? (
-                <Briefcase className="h-3.5 w-3.5" />
-              ) : (
-                <Truck className="h-3.5 w-3.5" />
-              )}
-              {hasServices && !hasProducts
-                ? bn
-                  ? "সার্ভিস ও পেমেন্ট"
-                  : "Service & Payment"
-                : hasServices && hasProducts
+            {!isCreator && (
+              <TabsTrigger value="delivery" className="gap-1.5 py-2">
+                {hasServices && !hasProducts ? (
+                  <Briefcase className="h-3.5 w-3.5" />
+                ) : (
+                  <Truck className="h-3.5 w-3.5" />
+                )}
+                {hasServices && !hasProducts
                   ? bn
-                    ? "ডেলিভারি, সার্ভিস ও পেমেন্ট"
-                    : "Delivery, Service & Payment"
-                  : bn
-                    ? "ডেলিভারি ও পেমেন্ট"
-                    : "Delivery & Payment"}
-            </TabsTrigger>
+                    ? "সার্ভিস ও পেমেন্ট"
+                    : "Service & Payment"
+                  : hasServices && hasProducts
+                    ? bn
+                      ? "ডেলিভারি, সার্ভিস ও পেমেন্ট"
+                      : "Delivery, Service & Payment"
+                    : bn
+                      ? "ডেলিভারি ও পেমেন্ট"
+                      : "Delivery & Payment"}
+              </TabsTrigger>
+            )}
             <TabsTrigger value="support" className="gap-1.5 py-2">
               <Bot className="h-3.5 w-3.5" />
               {bn ? "সাপোর্ট ও AI" : "Support & AI"}
@@ -210,23 +216,31 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     name="businessType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "ব্যবসার ধরন" : "Business type"}</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <FormLabel>{bn ? "প্রোফাইলের ধরন" : "Profile type"}</FormLabel>
+                        <Select
+                          value={field.value}
+                          onValueChange={(nextVal) => {
+                            if (nextVal !== field.value) {
+                              setPendingBizType(nextVal as SettingsInput["businessType"]);
+                            }
+                          }}
+                        >
                           <FormControl data-field="businessType">
                             <SelectTrigger>
-                              <SelectValue placeholder={bn ? "ব্যবসার ধরন বাছাই করুন" : "Choose business type"} />
+                              <SelectValue placeholder={bn ? "প্রোফাইলের ধরন বাছাই করুন" : "Choose profile type"} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             <SelectItem value="PRODUCT_STORE">{bn ? "পণ্য বিক্রি" : "Product Store"}</SelectItem>
                             <SelectItem value="SERVICE_BUSINESS">{bn ? "সার্ভিস ব্যবসা" : "Service Business"}</SelectItem>
                             <SelectItem value="BOTH">{bn ? "পণ্য ও সার্ভিস উভয়ই" : "Both Products & Services"}</SelectItem>
+                            <SelectItem value="CONTENT_CREATOR">{bn ? "কনটেন্ট ক্রিয়েটর" : "Content Creator"}</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormDescription>
                           {bn
-                            ? "ব্যবসার ধরন বদলালেও আপনার আগের কোনো পণ্য, সার্ভিস, অর্ডার বা বুকিং মুছে যাবে না।"
-                            : "Switching business type never deletes your existing products, services, orders, or bookings."}
+                            ? "ধরন বদলালেও আপনার আগের কোনো পণ্য, সার্ভিস বা পোস্ট রিসোর্স মুছে যাবে না।"
+                            : "Switching profile type never deletes your existing products, services, or post resources."}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -324,6 +338,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
           </TabsContent>
 
           {/* Tab 2: Delivery, Service & Payment */}
+          {!isCreator && (
           <TabsContent value="delivery" forceMount className="mt-0 data-[state=inactive]:hidden">
             <Card>
               <CardHeader>
@@ -633,6 +648,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
               </CardContent>
             </Card>
           </TabsContent>
+          )}
 
           {/* Tab 3: Support & AI */}
           <TabsContent value="support" forceMount className="mt-0 data-[state=inactive]:hidden">
@@ -849,6 +865,42 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
           </Button>
         </div>
       </form>
+
+      <Dialog open={pendingBizType !== null} onOpenChange={(o) => !o && setPendingBizType(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{bn ? "প্রোফাইলের ধরন পরিবর্তন করবেন?" : "Switch profile type?"}</DialogTitle>
+            <DialogDescription>
+              {pendingBizType === "CONTENT_CREATOR"
+                ? bn
+                  ? "কনটেন্ট ক্রিয়েটর মোডে গেলে AI আপনার আগের কোনো পণ্য, দাম, অর্ডার বা সার্ভিস নিয়ে কথা বলবে না এবং ড্যাশবোর্ডে পোস্ট রিসোর্স মেনু দেখাবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
+                  : "Switching to Content Creator makes the AI completely ignore products, prices, orders, and services, and updates your dashboard for post resources. Click Confirm, then Save settings."
+                : bn
+                  ? "ব্যবসা মোডে গেলে AI আপনার ক্রিয়েটর পোস্ট রিসোর্স ভুলে যাবে এবং নির্বাচিত ব্যবসার ধরন অনুযায়ী ড্যাশবোর্ড ও AI আচরণ পরিবর্তন হবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
+                  : "Switching to Business mode makes the AI ignore creator post resources and updates your dashboard and AI behavior accordingly. Click Confirm, then Save settings."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingBizType(null)}>
+              {bn ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (pendingBizType) {
+                  form.setValue("businessType", pendingBizType, { shouldDirty: true, shouldValidate: true });
+                  if (pendingBizType === "CONTENT_CREATOR" && tab === "delivery") {
+                    setTab("profile");
+                  }
+                }
+                setPendingBizType(null);
+              }}
+            >
+              {bn ? "হ্যাঁ, পরিবর্তন করুন" : "Confirm switch"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Form>
   );
 }

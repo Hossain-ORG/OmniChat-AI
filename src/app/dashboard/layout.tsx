@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
 import { getI18n } from "@/lib/i18n-server";
 import { AppShell } from "@/components/app-shell/app-shell";
+import { ProfileTypeOnboardingModal } from "@/components/merchant/profile-type-onboarding-modal";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +118,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           {t.banner.aiOff}
         </Banner>
       )}
+      {!workspace.onboardingCompleted && <ProfileTypeOnboardingModal lang={lang} />}
       {children}
     </AppShell>
   );

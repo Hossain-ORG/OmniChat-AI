@@ -344,6 +344,28 @@ export async function sendMetaAudioMessage(params: {
   });
 }
 
+/** Send a PDF / document file attachment in Messenger. */
+export async function sendMetaFileMessage(params: {
+  accessToken: string;
+  recipientId: string;
+  fileUrl: string;
+}): Promise<void> {
+  await graphFetch(graphUrl("me/messages", params.accessToken), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      recipient: { id: params.recipientId },
+      messaging_type: "RESPONSE",
+      message: {
+        attachment: {
+          type: "file",
+          payload: { url: params.fileUrl, is_reusable: true },
+        },
+      },
+    }),
+  });
+}
+
 /** Send a Messenger Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons. */
 export async function sendMetaProductCarousel(params: {
   accessToken: string;

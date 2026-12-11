@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, Bot, Coins, MessageSquareText, MessagesSquare, ReceiptText, Wallet } from "lucide-react";
+import { ArrowRight, Bot, Coins, MessageSquareText, MessagesSquare, ReceiptText, Sparkles, Wallet } from "lucide-react";
 import type { ChannelType } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -32,25 +32,50 @@ export default async function OverviewPage() {
   const o = t.overview;
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const wsId = workspace.id;
+  const isCreator = workspace.businessType === "CONTENT_CREATOR";
+  const bn = lang === "bn";
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [totalMessages, aiReplies, conversations, ordersCount, revenue, messages7d, recentOrders, channelBreakdown, creditsUsed, msgSeries, orderSeries, commentSeries, activeProductsCount, metaChannelsCount] =
-    await Promise.all([
-      prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] } } }),
-      prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
-      prisma.conversation.count({ where: { workspaceId: wsId } }),
-      prisma.order.count({ where: { workspaceId: wsId } }),
-      prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } }),
-      prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", createdAt: { gte: since7d } } }),
-      prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } }),
-      prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } }),
-      prisma.creditTransaction.aggregate({ where: { workspaceId: wsId, type: "USAGE" }, _sum: { amount: true } }),
-      dailyMessages(wsId),
-      dailyOrders(wsId),
-      dailyComments(wsId),
-      prisma.product.count({ where: { workspaceId: wsId, isActive: true } }),
-      prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
-    ]);
+  const [
+    totalMessages,
+    aiReplies,
+    conversations,
+    ordersCount,
+    revenue,
+    messages7d,
+    recentOrders,
+    channelBreakdown,
+    creditsUsed,
+    msgSeries,
+    orderSeries,
+    commentSeries,
+    activeProductsCount,
+    metaChannelsCount,
+    creatorResources,
+  ] = await Promise.all([
+    prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] } } }),
+    prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
+    prisma.conversation.count({ where: { workspaceId: wsId } }),
+    isCreator ? Promise.resolve(0) : prisma.order.count({ where: { workspaceId: wsId } }),
+    isCreator ? Promise.resolve({ _sum: { total: 0 } }) : prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } }),
+    prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", createdAt: { gte: since7d } } }),
+    isCreator ? Promise.resolve([]) : prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } }),
+    isCreator ? Promise.resolve([]) : prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } }),
+    prisma.creditTransaction.aggregate({ where: { workspaceId: wsId, type: "USAGE" }, _sum: { amount: true } }),
+    dailyMessages(wsId),
+    dailyOrders(wsId),
+    dailyComments(wsId),
+    isCreator ? Promise.resolve(0) : prisma.product.count({ where: { workspaceId: wsId, isActive: true } }),
+    prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
+    isCreator
+      ? prisma.creatorPostResource.findMany({
+          where: { workspaceId: wsId },
+          orderBy: { sentCount: "desc" },
+          take: 6,
+        })
+      : Promise.resolve([]),
+  ]);
+  const creatorSentTotal = creatorResources.reduce((sum, r) => sum + r.sentCount, 0);
   const credits = totalCredits(workspace);
   const channels: ChannelType[] = ["MESSENGER", "INSTAGRAM"];
   const metaOrders = channels.reduce((sum, c) => sum + (channelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0), 0);
@@ -88,7 +113,19 @@ export default async function OverviewPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />
         <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />
-        <StatCard label={o.orders} value={n(ordersCount)} hint={o.ordersHint(formatMoney(revenue._sum.total ?? 0, workspace.currency))} icon={<ReceiptText />} tone="emerald" />
+        <StatCard
+          label={isCreator ? (bn ? "পোস্ট রিসোর্স" : "Post Resources") : o.orders}
+          value={n(isCreator ? creatorResources.length : ordersCount)}
+          hint={
+            isCreator
+              ? bn
+                ? `${n(creatorSentTotal)} বার পাঠানো হয়েছে`
+                : `${n(creatorSentTotal)} deliveries sent`
+              : o.ordersHint(formatMoney(revenue._sum.total ?? 0, workspace.currency))
+          }
+          icon={isCreator ? <Sparkles /> : <ReceiptText />}
+          tone="emerald"
+        />
         <StatCard
           label={o.credits}
           value={<span className={credits === 0 ? "text-rose-400" : undefined}>{n(credits)}</span>}
@@ -162,24 +199,29 @@ export default async function OverviewPage() {
               <Link href="/dashboard/channels" className="block font-medium text-[#7db4ff] hover:text-white">
                 {o.connect}
               </Link>
-              <Link href="/dashboard/products" className="block font-medium text-[#7db4ff] hover:text-white">
-                {o.catalog}
+              <Link
+                href={isCreator ? "/dashboard/creator-resources" : "/dashboard/products"}
+                className="block font-medium text-[#7db4ff] hover:text-white"
+              >
+                {isCreator ? (bn ? "পোস্ট রিসোর্স ম্যানেজ করুন" : "Manage post resources") : o.catalog}
               </Link>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>{o.ordersChart}</CardTitle>
-            <CardDescription>{o.ordersChartSub}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <TrendChart lang={lang} kind="bar" days={orderSeries.days} height={210} series={[{ key: "orders", label: o.orders, color: "#22d3a6", values: orderSeries.orders }]} />
-          </CardContent>
-        </Card>
+      <div className={`mt-6 grid gap-6 ${isCreator ? "" : "lg:grid-cols-2"}`}>
+        {!isCreator && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle>{o.ordersChart}</CardTitle>
+              <CardDescription>{o.ordersChartSub}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <TrendChart lang={lang} kind="bar" days={orderSeries.days} height={210} series={[{ key: "orders", label: o.orders, color: "#22d3a6", values: orderSeries.orders }]} />
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeader className="pb-2">
             <CardTitle>{o.comments}</CardTitle>
@@ -191,56 +233,106 @@ export default async function OverviewPage() {
         </Card>
       </div>
 
-      <Card className="mt-6 overflow-hidden">
-        <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
-          <div>
-            <CardTitle>{o.recentOrders}</CardTitle>
-            <CardDescription>{o.recentOrdersSub}</CardDescription>
-          </div>
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/dashboard/orders">
-              {o.viewAll} <ArrowRight />
-            </Link>
-          </Button>
-        </CardHeader>
-        {recentOrders.length === 0 ? (
-          <CardContent>
-            <EmptyState icon={<ReceiptText />} title={o.noOrders} description={o.noOrdersBody} />
-          </CardContent>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{o.order}</TableHead>
-                <TableHead>{o.items}</TableHead>
-                <TableHead>{o.channel}</TableHead>
-                <TableHead>{o.status}</TableHead>
-                <TableHead className="text-right">{o.total}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentOrders.map((order) => (
-                <TableRow key={order.id}>
-                  <TableCell>
-                    <p className="font-medium text-white">
-                      {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
-                  </TableCell>
-                  <TableCell className="max-w-[260px] truncate text-muted-foreground">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
-                  <TableCell>
-                    <ChannelBadge type={order.channelType} />
-                  </TableCell>
-                  <TableCell>
-                    <OrderStatusBadge status={order.status} />
-                  </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums text-white">{formatMoney(order.total, workspace.currency)}</TableCell>
+      {isCreator ? (
+        <Card className="mt-6 overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+            <div>
+              <CardTitle>{bn ? "পোস্ট রিসোর্স অটোমেশন" : "Post Resource Automations"}</CardTitle>
+              <CardDescription>
+                {bn ? "কোন পোস্ট থেকে কতবার রিসোর্স পাঠানো হয়েছে" : "Top post resources by inbox delivery count"}
+              </CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/dashboard/creator-resources">
+                {o.viewAll} <ArrowRight />
+              </Link>
+            </Button>
+          </CardHeader>
+          {creatorResources.length === 0 ? (
+            <CardContent>
+              <EmptyState
+                icon={<Sparkles />}
+                title={bn ? "এখনো কোনো পোস্ট রিসোর্স নেই" : "No post resources yet"}
+                description={bn ? "পোস্টে লিংক, ছবি বা PDF যুক্ত করতে পোস্ট রিসোর্স পেজে যান।" : "Go to Post Resources to attach links, images, or PDFs to your posts."}
+              />
+            </CardContent>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{bn ? "শিরোনাম" : "Title"}</TableHead>
+                  <TableHead>{bn ? "চ্যানেল" : "Channel"}</TableHead>
+                  <TableHead>{bn ? "ট্রিগার" : "Trigger"}</TableHead>
+                  <TableHead className="text-right">{bn ? "পাঠানো হয়েছে" : "Sent"}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+              </TableHeader>
+              <TableBody>
+                {creatorResources.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="font-medium text-white">{r.title}</TableCell>
+                    <TableCell>
+                      <ChannelBadge type={r.channelType} />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{r.triggerMode}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-white">{n(r.sentCount)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Card>
+      ) : (
+        <Card className="mt-6 overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+            <div>
+              <CardTitle>{o.recentOrders}</CardTitle>
+              <CardDescription>{o.recentOrdersSub}</CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/dashboard/orders">
+                {o.viewAll} <ArrowRight />
+              </Link>
+            </Button>
+          </CardHeader>
+          {recentOrders.length === 0 ? (
+            <CardContent>
+              <EmptyState icon={<ReceiptText />} title={o.noOrders} description={o.noOrdersBody} />
+            </CardContent>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{o.order}</TableHead>
+                  <TableHead>{o.items}</TableHead>
+                  <TableHead>{o.channel}</TableHead>
+                  <TableHead>{o.status}</TableHead>
+                  <TableHead className="text-right">{o.total}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recentOrders.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell>
+                      <p className="font-medium text-white">
+                        {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
+                    </TableCell>
+                    <TableCell className="max-w-[260px] truncate text-muted-foreground">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
+                    <TableCell>
+                      <ChannelBadge type={order.channelType} />
+                    </TableCell>
+                    <TableCell>
+                      <OrderStatusBadge status={order.status} />
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-white">{formatMoney(order.total, workspace.currency)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

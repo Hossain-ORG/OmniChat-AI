@@ -382,14 +382,16 @@ export function buildSystemPrompt(params: {
   workspace: Workspace;
   products: Product[];
   services?: Service[];
+  creatorResources?: Array<{ title: string; resourceUrl: string | null; fileUrl: string | null; messageText: string }>;
   channelType: ChannelType;
   customerName: string | null;
   recentOrders: Array<Order & { items: OrderItem[] }>;
   shouldWelcome?: boolean;
 }): string {
-  const { workspace: ws, products, services = [], channelType, customerName, recentOrders, shouldWelcome = true } = params;
-  const hasProducts = ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH";
-  const hasServices = ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH";
+  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, shouldWelcome = true } = params;
+  const isCreator = ws.businessType === "CONTENT_CREATOR";
+  const hasProducts = !isCreator && (ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH");
+  const hasServices = !isCreator && (ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH");
 
   const catalog =
     products.length > 0
@@ -401,8 +403,9 @@ export function buildSystemPrompt(params: {
       ? services.map((s) => formatService(s, ws.currency)).join("\n")
       : "(No services are currently available.)";
 
-  const businessKind =
-    ws.businessType === "SERVICE_BUSINESS"
+  const businessKind = isCreator
+    ? "a content creator's page in Bangladesh"
+    : ws.businessType === "SERVICE_BUSINESS"
       ? "a service-based business in Bangladesh"
       : ws.businessType === "BOTH"
         ? "a hybrid product store and service business in Bangladesh"
@@ -425,8 +428,10 @@ export function buildSystemPrompt(params: {
   return [
     `You are the friendly AI sales assistant of "${ws.name}", ${businessKind}, chatting with a customer on ${channelType === "WEB" ? "the shop website" : channelType === "INSTAGRAM" ? "Instagram" : "Facebook Messenger"}.`,
     ws.businessDescription ? `About the business: ${ws.businessDescription}` : "",
-    hasServices && !hasProducts
-      ? "STRICT BUSINESS SCOPE (SERVICE ONLY): This business ONLY provides services — it does NOT sell any physical products. Completely ignore any mention of physical products in older chat history or background text. If a customer asks for products ('product nai?', 'ki ki product ache'), politely clarify that you only provide services and mention the available services from the Service catalog. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
+    isCreator
+      ? "STRICT BUSINESS SCOPE (CONTENT CREATOR ONLY): You are the AI assistant for a Content Creator's page — NOT a product store or service business. Completely ignore any mention of products, prices, delivery charges, orders, services, or bookings in older chat history or background text. NEVER mention products, prices, delivery, orders, services, or bookings. Help followers with the creator's content, shared resources/links, and creator notes. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
+      : hasServices && !hasProducts
+        ? "STRICT BUSINESS SCOPE (SERVICE ONLY): This business ONLY provides services — it does NOT sell any physical products. Completely ignore any mention of physical products in older chat history or background text. If a customer asks for products ('product nai?', 'ki ki product ache'), politely clarify that you only provide services and mention the available services from the Service catalog. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
       : hasProducts && !hasServices
         ? "STRICT BUSINESS SCOPE (PRODUCT ONLY): This business ONLY sells physical products — it does NOT offer any services or appointments. Completely ignore any mention of services/bookings in older chat history. If a customer asks about services, politely clarify that you only sell products and share available products. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
         : "STRICT BUSINESS SCOPE (HYBRID — PRODUCTS & SERVICES): Answer ONLY about what the customer asked! If they ask about products, discuss ONLY products (do NOT bring up services unprompted). If they ask about services, discuss ONLY services (do NOT bring up products unprompted). NEVER say 'আমাদের সিস্টেমে' or 'in our system'.",
@@ -449,6 +454,15 @@ export function buildSystemPrompt(params: {
           "",
           "## Service catalog (the ONLY services you can offer & book; fees are fixed)",
           serviceCatalog,
+        ]
+      : []),
+    ...(isCreator && creatorResources.length > 0
+      ? [
+          "",
+          "## Creator's shared post resources",
+          ...creatorResources.map(
+            (r) => `- ${r.title}${r.resourceUrl ? ` | Link: ${r.resourceUrl}` : ""}${r.fileUrl ? ` | File: ${r.fileUrl}` : ""} | Note: ${r.messageText.slice(0, 180)}`,
+          ),
         ]
       : []),
     "",
@@ -479,7 +493,13 @@ export function buildSystemPrompt(params: {
     ws.fallbackMessage ? `- If you cannot answer or need human help, say: "${ws.fallbackMessage}" and call requestHumanAgent.` : "",
     ws.aiInstructions ? `- Extra merchant notes: ${ws.aiInstructions}` : "",
     "",
-    hasServices && !hasProducts ? "## How to take a service booking" : hasServices && hasProducts ? "## How to take an order or service booking" : "## How to take an order",
+    isCreator
+      ? "## How to reply to followers"
+      : hasServices && !hasProducts
+        ? "## How to take a service booking"
+        : hasServices && hasProducts
+          ? "## How to take an order or service booking"
+          : "## How to take an order",
     "1. Answer questions about price/fee, stock/packages, duration, variants, or details using ONLY the exact facts written in that item's catalog entry and the business rules above. STRICT RULE: NEVER invent, assume, or add any extra details, sizes, colors, fabric/GSM, warranty, or discounts that are not explicitly written in the catalog.",
     ...(hasProducts
       ? [
@@ -620,10 +640,11 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     include: { workspace: true, channel: true },
   });
   const workspace = conversation.workspace;
-  const hasProducts = workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH";
-  const hasServices = workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH";
+  const isCreator = workspace.businessType === "CONTENT_CREATOR";
+  const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
+  const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
 
-  const [products, services, recentMessagesDesc, recentOrders] = await Promise.all([
+  const [products, services, creatorResources, recentMessagesDesc, recentOrders] = await Promise.all([
     hasProducts
       ? prisma.product.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -636,6 +657,14 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           where: { workspaceId: workspace.id, isActive: true },
           orderBy: { createdAt: "desc" },
           take: MAX_PRODUCTS_IN_PROMPT,
+        })
+      : Promise.resolve([]),
+    isCreator
+      ? prisma.creatorPostResource.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { title: true, resourceUrl: true, fileUrl: true, messageText: true },
         })
       : Promise.resolve([]),
     prisma.message.findMany({
@@ -662,6 +691,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         workspace,
         products,
         services,
+        creatorResources,
         channelType: conversation.channel.type,
         customerName: conversation.customerName,
         recentOrders,
@@ -1449,6 +1479,45 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     publicReply: writePublicReply ? text(data.publicReply) : null,
     inboxMessage: writeInboxMessage ? text(data.inboxMessage) : null,
     model,
+  };
+}
+
+export async function evaluateCreatorCommentIntent(params: {
+  comment: string;
+  postCaption?: string | null;
+  resourceTitle: string;
+}): Promise<{ shouldSendInbox: boolean; isSpam: boolean }> {
+  const { client, model } = getLlm();
+  const completion = await createCompletionWithRetry(client, {
+    model,
+    temperature: 0.1,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content: [
+          "You classify a social media comment on a Content Creator's post.",
+          `The creator has an inbox resource titled "${params.resourceTitle}".`,
+          "Return ONLY JSON: {\"shouldSendInbox\": boolean, \"isSpam\": boolean}.",
+          "- isSpam = true ONLY for spam, self-promotion links, or abusive comments.",
+          "- shouldSendInbox = true if the commenter is asking for the resource, link, file, PDF, guide, details, or saying 'send'/'chai'/'dao'/'link'/'interested'/'please'.",
+          "- shouldSendInbox = false if the comment is only casual praise, emoji, tagging friends, or unrelated chatter where they are NOT asking for the resource.",
+        ].join("\n"),
+      },
+      {
+        role: "user",
+        content: `${params.postCaption ? `Post: ${params.postCaption.slice(0, 400)}\n` : ""}Comment: ${params.comment.slice(0, 500)}`,
+      },
+    ],
+  });
+  const raw = completion.choices[0]?.message?.content ?? "{}";
+  const parsed = safeJsonParse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as {
+    shouldSendInbox?: unknown;
+    isSpam?: unknown;
+  } | null;
+  return {
+    shouldSendInbox: parsed?.shouldSendInbox === true,
+    isSpam: parsed?.isSpam === true,
   };
 }
 

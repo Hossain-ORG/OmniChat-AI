@@ -2,9 +2,18 @@ import { createHash, randomBytes } from "node:crypto";
 import { env } from "@/lib/env";
 import { slugify } from "@/lib/utils";
 
-export type UploadKind = "product" | "workspace" | "avatar" | "chat_image" | "chat_audio" | "announcement";
+export type UploadKind =
+  | "product"
+  | "workspace"
+  | "avatar"
+  | "chat_image"
+  | "chat_audio"
+  | "announcement"
+  | "creator_image"
+  | "creator_doc";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_CREATOR_DOC_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function signParams(params: Record<string, string>, apiSecret: string): string {
   const sorted = Object.keys(params)
@@ -29,6 +38,10 @@ function getFolderAndTransform(kind: UploadKind, orgFolder: string): { folder: s
       return { folder: `omnichat/${orgFolder}/audio`, transformation: "br_32k" };
     case "announcement":
       return { folder: `omnichat/${orgFolder}/announcements`, transformation: "c_limit,w_1600,h_1600,q_auto" };
+    case "creator_image":
+      return { folder: `omnichat/${orgFolder}/creator-resources`, transformation: "c_limit,w_1200,h_1200,q_auto" };
+    case "creator_doc":
+      return { folder: `omnichat/${orgFolder}/creator-docs`, transformation: "" };
   }
 }
 
@@ -52,30 +65,39 @@ export async function uploadToCloudinary(params: {
 
   const { file, filename = "upload.png", kind, scopeId, nameHint, orgName } = params;
   const isAudio = kind === "chat_audio";
+  const isCreatorDoc = kind === "creator_doc";
   const isAnnouncementDoc = kind === "announcement" && (!file.type || !file.type.startsWith("image/"));
+  const isRawDoc = isAnnouncementDoc || isCreatorDoc;
   if (file.size === 0) throw new Error(isAudio ? "Audio file is empty" : "File is empty");
-  if (file.size > MAX_FILE_BYTES) throw new Error("File must be under 10 MB");
+  if (isCreatorDoc) {
+    if (file.size > MAX_CREATOR_DOC_BYTES) throw new Error("PDF / Document must be 5 MB or less");
+    if (file.type && file.type.startsWith("image/")) {
+      throw new Error("Please upload a PDF or document file (not an image)");
+    }
+  } else if (file.size > MAX_FILE_BYTES) {
+    throw new Error("File must be under 10 MB");
+  }
   if (isAudio) {
     if (file.type && !file.type.startsWith("audio/") && !file.type.startsWith("video/")) {
       throw new Error("Only audio files are supported");
     }
-  } else if (kind !== "announcement" && file.type && !file.type.startsWith("image/")) {
+  } else if (kind !== "announcement" && !isCreatorDoc && file.type && !file.type.startsWith("image/")) {
     throw new Error("Only image files are supported");
   }
 
   const timestamp = String(Math.floor(Date.now() / 1000));
   const { folder, transformation } = getFolderAndTransform(kind, scopeId);
   const rawBase =
-    kind === "product"
+    kind === "product" || kind === "creator_image" || kind === "creator_doc"
       ? (nameHint?.trim() ? nameHint : orgName ?? scopeId)
       : (orgName ?? nameHint ?? scopeId);
-  const baseSlug = slugify(rawBase) || (isAudio ? "voice" : isAnnouncementDoc ? "document" : "image");
+  const baseSlug = slugify(rawBase) || (isAudio ? "voice" : isRawDoc ? "document" : "image");
   const uniqueCode = randomBytes(3).toString("hex");
-  const rawExt = isAnnouncementDoc && filename.includes(".") ? `.${filename.split(".").pop()!.replace(/[^a-zA-Z0-9]/g, "")}` : "";
+  const rawExt = isRawDoc && filename.includes(".") ? `.${filename.split(".").pop()!.replace(/[^a-zA-Z0-9]/g, "")}` : "";
   const publicId = `${baseSlug}-${uniqueCode}${rawExt}`;
-  const targetFormat = isAudio ? "mp3" : isAnnouncementDoc ? "" : "webp";
-  const resourceType = isAudio ? "video" : isAnnouncementDoc ? "raw" : "image";
-  const effectiveTransformation = isAnnouncementDoc ? "" : transformation;
+  const targetFormat = isAudio ? "mp3" : isRawDoc ? "" : "webp";
+  const resourceType = isAudio ? "video" : isRawDoc ? "raw" : "image";
+  const effectiveTransformation = isRawDoc ? "" : transformation;
 
   const signable: Record<string, string> = {
     folder,

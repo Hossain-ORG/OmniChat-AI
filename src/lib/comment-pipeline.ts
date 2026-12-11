@@ -1,11 +1,14 @@
-import type { Channel, CommentReplyStatus } from "@prisma/client";
+import type { Channel, CommentReplyStatus, Workspace } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { generateCommentReplies } from "@/lib/ai-engine";
+import { evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
+import { enqueueCommentTask } from "@/lib/comment-queue";
 import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
 import {
   fetchMetaPostContext,
   MetaApiError,
   replyToMetaComment,
+  sendMetaFileMessage,
+  sendMetaImageMessage,
   sendMetaPrivateReply,
   type NormalizedMetaComment,
 } from "@/lib/meta";
@@ -67,86 +70,273 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
   const finish = (status: CommentReplyStatus, data: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null } = {}) =>
     prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: status === "REPLIED", ...data } });
 
-  const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });
-  if (workspace.status === "SUSPENDED") return void (await finish("SKIPPED", { note: "Workspace suspended" }));
-  if (!workspace.aiEnabled) return void (await finish("SKIPPED", { note: "AI auto-reply is off" }));
-  if (!workspace.commentPublicReply && !workspace.commentInboxMessage) {
-    return void (await finish("SKIPPED", { note: "Comment replies are turned off" }));
-  }
+  await enqueueCommentTask(channel.id, async () => {
+    const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });
+    if (workspace.status === "SUSPENDED") return void (await finish("SKIPPED", { note: "Workspace suspended" }));
+    if (!workspace.aiEnabled) return void (await finish("SKIPPED", { note: "AI auto-reply is off" }));
+
+    if (workspace.businessType === "CONTENT_CREATOR" && comment.postId) {
+      const resource = await prisma.creatorPostResource.findFirst({
+        where: { workspaceId: workspace.id, postId: comment.postId, isActive: true },
+      });
+      if (resource) {
+        await handleCreatorPostResourceComment({
+          channel,
+          workspace,
+          comment,
+          resource,
+          finish,
+        });
+        return;
+      }
+    }
+
+    if (!workspace.commentPublicReply && !workspace.commentInboxMessage) {
+      return void (await finish("SKIPPED", { note: "Comment replies are turned off" }));
+    }
+    if (!channel.accessToken) return void (await finish("FAILED", { note: "Channel has no Page access token" }));
+    const accessToken = channel.accessToken;
+
+    const template = workspace.commentReplyTemplate?.trim() || null;
+    const aiWritesPublic = workspace.commentPublicReply && !template;
+
+    // --- 1. Write the texts (AI costs 1 credit) ---
+    let publicReply: string | null = null;
+    let inboxMessage: string | null = null;
+    let bucket: Awaited<ReturnType<typeof reserveCredit>> = null;
+
+    if (aiWritesPublic || workspace.commentInboxMessage) {
+      bucket = await reserveCredit(workspace.id);
+      if (!bucket) return void (await finish("SKIPPED", { note: "Message credits are exhausted" }));
+      try {
+        const postContext = comment.postId
+          ? await fetchMetaPostContext({ channelType: comment.channelType, accessToken, postId: comment.postId })
+          : { caption: null, imageUrl: null, permalink: null };
+
+        const ai = await generateCommentReplies({
+          workspace,
+          channelType: comment.channelType,
+          name: comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName),
+          comment: comment.text,
+          postId: comment.postId,
+          postPermalink: postContext.permalink,
+          postCaption: postContext.caption,
+          postImageUrl: postContext.imageUrl,
+          writePublicReply: aiWritesPublic,
+          writeInboxMessage: workspace.commentInboxMessage,
+        });
+        if (!ai.shouldReply) {
+          await refundCredit(workspace.id, bucket);
+          return void (await finish("SKIPPED", { note: "AI judged the comment as spam / tag-only" }));
+        }
+        publicReply = ai.publicReply;
+        inboxMessage = ai.inboxMessage;
+      } catch (error) {
+        await refundCredit(workspace.id, bucket);
+        console.error(`[comments] AI failed for comment ${comment.commentId}:`, error);
+        return void (await finish("FAILED", { note: `AI reply failed (credit refunded): ${errorText(error).slice(0, 300)}` }));
+      }
+    }
+    if (workspace.commentPublicReply && template) {
+      const name = comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName);
+      publicReply = template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim();
+    }
+    if (publicReply) publicReply = addressByName(publicReply, comment);
+
+    const errors: string[] = [];
+    let sent = 0;
+    let attempted = 0;
+
+    // --- 2. Public reply under the comment ---
+    let publicReplyId: string | null = null;
+    if (publicReply) {
+      attempted++;
+      try {
+        publicReplyId = (await replyToMetaComment({ channelType: comment.channelType, accessToken, commentId: comment.commentId, text: publicReply })).id;
+        sent++;
+      } catch (error) {
+        errors.push(`Public reply: ${errorText(error)}`);
+      }
+    }
+
+    // --- 3. Private reply to the inbox ---
+    let conversationId: string | null = null;
+    if (inboxMessage) {
+      attempted++;
+      try {
+        const dm = await sendMetaPrivateReply({ channelType: comment.channelType, accessToken, commentId: comment.commentId, text: inboxMessage });
+        inboxMessage = dm.text;
+        sent++;
+        if (dm.recipientId) {
+          conversationId = await fileInInbox({
+            channel,
+            customerId: dm.recipientId,
+            customerName: comment.authorName,
+            commentText: comment.text,
+            reply: dm.text,
+            replyExternalId: dm.messageId,
+            replyRole: "AI",
+          });
+        }
+      } catch (error) {
+        inboxMessage = null;
+        errors.push(`Inbox message: ${errorText(error)}`);
+      }
+    }
+
+    if (bucket) {
+      if (sent > 0) await commitCredit(workspace.id, bucket, null, `AI comment reply (${comment.commentId})`);
+      else await refundCredit(workspace.id, bucket);
+    }
+
+    const status: CommentReplyStatus = attempted === 0 ? "SKIPPED" : sent === attempted ? "REPLIED" : sent > 0 ? "PARTIAL" : "FAILED";
+    if (errors.length) console.error(`[comments] Delivery errors for comment ${comment.commentId}:`, errors);
+    await finish(status, {
+      publicReply,
+      publicReplyId,
+      inboxMessage,
+      conversationId,
+      note: errors.length ? errors.join(" · ").slice(0, 1000) : attempted === 0 ? "AI wrote no reply" : null,
+    });
+  });
+}
+
+async function handleCreatorPostResourceComment(params: {
+  channel: Channel;
+  workspace: Workspace;
+  comment: NormalizedMetaComment;
+  resource: NonNullable<Awaited<ReturnType<typeof prisma.creatorPostResource.findFirst>>>;
+  finish: (
+    status: CommentReplyStatus,
+    data?: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null },
+  ) => Promise<unknown>;
+}) {
+  const { channel, workspace, comment, resource, finish } = params;
   if (!channel.accessToken) return void (await finish("FAILED", { note: "Channel has no Page access token" }));
   const accessToken = channel.accessToken;
 
-  const template = workspace.commentReplyTemplate?.trim() || null;
-  const aiWritesPublic = workspace.commentPublicReply && !template;
+  const authorKey = comment.authorId || comment.authorName || comment.commentId;
+  const alreadyDelivered = await prisma.creatorResourceDelivery.findUnique({
+    where: { resourceId_authorId: { resourceId: resource.id, authorId: authorKey } },
+    select: { id: true },
+  });
 
-  // --- 1. Write the texts (AI costs 1 credit) ---
-  let publicReply: string | null = null;
-  let inboxMessage: string | null = null;
+  let shouldSendInbox = resource.sendToInbox && !alreadyDelivered;
   let bucket: Awaited<ReturnType<typeof reserveCredit>> = null;
 
-  if (aiWritesPublic || workspace.commentInboxMessage) {
-    bucket = await reserveCredit(workspace.id);
-    if (!bucket) return void (await finish("SKIPPED", { note: "Message credits are exhausted" }));
-    try {
-      const postContext = comment.postId
-        ? await fetchMetaPostContext({ channelType: comment.channelType, accessToken, postId: comment.postId })
-        : { caption: null, imageUrl: null, permalink: null };
-
-      const ai = await generateCommentReplies({
-        workspace,
-        channelType: comment.channelType,
-        name: comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName),
-        comment: comment.text,
-        postId: comment.postId,
-        postPermalink: postContext.permalink,
-        postCaption: postContext.caption,
-        postImageUrl: postContext.imageUrl,
-        writePublicReply: aiWritesPublic,
-        writeInboxMessage: workspace.commentInboxMessage,
-      });
-      if (!ai.shouldReply) {
-        await refundCredit(workspace.id, bucket);
-        return void (await finish("SKIPPED", { note: "AI judged the comment as spam / tag-only" }));
+  if (shouldSendInbox) {
+    if (resource.triggerMode === "KEYWORDS") {
+      const kws = (resource.keywords ?? "")
+        .split(",")
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      const lowerComment = comment.text.toLowerCase();
+      shouldSendInbox = kws.length === 0 || kws.some((k) => lowerComment.includes(k));
+    } else if (resource.triggerMode === "AI_INTENT") {
+      bucket = await reserveCredit(workspace.id);
+      if (!bucket) {
+        shouldSendInbox = false;
+      } else {
+        try {
+          const intent = await evaluateCreatorCommentIntent({
+            comment: comment.text,
+            postCaption: resource.postCaption,
+            resourceTitle: resource.title,
+          });
+          if (intent.isSpam) {
+            await refundCredit(workspace.id, bucket);
+            return void (await finish("SKIPPED", { note: "AI judged the comment as spam" }));
+          }
+          shouldSendInbox = intent.shouldSendInbox;
+          if (!shouldSendInbox) {
+            await refundCredit(workspace.id, bucket);
+            bucket = null;
+          }
+        } catch (err) {
+          if (bucket) await refundCredit(workspace.id, bucket);
+          bucket = null;
+          console.error("[creator-comment] Intent check failed:", err);
+          shouldSendInbox = false;
+        }
       }
-      publicReply = ai.publicReply;
-      inboxMessage = ai.inboxMessage;
-    } catch (error) {
-      await refundCredit(workspace.id, bucket);
-      console.error(`[comments] AI failed for comment ${comment.commentId}:`, error);
-      return void (await finish("FAILED", { note: `AI reply failed (credit refunded): ${errorText(error).slice(0, 300)}` }));
     }
   }
-  if (workspace.commentPublicReply && template) {
-    const name = comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName);
-    publicReply = template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim();
+
+  const name = comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName);
+  const rawPublic = resource.publicReplyText?.trim() || workspace.commentReplyTemplate?.trim() || "";
+  let publicReply = rawPublic ? rawPublic.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim() : null;
+  if (publicReply && shouldSendInbox) {
+    publicReply = addressByName(publicReply, comment);
+  } else if (!shouldSendInbox && !resource.sendToInbox && publicReply) {
+    publicReply = addressByName(publicReply, comment);
+  } else if (!shouldSendInbox) {
+    // Don't tell them "sent to your inbox" if we didn't send an inbox resource!
+    publicReply = null;
   }
-  if (publicReply) publicReply = addressByName(publicReply, comment);
+
+  let inboxText: string | null = null;
+  if (shouldSendInbox) {
+    const parts = [resource.messageText.trim()];
+    if (resource.resourceUrl?.trim()) {
+      parts.push(resource.resourceUrl.trim());
+    }
+    if (resource.fileUrl && resource.fileType === "document" && comment.channelType === "INSTAGRAM") {
+      parts.push(`📄 ${resource.fileName || resource.title}: ${resource.fileUrl}`);
+    }
+    inboxText = parts.filter(Boolean).join("\n\n");
+  }
 
   const errors: string[] = [];
   let sent = 0;
   let attempted = 0;
-
-  // --- 2. Public reply under the comment ---
   let publicReplyId: string | null = null;
+  let conversationId: string | null = null;
+  let deliveredInbox = false;
+
   if (publicReply) {
     attempted++;
     try {
       publicReplyId = (await replyToMetaComment({ channelType: comment.channelType, accessToken, commentId: comment.commentId, text: publicReply })).id;
       sent++;
-    } catch (error) {
-      errors.push(`Public reply: ${errorText(error)}`);
+    } catch (err) {
+      errors.push(`Public reply: ${errorText(err)}`);
     }
   }
 
-  // --- 3. Private reply to the inbox ---
-  let conversationId: string | null = null;
-  if (inboxMessage) {
+  if (inboxText) {
     attempted++;
     try {
-      const dm = await sendMetaPrivateReply({ channelType: comment.channelType, accessToken, commentId: comment.commentId, text: inboxMessage });
-      inboxMessage = dm.text;
+      const dm = await sendMetaPrivateReply({ channelType: comment.channelType, accessToken, commentId: comment.commentId, text: inboxText });
+      inboxText = dm.text;
       sent++;
+      deliveredInbox = true;
+
       if (dm.recipientId) {
+        if (resource.fileUrl && resource.fileType === "image") {
+          await sendMetaImageMessage({ accessToken, recipientId: dm.recipientId, imageUrl: resource.fileUrl }).catch((e) =>
+            console.error("[creator-comment] Image attachment failed:", e),
+          );
+        } else if (resource.fileUrl && resource.fileType === "document" && comment.channelType === "MESSENGER") {
+          await sendMetaFileMessage({ accessToken, recipientId: dm.recipientId, fileUrl: resource.fileUrl }).catch((e) =>
+            console.error("[creator-comment] File attachment failed:", e),
+          );
+        }
+
+        await prisma.$transaction([
+          prisma.creatorResourceDelivery.create({
+            data: {
+              workspaceId: workspace.id,
+              resourceId: resource.id,
+              postId: comment.postId ?? resource.postId,
+              authorId: authorKey,
+            },
+          }),
+          prisma.creatorPostResource.update({
+            where: { id: resource.id },
+            data: { sentCount: { increment: 1 } },
+          }),
+        ]).catch(() => {});
+
         conversationId = await fileInInbox({
           channel,
           customerId: dm.recipientId,
@@ -156,26 +346,38 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
           replyExternalId: dm.messageId,
           replyRole: "AI",
         });
+
+        if (conversationId && !resource.aiFollowupEnabled) {
+          await prisma.conversation.update({
+            where: { id: conversationId },
+            data: { humanTakeover: true, takeoverReason: "Creator resource sent (AI follow-up off)" },
+          });
+        }
       }
-    } catch (error) {
-      inboxMessage = null;
-      errors.push(`Inbox message: ${errorText(error)}`);
+    } catch (err) {
+      inboxText = null;
+      errors.push(`Inbox message: ${errorText(err)}`);
     }
   }
 
   if (bucket) {
-    if (sent > 0) await commitCredit(workspace.id, bucket, null, `AI comment reply (${comment.commentId})`);
+    if (deliveredInbox) await commitCredit(workspace.id, bucket, null, `Creator AI intent (${comment.commentId})`);
     else await refundCredit(workspace.id, bucket);
   }
 
   const status: CommentReplyStatus = attempted === 0 ? "SKIPPED" : sent === attempted ? "REPLIED" : sent > 0 ? "PARTIAL" : "FAILED";
-  if (errors.length) console.error(`[comments] Delivery errors for comment ${comment.commentId}:`, errors);
   await finish(status, {
     publicReply,
     publicReplyId,
-    inboxMessage,
+    inboxMessage: inboxText,
     conversationId,
-    note: errors.length ? errors.join(" · ").slice(0, 1000) : attempted === 0 ? "AI wrote no reply" : null,
+    note: alreadyDelivered
+      ? "Resource already sent to this user for this post"
+      : errors.length
+        ? errors.join(" · ").slice(0, 1000)
+        : attempted === 0
+          ? "Skipped (no trigger match)"
+          : null,
   });
 }
 

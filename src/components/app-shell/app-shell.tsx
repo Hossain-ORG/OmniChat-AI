@@ -30,6 +30,7 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  Sparkles,
   Store,
   UserRound,
   Wallet,
@@ -63,7 +64,7 @@ interface NavItem {
   exact?: boolean;
   badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport";
   /** Optional business-type visibility gate for merchant nav items. */
-  scope?: "products" | "services";
+  scope?: "products" | "services" | "creator";
   /** Gradient for the active icon chip. */
   tint: string;
 }
@@ -84,6 +85,7 @@ const MERCHANT_NAV: NavSection[] = [
       { href: "/dashboard/products", key: "products", icon: Package, scope: "products", tint: "from-[#f59e0b] to-[#ff7a45]" },
       { href: "/dashboard/services", key: "services", icon: Briefcase, scope: "services", tint: "from-[#0ea5e9] to-[#8b5cff]" },
       { href: "/dashboard/bookings", key: "bookings", icon: CalendarCheck2, badgeKey: "unseenBookings", scope: "services", tint: "from-[#10b981] to-[#0ea5e9]" },
+      { href: "/dashboard/creator-resources", key: "creatorResources", icon: Sparkles, scope: "creator", tint: "from-[#f59e0b] to-[#ff4f8b]" },
     ],
   },
   {
@@ -128,7 +130,7 @@ export interface ShellWorkspace {
   logoUrl?: string | null;
   freeCredits: number;
   paidCredits: number;
-  businessType?: "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH";
+  businessType?: "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
 }
 
 export interface ShellSupportContact {
@@ -170,7 +172,7 @@ function NavLinks({
   onNavigate,
 }: {
   sections: NavSection[];
-  businessType?: "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH";
+  businessType?: "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
   unread: number;
   unseenOrders: number;
   unseenBookings: number;
@@ -185,6 +187,7 @@ function NavLinks({
   const pathname = usePathname();
   const showProducts = businessType === "PRODUCT_STORE" || businessType === "BOTH";
   const showServices = businessType === "SERVICE_BUSINESS" || businessType === "BOTH";
+  const showCreator = businessType === "CONTENT_CREATOR";
   return (
     <nav className="flex flex-col gap-5">
       {sections.map((section) => (
@@ -195,6 +198,7 @@ function NavLinks({
               .filter((item) => {
                 if (item.scope === "products") return showProducts;
                 if (item.scope === "services") return showServices;
+                if (item.scope === "creator") return showCreator;
                 return true;
               })
               .map((item) => {
@@ -221,7 +225,9 @@ function NavLinks({
                   >
                     <Icon />
                   </span>
-                  <span className="flex-1 truncate">{t.nav[item.key]}</span>
+                  <span className="flex-1 truncate">
+                    {item.key === "settings" && showCreator ? t.nav.creatorSettings : t.nav[item.key]}
+                  </span>
                   {item.badgeKey === "unread" && unread > 0 && (
                     <span className="rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                       {localDigits(unread > 99 ? "99+" : unread, lang)}

@@ -4,7 +4,7 @@ import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
 
 export const LANGUAGES = ["AUTO", "BANGLA", "BANGLISH", "ENGLISH"] as const;
-export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH"] as const;
+export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH", "CONTENT_CREATOR"] as const;
 export const CUSTOMER_TONES = ["FRIENDLY", "FORMAL"] as const;
 
 export function getSettingsSchema(lang: Lang = "en") {

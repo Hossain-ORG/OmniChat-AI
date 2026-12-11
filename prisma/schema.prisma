@@ -21,6 +21,13 @@ enum BusinessType {
   PRODUCT_STORE
   SERVICE_BUSINESS
   BOTH
+  CONTENT_CREATOR
+}
+
+enum CreatorTriggerMode {
+  AI_INTENT
+  KEYWORDS
+  ALL
 }
 
 enum CustomerTone {
@@ -134,6 +141,7 @@ model Workspace {
   logoUrl                    String?
   language                   Language     @default(AUTO)
   businessType               BusinessType @default(PRODUCT_STORE)
+  onboardingCompleted        Boolean      @default(true)
   customerTone               CustomerTone @default(FRIENDLY)
   businessDescription        String?
   deliveryChargeInsideDhaka  Int          @default(60)
@@ -186,8 +194,54 @@ model Workspace {
   topupRequests      CreditTopupRequest[]
   supportThread      SupportThread?
   announcementReads  AnnouncementRead[]
-  services           Service[]
-  bookings           Booking[]
+  services             Service[]
+  bookings             Booking[]
+  creatorPostResources CreatorPostResource[]
+}
+
+model CreatorPostResource {
+  id                String             @id @default(cuid())
+  workspaceId       String
+  postId            String
+  channelType       ChannelType        @default(MESSENGER)
+  postPermalink     String?
+  postCaption       String?
+  postImageUrl      String?
+  title             String
+  messageText       String
+  resourceUrl       String?
+  fileUrl           String?
+  fileName          String?
+  fileType          String?
+  sendToInbox       Boolean            @default(true)
+  triggerMode       CreatorTriggerMode @default(AI_INTENT)
+  keywords          String?
+  publicReplyText   String?
+  aiFollowupEnabled Boolean            @default(true)
+  isActive          Boolean            @default(true)
+  sentCount         Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  workspace  Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries CreatorResourceDelivery[]
+
+  @@unique([workspaceId, postId])
+  @@index([workspaceId, isActive])
+}
+
+model CreatorResourceDelivery {
+  id          String   @id @default(cuid())
+  workspaceId String
+  resourceId  String
+  postId      String
+  authorId    String
+  createdAt   DateTime @default(now())
+
+  resource CreatorPostResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, authorId])
+  @@index([workspaceId, postId, authorId])
 }
 
 model Membership {
