@@ -29,11 +29,14 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, workspace } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const [unread, unseenOrders, unrepliedComments, unreadAnnouncements, billingSetting] = await Promise.all([
+  const [unread, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, billingSetting] = await Promise.all([
     prisma.conversation.count({
       where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
     }),
     prisma.order.count({
+      where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
+    }),
+    prisma.booking.count({
       where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
     }),
     prisma.comment.count({
@@ -62,10 +65,17 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       variant="merchant"
       lang={lang}
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
-      workspace={{ name: workspace.name, logoUrl: workspace.logoUrl, freeCredits: workspace.freeCredits, paidCredits: workspace.paidCredits }}
+      workspace={{
+        name: workspace.name,
+        logoUrl: workspace.logoUrl,
+        freeCredits: workspace.freeCredits,
+        paidCredits: workspace.paidCredits,
+        businessType: workspace.businessType,
+      }}
       supportContact={billingSetting}
       unread={unread}
       unseenOrders={unseenOrders}
+      unseenBookings={unseenBookings}
       unrepliedComments={unrepliedComments}
       unreadAnnouncements={unreadAnnouncements}
     >

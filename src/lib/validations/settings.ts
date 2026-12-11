@@ -4,7 +4,7 @@ import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
 
 export const LANGUAGES = ["AUTO", "BANGLA", "BANGLISH", "ENGLISH"] as const;
-export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS"] as const;
+export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH"] as const;
 export const CUSTOMER_TONES = ["FRIENDLY", "FORMAL"] as const;
 
 export function getSettingsSchema(lang: Lang = "en") {
@@ -35,6 +35,9 @@ export function getSettingsSchema(lang: Lang = "en") {
       .trim()
       .min(1, bn ? "ডেলিভারি সময়সীমা দিন" : "Delivery timeline is required")
       .max(80, bn ? "ডেলিভারি সময়সীমা অনেক বড়" : "Delivery timeline is too long"),
+    serviceMode: optionalText(60, "Service mode"),
+    serviceArea: optionalText(200, "Service area"),
+    serviceHours: optionalText(120, "Service hours"),
     paymentPolicy: optionalText(1000, "Payment policy"),
     returnPolicy: optionalText(1000, "Return policy"),
     supportPhone: optionalText(40, "Support phone").refine(

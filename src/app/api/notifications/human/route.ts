@@ -32,7 +32,7 @@ export async function GET() {
     unreadCount: { gt: 0 },
   };
 
-  const [totalUnread, humanConversations, unseenOrders, unrepliedComments, unreadAnnouncements, latestAnnouncement] = await Promise.all([
+  const [totalUnread, humanConversations, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, latestAnnouncement] = await Promise.all([
     prisma.conversation.count({ where: baseWhere }),
     prisma.conversation.findMany({
       where: {
@@ -58,6 +58,7 @@ export async function GET() {
       },
     }),
     prisma.order.count({ where: { workspaceId, source: "AI", seenByHuman: false } }),
+    prisma.booking.count({ where: { workspaceId, source: "AI", seenByHuman: false } }),
     prisma.comment.count({ where: { workspaceId, status: { not: "REPLIED" }, seenByHuman: false } }),
     prisma.announcement.count({ where: { isPublished: true, reads: { none: { workspaceId } } } }),
     prisma.announcement.findFirst({
@@ -90,6 +91,7 @@ export async function GET() {
     totalUnread,
     humanUnreadCount,
     unseenOrders,
+    unseenBookings,
     unrepliedComments,
     unreadAnnouncements,
     latestAnnouncement: latestAnnouncement

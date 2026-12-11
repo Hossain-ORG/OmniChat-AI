@@ -125,6 +125,26 @@ export async function sendAiOrderCreatedNotification(input: {
   }
 }
 
+export async function sendAiBookingCreatedNotification(input: {
+  workspaceId: string;
+  bookingCode: string;
+  customerName: string;
+  serviceTitle: string;
+}): Promise<void> {
+  const pusher = getPusher();
+  if (!pusher) return;
+  try {
+    await pusher.trigger(`workspace-${input.workspaceId}`, "ai-booking", {
+      bookingCode: input.bookingCode,
+      customerName: input.customerName,
+      serviceTitle: input.serviceTitle,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[notifications] Pusher ai-booking trigger failed:", err);
+  }
+}
+
 /**
  * Dispatches background Web Push system notification to a merchant's subscribed devices
  * when the Super Admin replies in Support Chat (works even if the browser tab is closed).

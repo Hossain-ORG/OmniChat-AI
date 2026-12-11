@@ -20,6 +20,7 @@ enum Language {
 enum BusinessType {
   PRODUCT_STORE
   SERVICE_BUSINESS
+  BOTH
 }
 
 enum CustomerTone {
@@ -139,6 +140,9 @@ model Workspace {
   deliveryChargeOutsideDhaka Int          @default(120)
   deliveryTimeInsideDhaka    String       @default("1-2 days")
   deliveryTimeOutsideDhaka   String       @default("2-3 days")
+  serviceMode                String?
+  serviceArea                String?
+  serviceHours               String?
   returnPolicy               String?
   paymentPolicy              String?
   supportPhone               String?
@@ -181,6 +185,8 @@ model Workspace {
   topupRequests      CreditTopupRequest[]
   supportThread      SupportThread?
   announcementReads  AnnouncementRead[]
+  services           Service[]
+  bookings           Booking[]
 }
 
 model Membership {
@@ -263,6 +269,7 @@ model Conversation {
   channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
   messages  Message[]
   orders    Order[]
+  bookings  Booking[]
   comments  Comment[]
 
   @@unique([channelId, externalUserId])
@@ -548,4 +555,69 @@ model AnnouncementRead {
 
   @@unique([announcementId, workspaceId])
   @@index([workspaceId])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Service {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  title          String
+  category       String?
+  price          Int
+  duration       String?
+  description    String?  @db.Text
+  imageUrl       String?
+  /// Array of { url: string; variant?: string }
+  images         Json?
+  /// Optional tiers/packages e.g. "Basic: 500 | Standard: 1000 | Premium: 2000"
+  packages       String?
+  linkedPostUrls String[] @default([])
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+
+  @@index([workspaceId, isActive])
+  @@index([workspaceId, createdAt])
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  bookingNumber  Int
+  workspaceId    String
+  conversationId String?
+  serviceId      String?
+  channelType    ChannelType   @default(WEB)
+  serviceTitle   String
+  packageName    String?
+  price          Int
+  customerName   String
+  phone          String
+  location       String?
+  preferredDate  String?
+  preferredTime  String?
+  note           String?
+  source         OrderSource   @default(AI)
+  status         BookingStatus @default(PENDING)
+  isTest         Boolean       @default(false)
+  seenByHuman    Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  service      Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, bookingNumber])
+  @@index([workspaceId, createdAt])
+  @@index([conversationId])
+  @@index([status])
 }

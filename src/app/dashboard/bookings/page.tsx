@@ -1,0 +1,180 @@
+import { CalendarCheck2, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import type { BookingStatus, Prisma } from "@prisma/client";
+import { requireWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { getI18n } from "@/lib/i18n-server";
+import { localDigits } from "@/lib/i18n";
+import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
+import { EmptyState } from "@/components/shared/empty-state";
+import { UrlFilters } from "@/components/shared/url-filters";
+import { Pagination } from "@/components/shared/pagination";
+import { BookingRowActions, BookingStatusBadge } from "@/components/merchant/booking-row-actions";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+export const metadata = { title: "Bookings" };
+const PAGE_SIZE = 10;
+
+export default async function BookingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const { workspace } = await requireWorkspace();
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const q = sp.q?.trim() || "";
+  const statusFilter =
+    sp.status === "PENDING" || sp.status === "CONFIRMED" || sp.status === "COMPLETED" || sp.status === "CANCELLED"
+      ? (sp.status as BookingStatus)
+      : undefined;
+
+  const { lang } = await getI18n();
+  const bn = lang === "bn";
+  const n = (v: number) => localDigits(formatNumber(v), lang);
+  const money = (v: number) => localDigits(formatMoney(v), lang);
+
+  // Mark unseen AI bookings as seen when the merchant visits Bookings page
+  await prisma.booking.updateMany({
+    where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
+    data: { seenByHuman: true },
+  });
+
+  const where: Prisma.BookingWhereInput = {
+    workspaceId: workspace.id,
+    isTest: false,
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(q
+      ? {
+          OR: [
+            { customerName: { contains: q, mode: "insensitive" } },
+            { phone: { contains: q, mode: "insensitive" } },
+            { serviceTitle: { contains: q, mode: "insensitive" } },
+            { location: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [bookings, total, pendingCount, confirmedCount, completedCount] = await Promise.all([
+    prisma.booking.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE,
+      skip: (page - 1) * PAGE_SIZE,
+    }),
+    prisma.booking.count({ where }),
+    prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "PENDING" } }),
+    prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "CONFIRMED" } }),
+    prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "COMPLETED" } }),
+  ]);
+
+  return (
+    <div className="animate-fade-up space-y-6">
+      <PageHeader
+        eyebrow={bn ? "অ্যাপয়েন্টমেন্ট ও বুকিং" : "Appointments & Bookings"}
+        title={bn ? "সার্ভিস বুকিং" : "Service Bookings"}
+        description={
+          bn
+            ? "চ্যাট থেকে AI যেসব সার্ভিস বুকিং নিয়েছে সেগুলো এখান থেকে কনফার্ম ও ম্যানেজ করুন।"
+            : "Review and manage service bookings & appointments scheduled through AI chat."
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard label={bn ? "পেন্ডিং" : "Pending"} value={n(pendingCount)} icon={<Clock />} tone="amber" />
+        <StatCard label={bn ? "কনফার্মড" : "Confirmed"} value={n(confirmedCount)} icon={<CalendarCheck2 />} tone="brand" />
+        <StatCard label={bn ? "সম্পন্ন" : "Completed"} value={n(completedCount)} icon={<CheckCircle2 />} tone="emerald" />
+      </div>
+
+      <UrlFilters
+        lang={lang}
+        searchKey="q"
+        searchPlaceholder={bn ? "কাস্টমার, ফোন বা সার্ভিসের নাম খুঁজুন…" : "Search customer, phone, or service…"}
+        filters={[
+          {
+            key: "status",
+            label: bn ? "স্ট্যাটাস" : "Status",
+            options: [
+              { value: "PENDING", label: bn ? "পেন্ডিং" : "Pending" },
+              { value: "CONFIRMED", label: bn ? "কনফার্মড" : "Confirmed" },
+              { value: "COMPLETED", label: bn ? "সম্পন্ন" : "Completed" },
+              { value: "CANCELLED", label: bn ? "বাতিল" : "Cancelled" },
+            ],
+          },
+        ]}
+      />
+
+      {bookings.length === 0 ? (
+        <EmptyState
+          icon={<Sparkles />}
+          title={bn ? "এখনো কোনো বুকিং নেই" : "No bookings yet"}
+          description={
+            bn
+              ? "কাস্টমার মেসেঞ্জার, ইনস্টাগ্রাম বা ওয়েব চ্যাটে সার্ভিস বুক করলে এখানে দেখতে পাবেন।"
+              : "When customers book a service via Messenger, Instagram, or Web Chat, bookings appear here."
+          }
+        />
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{bn ? "সময়" : "When"}</TableHead>
+                  <TableHead>{bn ? "কাস্টমার" : "Customer"}</TableHead>
+                  <TableHead>{bn ? "সার্ভিস" : "Service"}</TableHead>
+                  <TableHead>{bn ? "তারিখ ও সময়" : "Schedule"}</TableHead>
+                  <TableHead className="text-right">{bn ? "ফি" : "Fee"}</TableHead>
+                  <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
+                  <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {bookings.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      <span className="font-mono text-white">#{localDigits(b.bookingNumber, lang)}</span>
+                      <p>{formatDateTime(b.createdAt)}</p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-white">{b.customerName}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{b.phone}</p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-slate-200">{b.serviceTitle}</p>
+                      {b.packageName && <p className="text-xs text-muted-foreground">{b.packageName}</p>}
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-300">
+                      <p>{b.preferredDate || "—"}</p>
+                      {b.preferredTime && <p className="text-muted-foreground">{b.preferredTime}</p>}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-white">
+                      {money(b.price)}
+                    </TableCell>
+                    <TableCell>
+                      <BookingStatusBadge status={b.status} lang={lang} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <BookingRowActions booking={b} currency={workspace.currency} lang={lang} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <Pagination
+            lang={lang}
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            basePath="/dashboard/bookings"
+            params={{ q: q || undefined, status: statusFilter }}
+          />
+        </Card>
+      )}
+    </div>
+  );
+}

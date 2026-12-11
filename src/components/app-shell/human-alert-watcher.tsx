@@ -43,6 +43,7 @@ interface HumanPollResponse {
   totalUnread: number;
   humanUnreadCount: number;
   unseenOrders?: number;
+  unseenBookings?: number;
   unrepliedComments?: number;
   unreadAnnouncements?: number;
   latestAnnouncement?: AnnouncementAlert | null;
@@ -126,16 +127,20 @@ export function HumanAlertWatcher({
   lang,
   onUnreadChange,
   onUnseenOrdersChange,
+  onUnseenBookingsChange,
   onUnrepliedCommentsChange,
   onUnreadAnnouncementsChange,
   onAiOrderCreated,
+  onAiBookingCreated,
 }: {
   lang: Lang;
   onUnreadChange?: (totalUnread: number) => void;
   onUnseenOrdersChange?: (unseenOrders: number) => void;
+  onUnseenBookingsChange?: (unseenBookings: number) => void;
   onUnrepliedCommentsChange?: (unrepliedComments: number) => void;
   onUnreadAnnouncementsChange?: (unreadAnnouncements: number) => void;
   onAiOrderCreated?: () => void;
+  onAiBookingCreated?: () => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -156,17 +161,21 @@ export function HumanAlertWatcher({
   const triggerAnnouncementRef = useRef<(a: AnnouncementAlert) => void>(() => undefined);
   const onUnreadChangeRef = useRef(onUnreadChange);
   const onUnseenOrdersChangeRef = useRef(onUnseenOrdersChange);
+  const onUnseenBookingsChangeRef = useRef(onUnseenBookingsChange);
   const onUnrepliedCommentsChangeRef = useRef(onUnrepliedCommentsChange);
   const onUnreadAnnouncementsChangeRef = useRef(onUnreadAnnouncementsChange);
   const onAiOrderCreatedRef = useRef(onAiOrderCreated);
+  const onAiBookingCreatedRef = useRef(onAiBookingCreated);
 
   useEffect(() => {
     onUnreadChangeRef.current = onUnreadChange;
     onUnseenOrdersChangeRef.current = onUnseenOrdersChange;
+    onUnseenBookingsChangeRef.current = onUnseenBookingsChange;
     onUnrepliedCommentsChangeRef.current = onUnrepliedCommentsChange;
     onUnreadAnnouncementsChangeRef.current = onUnreadAnnouncementsChange;
     onAiOrderCreatedRef.current = onAiOrderCreated;
-  }, [onUnreadChange, onUnseenOrdersChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onAiOrderCreated]);
+    onAiBookingCreatedRef.current = onAiBookingCreated;
+  }, [onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onAiOrderCreated, onAiBookingCreated]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -323,6 +332,7 @@ export function HumanAlertWatcher({
         setAlerts(data.alerts);
         onUnreadChangeRef.current?.(data.totalUnread);
         onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
+        onUnseenBookingsChangeRef.current?.(data.unseenBookings ?? 0);
         onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
         onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
 
@@ -393,6 +403,10 @@ export function HumanAlertWatcher({
 
     channel.bind("ai-order", () => {
       onAiOrderCreatedRef.current?.();
+    });
+
+    channel.bind("ai-booking", () => {
+      onAiBookingCreatedRef.current?.();
     });
 
     const annChannel = pusher.subscribe("platform-announcements");

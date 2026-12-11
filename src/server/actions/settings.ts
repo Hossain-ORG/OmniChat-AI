@@ -20,6 +20,9 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
     const cleaned = emptyToNull(v.data, [
       "logoUrl",
       "businessDescription",
+      "serviceMode",
+      "serviceArea",
+      "serviceHours",
       "paymentPolicy",
       "returnPolicy",
       "supportPhone",

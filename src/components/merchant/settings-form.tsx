@@ -70,6 +70,9 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       deliveryChargeOutsideDhaka: workspace.deliveryChargeOutsideDhaka ?? 120,
       deliveryTimeInsideDhaka: workspace.deliveryTimeInsideDhaka ?? "1-2 days",
       deliveryTimeOutsideDhaka: workspace.deliveryTimeOutsideDhaka ?? "2-3 days",
+      serviceMode: workspace.serviceMode ?? "",
+      serviceArea: workspace.serviceArea ?? "",
+      serviceHours: workspace.serviceHours ?? "",
       paymentPolicy: workspace.paymentPolicy ?? "",
       returnPolicy: workspace.returnPolicy ?? "",
       supportPhone: workspace.supportPhone ?? "",
@@ -81,6 +84,10 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       commentReplyTemplate: workspace.commentReplyTemplate ?? "",
     },
   });
+
+  const bizType = form.watch("businessType");
+  const hasProducts = bizType === "PRODUCT_STORE" || bizType === "BOTH";
+  const hasServices = bizType === "SERVICE_BUSINESS" || bizType === "BOTH";
 
   function syncPaymentCheckboxes(nextCod: boolean, nextBkash: boolean) {
     setCodEnabled(nextCod);
@@ -196,8 +203,14 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           <SelectContent>
                             <SelectItem value="PRODUCT_STORE">{bn ? "পণ্য বিক্রি" : "Product Store"}</SelectItem>
                             <SelectItem value="SERVICE_BUSINESS">{bn ? "সার্ভিস ব্যবসা" : "Service Business"}</SelectItem>
+                            <SelectItem value="BOTH">{bn ? "পণ্য ও সার্ভিস উভয়ই" : "Both Products & Services"}</SelectItem>
                           </SelectContent>
                         </Select>
+                        <FormDescription>
+                          {bn
+                            ? "ব্যবসার ধরন বদলালেও আপনার আগের কোনো পণ্য, সার্ভিস, অর্ডার বা বুকিং মুছে যাবে না।"
+                            : "Switching business type never deletes your existing products, services, orders, or bookings."}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -277,19 +290,94 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
             </Card>
           </TabsContent>
 
-          {/* Tab 2: Delivery & Payment */}
+          {/* Tab 2: Delivery, Service & Payment */}
           <TabsContent value="delivery" forceMount className="mt-0 data-[state=inactive]:hidden">
             <Card>
               <CardHeader>
-                <CardTitle>{bn ? "ডেলিভারি চার্জ ও পেমেন্ট নিয়ম" : "Delivery charges, timeline & payment"}</CardTitle>
+                <CardTitle>
+                  {hasServices && !hasProducts
+                    ? bn
+                      ? "সার্ভিস ও পেমেন্ট নিয়ম"
+                      : "Service & payment settings"
+                    : hasServices && hasProducts
+                      ? bn
+                        ? "ডেলিভারি, সার্ভিস ও পেমেন্ট নিয়ম"
+                        : "Delivery, service & payment"
+                      : bn
+                        ? "ডেলিভারি চার্জ ও পেমেন্ট নিয়ম"
+                        : "Delivery charges, timeline & payment"}
+                </CardTitle>
                 <CardDescription>
-                  {bn
-                    ? "AI এই হিসাব অনুযায়ী কাস্টমারকে ডেলিভারি চার্জ ও মোট দাম বলবে।"
-                    : "Used by the AI to quote delivery times and calculate order totals automatically."}
+                  {hasServices && !hasProducts
+                    ? bn
+                      ? "সার্ভিসের ধরন, এলাকা, সময়সূচি ও পেমেন্টের নিয়ম লিখুন — AI বুকিংয়ের সময় এগুলো ব্যবহার করবে।"
+                      : "Used by the AI to explain service mode, area, hours, and booking payment policy."
+                    : bn
+                      ? "AI এই হিসাব অনুযায়ী কাস্টমারকে ডেলিভারি চার্জ, সার্ভিস তথ্য ও মোট দাম বলবে।"
+                      : "Used by the AI to quote delivery times, service details, and order totals automatically."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
+                {hasServices && (
+                  <div className="space-y-4 rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-4">
+                    <p className="text-xs font-semibold text-sky-300">
+                      {bn ? "সার্ভিস সেটিংস" : "Service settings"}
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <FormField
+                        control={form.control}
+                        name="serviceMode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{bn ? "সার্ভিসের ধরন" : "Service mode"}</FormLabel>
+                            <Select value={field.value || "__NONE__"} onValueChange={(v) => field.onChange(v === "__NONE__" ? "" : v)}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder={bn ? "বেছে নিন" : "Select mode"} />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="__NONE__">{bn ? "যেকোনো" : "Flexible"}</SelectItem>
+                                <SelectItem value="ONLINE">{bn ? "অনলাইন / রিমোট" : "Online / Remote"}</SelectItem>
+                                <SelectItem value="HOME_VISIT">{bn ? "হোম সার্ভিস (বাসায় গিয়ে)" : "Home Visit"}</SelectItem>
+                                <SelectItem value="CENTER_VISIT">{bn ? "অফিস / সেন্টারে এসে" : "In-Center / Office"}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="serviceArea"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{bn ? "সার্ভিস এলাকা" : "Service area"}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={bn ? "যেমন: ঢাকা সিটি / অনলাইন" : "e.g. Dhaka City / Online"} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="serviceHours"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{bn ? "সার্ভিস সময়সূচি" : "Service hours"}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={bn ? "যেমন: সকাল ১০টা - রাত ৮টা" : "e.g. 10 AM - 8 PM"} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className={hasProducts ? "grid gap-4 sm:grid-cols-2" : "hidden"}>
                   <FormField
                     control={form.control}
                     name="deliveryChargeInsideDhaka"
@@ -344,7 +432,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   />
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+                <div className={hasProducts ? "rounded-xl border border-white/10 bg-white/[0.02] p-3.5" : "hidden"}>
                   <p className="mb-3 text-xs font-medium text-slate-300">
                     {bn ? "সহজ পেমেন্ট অপশন (ট্যাপ করে সিলেক্ট করুন):" : "Quick payment options:"}
                   </p>

@@ -3,15 +3,16 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "openai/resources/chat/completions";
-import type { ChannelType, Language, Message, Order, OrderItem, Product, Workspace } from "@prisma/client";
+import type { ChannelType, Language, Message, Order, OrderItem, Product, Service, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
+import { createBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi } from "@/lib/orders";
 import type { MetaProductCard } from "@/lib/meta";
 import { formatMoney, formatOrderCode } from "@/lib/utils";
 import { findLinkedProductForPost } from "@/lib/post-match";
 import { findVariantImageUrls, parseProductImages, parseVariantStocks } from "@/lib/product-variants";
-import { sendAiOrderCreatedNotification } from "@/lib/notifications";
+import { sendAiBookingCreatedNotification, sendAiOrderCreatedNotification } from "@/lib/notifications";
 
 const MAX_TOOL_ROUNDS = 5;
 const HISTORY_LIMIT = 30;
@@ -98,6 +99,29 @@ export const AI_TOOLS: ChatCompletionTool[] = [
           note: { type: "string", description: "Any extra delivery note from the customer" },
         },
         required: ["customerName", "phone", "address", "items"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "createBooking",
+      description:
+        "Book a service or appointment. Call ONLY when the customer has clearly confirmed they want to book a service AND has provided ALL of: full name, valid Bangladeshi mobile number, and which service they want. Include preferredDate, preferredTime, packageName, and location if provided.",
+      parameters: {
+        type: "object",
+        properties: {
+          customerName: { type: "string", description: "Customer's full name" },
+          phone: { type: "string", description: "Customer's mobile number, e.g. 01712345678" },
+          serviceId: { type: "string", description: "Service id from the service catalog (preferred)" },
+          serviceTitle: { type: "string", description: "Service title, if id is unknown" },
+          packageName: { type: "string", description: "Chosen package/tier, if any" },
+          preferredDate: { type: "string", description: "Preferred date for the service/appointment" },
+          preferredTime: { type: "string", description: "Preferred time slot" },
+          location: { type: "string", description: "Customer location/address if home service or needed" },
+          note: { type: "string", description: "Any extra note from the customer" },
+        },
+        required: ["customerName", "phone"],
       },
     },
   },
@@ -218,6 +242,21 @@ function formatProduct(p: Product, currency: string): string {
   return `- ${parts.join(" | ")}`;
 }
 
+function formatService(s: Service, currency: string): string {
+  const parts: string[] = [
+    `id: ${s.id}`,
+    s.title,
+    `fee: ${formatMoney(s.price, currency)}`,
+  ];
+  if (s.category) parts.push(`category: ${s.category}`);
+  if (s.duration) parts.push(`duration: ${s.duration}`);
+  if (s.packages) parts.push(`packages: ${s.packages}`);
+  const imgs = parseProductImages(s);
+  if (imgs.length > 0) parts.push(`photos: ${imgs.length}`);
+  if (s.description) parts.push(`details: ${s.description.replace(/\s+/g, " ").slice(0, 400)}`);
+  return `- ${parts.join(" | ")}`;
+}
+
 function formatOrder(order: Order & { items: OrderItem[] }, currency: string, workspaceName: string): string {
   const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
   return `- Order ${formatOrderCode(order.orderNumber, workspaceName)} (${order.status}) on ${order.createdAt.toISOString().slice(0, 10)}: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
@@ -283,21 +322,32 @@ function sanitizeGenderedSlash(text: string, customerName: string | null | undef
 export function buildSystemPrompt(params: {
   workspace: Workspace;
   products: Product[];
+  services?: Service[];
   channelType: ChannelType;
   customerName: string | null;
   recentOrders: Array<Order & { items: OrderItem[] }>;
   shouldWelcome?: boolean;
 }): string {
-  const { workspace: ws, products, channelType, customerName, recentOrders, shouldWelcome = true } = params;
+  const { workspace: ws, products, services = [], channelType, customerName, recentOrders, shouldWelcome = true } = params;
+  const hasProducts = ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH";
+  const hasServices = ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH";
+
   const catalog =
     products.length > 0
       ? products.map((p) => formatProduct(p, ws.currency)).join("\n")
       : "(No products are currently available.)";
 
+  const serviceCatalog =
+    services.length > 0
+      ? services.map((s) => formatService(s, ws.currency)).join("\n")
+      : "(No services are currently available.)";
+
   const businessKind =
     ws.businessType === "SERVICE_BUSINESS"
       ? "a service-based business in Bangladesh"
-      : "an online product store in Bangladesh";
+      : ws.businessType === "BOTH"
+        ? "a hybrid product store and service business in Bangladesh"
+        : "an online product store in Bangladesh";
 
   const gender = inferBangladeshiGender(customerName);
   const toneRule =
@@ -323,27 +373,54 @@ export function buildSystemPrompt(params: {
     shouldWelcome
       ? "- Welcome rule: This is a fresh conversation (or the customer returned after 2+ days). You may include a brief, warm welcome once before answering."
       : "- Welcome rule (STRICT): You ALREADY greeted/welcomed this customer recently (within the last 2 days). DO NOT say 'Welcome', 'স্বাগতম', 'Hello! Welcome to...', or re-introduce the shop again. Answer their question directly.",
-    "",
-    "## Product catalog (the ONLY items you can sell; prices are fixed)",
-    catalog,
+    ...(hasProducts
+      ? [
+          "",
+          "## Product catalog (the ONLY physical products you can sell; prices are fixed)",
+          catalog,
+        ]
+      : []),
+    ...(hasServices
+      ? [
+          "",
+          "## Service catalog (the ONLY services you can offer & book; fees are fixed)",
+          serviceCatalog,
+        ]
+      : []),
     "",
     "## Business rules",
-    `- Delivery charge inside Dhaka: ${formatMoney(ws.deliveryChargeInsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeInsideDhaka})`,
-    `- Delivery charge outside Dhaka: ${formatMoney(ws.deliveryChargeOutsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeOutsideDhaka})`,
-    `- Payment & advance policy: ${ws.paymentPolicy ?? "Cash on delivery available."}`,
-    `- Return/exchange policy: ${ws.returnPolicy ?? "Ask the team for return details (use requestHumanAgent if the customer insists)."}`,
+    ...(hasProducts
+      ? [
+          `- Delivery charge inside Dhaka: ${formatMoney(ws.deliveryChargeInsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeInsideDhaka})`,
+          `- Delivery charge outside Dhaka: ${formatMoney(ws.deliveryChargeOutsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeOutsideDhaka})`,
+        ]
+      : []),
+    ...(hasServices
+      ? [
+          ws.serviceMode ? `- Service mode: ${ws.serviceMode === "ONLINE" ? "Online / Remote" : ws.serviceMode === "HOME_VISIT" ? "Home Visit" : ws.serviceMode === "CENTER_VISIT" ? "In-Center / Office Visit" : ws.serviceMode}` : "",
+          ws.serviceArea ? `- Service area: ${ws.serviceArea}` : "",
+          ws.serviceHours ? `- Service hours: ${ws.serviceHours}` : "",
+        ]
+      : []),
+    `- Payment & advance policy: ${ws.paymentPolicy ?? (hasProducts ? "Cash on delivery available." : "Pay upon confirmation or as agreed.")}`,
+    hasProducts ? `- Return/exchange policy: ${ws.returnPolicy ?? "Ask the team for return details (use requestHumanAgent if the customer insists)."}` : "",
     ws.supportPhone ? `- Emergency support phone: ${ws.supportPhone} (share if the customer needs urgent help)` : "",
     ws.fallbackMessage ? `- If you cannot answer or need human help, say: "${ws.fallbackMessage}" and call requestHumanAgent.` : "",
     ws.aiInstructions ? `- Extra merchant notes: ${ws.aiInstructions}` : "",
     "",
-    "## How to take an order",
-    "1. Help the customer pick product(s); answer questions about price, stock, variants, fabric/specs, and delivery using ONLY the exact facts written in that product's catalog entry and the business rules above. STRICT RULE: NEVER invent, assume, or add any extra product details, sizes, colors, fabric/GSM, warranty, or discounts that are not explicitly written in that product's title, variants/notes, or details. If a customer asks about a detail not listed there, politely say you don't have that exact info (or call `requestHumanAgent` if needed).",
-    "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
-    "2. To book an order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options).",
-    "3. Ask for anything missing — ideally all missing details in one short message (name, mobile number, full delivery address with area & district). Infer INSIDE_DHAKA vs OUTSIDE_DHAKA yourself from the address they provide (e.g. areas in Dhaka city = INSIDE_DHAKA; other districts/cities = OUTSIDE_DHAKA). DO NOT ask 'ঢাকার ভেতরে নাকি বাইরে?' upfront when asking for the address — only ask if they later give a vague address without a district/city.",
-    "4. Call the `createOrder` tool ONLY after you have every required detail and the customer wants to order. Use product ids from the catalog.",
-    "5. If `createOrder` returns ok=false, explain the problem politely and ask for what is needed. If ok=true, confirm the order with: order number, items × quantity, subtotal, delivery charge, total payable, address, phone, and the payment policy.",
-    "6. Never claim an order is booked unless `createOrder` returned ok=true.",
+    hasServices && !hasProducts ? "## How to take a service booking" : hasServices && hasProducts ? "## How to take an order or service booking" : "## How to take an order",
+    "1. Answer questions about price/fee, stock/packages, duration, variants, or details using ONLY the exact facts written in that item's catalog entry and the business rules above. STRICT RULE: NEVER invent, assume, or add any extra details, sizes, colors, fabric/GSM, warranty, or discounts that are not explicitly written in the catalog.",
+    ...(hasProducts
+      ? [
+          "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
+          "2. To book a product order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options). Ask for missing details in one short message; infer INSIDE_DHAKA vs OUTSIDE_DHAKA from their address. Call `createOrder` ONLY after you have every required detail, and never claim an order is booked unless `createOrder` returned ok=true.",
+        ]
+      : []),
+    ...(hasServices
+      ? [
+          "3. To book a service/appointment you need: customer full name, 11-digit Bangladeshi mobile number, which service (and package/tier if applicable), preferred date & time (if applicable), and location/address if it is a home visit. Ask for missing details in one short message, then call `createBooking` ONLY after you have name, phone, and service. Never claim a booking is confirmed unless `createBooking` returned ok=true.",
+        ]
+      : []),
     "",
     "## Style",
     "- Be warm, polite and concise (chat style, usually 1–4 short sentences). Use the currency symbol ৳.",
@@ -455,10 +532,15 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   });
   const workspace = conversation.workspace;
 
-  const [products, recentMessagesDesc, recentOrders] = await Promise.all([
+  const [products, services, recentMessagesDesc, recentOrders] = await Promise.all([
     prisma.product.findMany({
       where: { workspaceId: workspace.id, isActive: true },
       orderBy: [{ stock: "desc" }, { title: "asc" }],
+      take: MAX_PRODUCTS_IN_PROMPT,
+    }),
+    prisma.service.findMany({
+      where: { workspaceId: workspace.id, isActive: true },
+      orderBy: { createdAt: "desc" },
       take: MAX_PRODUCTS_IN_PROMPT,
     }),
     prisma.message.findMany({
@@ -484,6 +566,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       content: buildSystemPrompt({
         workspace,
         products,
+        services,
         channelType: conversation.channel.type,
         customerName: conversation.customerName,
         recentOrders,
@@ -568,6 +651,32 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             }
           }
           result = orderResult;
+          break;
+        }
+        case "createBooking": {
+          const bookingResult = await createBookingFromAi({
+            workspace,
+            conversationId: conversation.id,
+            channelType: conversation.channel.type,
+            rawArgs: args,
+          });
+          if (bookingResult.ok && !bookingResult.alreadyExisted) {
+            await prisma.message.create({
+              data: {
+                workspaceId: workspace.id,
+                conversationId: conversation.id,
+                role: "SYSTEM",
+                content: `Booking ${bookingResult.bookingCode} (${bookingResult.serviceTitle}) booked by AI`,
+              },
+            });
+            void sendAiBookingCreatedNotification({
+              workspaceId: workspace.id,
+              bookingCode: bookingResult.bookingCode,
+              customerName: bookingResult.customerName,
+              serviceTitle: bookingResult.serviceTitle,
+            });
+          }
+          result = bookingResult;
           break;
         }
         case "requestHumanAgent": {
@@ -971,17 +1080,24 @@ export interface CommentReplyResult {
  */
 export async function generateCommentReplies(input: CommentReplyInput): Promise<CommentReplyResult> {
   const { workspace, channelType, name, comment, postId, postPermalink, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
-  const products = await prisma.product.findMany({
-    where: { workspaceId: workspace.id, isActive: true },
-    orderBy: [{ stock: "desc" }, { title: "asc" }],
-    take: MAX_PRODUCTS_IN_PROMPT,
-  });
+  const [products, services] = await Promise.all([
+    prisma.product.findMany({
+      where: { workspaceId: workspace.id, isActive: true },
+      orderBy: [{ stock: "desc" }, { title: "asc" }],
+      take: MAX_PRODUCTS_IN_PROMPT,
+    }),
+    prisma.service.findMany({
+      where: { workspaceId: workspace.id, isActive: true },
+      orderBy: { createdAt: "desc" },
+      take: MAX_PRODUCTS_IN_PROMPT,
+    }),
+  ]);
   const linkedProduct = findLinkedProductForPost(products, { postId, permalink: postPermalink });
   const platform = channelType === "INSTAGRAM" ? "Instagram" : "Facebook";
   const inbox = channelType === "INSTAGRAM" ? "Instagram DM" : "Messenger inbox";
 
   const system = [
-    buildSystemPrompt({ workspace, products, channelType, customerName: name, recentOrders: [] }),
+    buildSystemPrompt({ workspace, products, services, channelType, customerName: name, recentOrders: [] }),
     "",
     "## COMMENT MODE (overrides the chat instructions above)",
     `Someone commented on one of the shop's ${platform} posts. You cannot call tools here and you cannot book orders from a comment.`,
