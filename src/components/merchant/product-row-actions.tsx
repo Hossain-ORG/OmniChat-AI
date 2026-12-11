@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Link2, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Eye, Link2, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Product } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,7 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { formatMoney } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
+import { PostPickerModal } from "@/components/merchant/post-picker-modal";
 import { deleteProductAction, setProductActiveAction, updateProductPostLinksAction } from "@/server/actions/products";
 
 export function ProductActiveSwitch({
@@ -114,7 +114,6 @@ export function ProductRowActions({
   const [previewImg, setPreviewImg] = useState<{ url: string; variant?: string } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [postLinks, setPostLinks] = useState<string[]>(product.linkedPostUrls ?? []);
-  const [newPostLink, setNewPostLink] = useState("");
   const [savingLinks, setSavingLinks] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -122,21 +121,15 @@ export function ProductRowActions({
 
   function openConnectModal() {
     setPostLinks(product.linkedPostUrls ?? []);
-    setNewPostLink("");
     setConnectOpen(true);
   }
 
-  function addLink() {
-    const trimmed = newPostLink.trim();
-    if (!trimmed) return;
-    if (!postLinks.includes(trimmed)) {
-      setPostLinks((prev) => [...prev, trimmed]);
+  async function saveLinks(pendingInputUrl: string) {
+    const pendingTrimmed = pendingInputUrl.trim();
+    if (pendingTrimmed && !/^https?:\/\/\S+\.\S+$/i.test(pendingTrimmed)) {
+      toast.error(bn ? "সঠিক Facebook বা Instagram পোস্টের লিংক দিন" : "Enter a valid Facebook or Instagram post URL");
+      return;
     }
-    setNewPostLink("");
-  }
-
-  async function saveLinks() {
-    const pendingTrimmed = newPostLink.trim();
     const finalLinks =
       pendingTrimmed && !postLinks.includes(pendingTrimmed)
         ? [...postLinks, pendingTrimmed]
@@ -149,7 +142,6 @@ export function ProductRowActions({
       if (res.ok) {
         toast.success(res.message);
         setConnectOpen(false);
-        setNewPostLink("");
         router.refresh();
       } else {
         toast.error(res.message);
@@ -325,75 +317,21 @@ export function ProductRowActions({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={connectOpen} onOpenChange={(next) => !savingLinks && setConnectOpen(next)}>
-        <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-            <DialogTitle className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-[#7db4ff]" />
-              {bn ? `পোস্ট কানেক্ট করুন — ${product.title}` : `Connect posts — ${product.title}`}
-            </DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "এই পণ্য সম্পর্কিত Facebook বা Instagram পোস্টের লিংক পেস্ট করুন। ওই পোস্টে কেউ কমেন্ট করলে AI সরাসরি এই পণ্যের তথ্য দিয়ে উত্তর দেবে।"
-                : "Paste Facebook or Instagram post links for this product. When someone comments on those posts, the AI will identify this exact product."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-6 py-4">
-            <div className="flex gap-2">
-              <Input
-                value={newPostLink}
-                onChange={(e) => setNewPostLink(e.target.value)}
-                placeholder="https://www.facebook.com/... বা https://www.instagram.com/p/..."
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addLink();
-                  }
-                }}
-              />
-              <Button type="button" variant="outline" onClick={addLink} disabled={!newPostLink.trim()}>
-                <Plus className="h-4 w-4" /> {bn ? "যোগ" : "Add"}
-              </Button>
-            </div>
-
-            {postLinks.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-xs text-muted-foreground">
-                {bn ? "এখনো কোনো পোস্ট লিংক যোগ করা হয়নি (ঐচ্ছিক)।" : "No post links connected yet (optional)."}
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {postLinks.map((url, idx) => (
-                  <li
-                    key={`${url}-${idx}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono text-slate-200" title={url}>
-                      {url}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPostLinks((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-md p-1 text-rose-400 hover:bg-rose-500/15 hover:text-rose-300"
-                      aria-label={bn ? "লিংক সরান" : "Remove link"}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <DialogFooter className="shrink-0 border-t border-white/[0.08] bg-background/95 px-6 py-4">
-            <Button type="button" variant="outline" onClick={() => setConnectOpen(false)} disabled={savingLinks}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" onClick={saveLinks} disabled={savingLinks}>
-              {savingLinks && <Loader2 className="animate-spin" />}
-              {bn ? "সেভ করুন" : "Save links"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PostPickerModal
+        open={connectOpen}
+        onOpenChange={(next) => !savingLinks && setConnectOpen(next)}
+        itemTitle={product.title}
+        postLinks={postLinks}
+        onChangePostLinks={setPostLinks}
+        onSave={saveLinks}
+        saving={savingLinks}
+        lang={lang}
+        description={
+          bn
+            ? "ড্রপডাউন থেকে Facebook বা Instagram পোস্ট সিলেক্ট করুন। ওই পোস্টে কেউ কমেন্ট করলে AI সরাসরি এই পণ্যের তথ্য দিয়ে উত্তর দেবে।"
+            : "Select a Facebook or Instagram post from the dropdown. When someone comments on those posts, the AI will identify this exact product."
+        }
+      />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="max-w-md">

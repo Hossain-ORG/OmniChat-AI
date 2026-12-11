@@ -533,6 +533,90 @@ export async function fetchMetaPostContext(params: {
   }
 }
 
+export interface MetaChannelPost {
+  id: string;
+  platform: "FACEBOOK" | "INSTAGRAM";
+  channelName: string;
+  caption: string;
+  imageUrl: string | null;
+  permalink: string;
+  createdAt: string;
+}
+
+/**
+ * Fetches recent published posts from a connected Facebook Page (MESSENGER channel)
+ * or Instagram Business Account (INSTAGRAM channel) for the product/service post picker.
+ */
+export async function fetchChannelPosts(params: {
+  channelType: "MESSENGER" | "INSTAGRAM";
+  channelName: string;
+  pageId: string;
+  accessToken: string;
+  limit?: number;
+}): Promise<MetaChannelPost[]> {
+  const limit = String(Math.min(Math.max(params.limit ?? 25, 1), 50));
+  try {
+    if (params.channelType === "INSTAGRAM") {
+      const data = await graphFetch<{
+        data?: Array<{
+          id?: string;
+          caption?: string;
+          media_url?: string;
+          thumbnail_url?: string;
+          permalink?: string;
+          timestamp?: string;
+        }>;
+      }>(
+        graphUrl(`${params.pageId}/media`, params.accessToken, {
+          fields: "id,caption,media_url,thumbnail_url,permalink,timestamp",
+          limit,
+        }),
+      );
+      return (data.data ?? [])
+        .filter((item): item is typeof item & { id: string; permalink: string } => Boolean(item.id && item.permalink))
+        .map((item) => ({
+          id: item.id,
+          platform: "INSTAGRAM" as const,
+          channelName: params.channelName,
+          caption: item.caption?.trim() || "(Instagram post)",
+          imageUrl: item.thumbnail_url ?? item.media_url ?? null,
+          permalink: item.permalink.trim(),
+          createdAt: item.timestamp ?? new Date().toISOString(),
+        }));
+    }
+
+    const data = await graphFetch<{
+      data?: Array<{
+        id?: string;
+        message?: string;
+        story?: string;
+        full_picture?: string;
+        permalink_url?: string;
+        created_time?: string;
+      }>;
+    }>(
+      graphUrl(`${params.pageId}/published_posts`, params.accessToken, {
+        fields: "id,message,story,full_picture,permalink_url,created_time",
+        limit,
+      }),
+    );
+    return (data.data ?? [])
+      .filter((item): item is typeof item & { id: string; permalink_url: string } => Boolean(item.id && item.permalink_url))
+      .map((item) => ({
+        id: item.id,
+        platform: "FACEBOOK" as const,
+        channelName: params.channelName,
+        caption: (item.message ?? item.story ?? "").trim() || "(Facebook post)",
+        imageUrl: item.full_picture ?? null,
+        permalink: item.permalink_url.trim(),
+        createdAt: item.created_time ?? new Date().toISOString(),
+      }));
+  } catch (err) {
+    console.warn("[meta] Failed to fetch channel posts:", params.channelType, params.pageId, err);
+    return [];
+  }
+}
+
 /** Best-effort lookup of the customer's display name and profile photo. Never throws. */
 export async function fetchMetaUserProfile(params: {
   channelType: "MESSENGER" | "INSTAGRAM";

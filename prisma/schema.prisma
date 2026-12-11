@@ -166,7 +166,7 @@ model Workspace {
   suspendedAt     DateTime?
 
   // Message credits
-  freeCredits      Int     @default(50)
+  freeCredits      Int     @default(30)
   paidCredits      Int     @default(0)
   needsCreditTopUp Boolean @default(false)
 

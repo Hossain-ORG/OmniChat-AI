@@ -3,15 +3,15 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Link2, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Eye, Link2, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Service } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { withTopLoader } from "@/components/shared/top-loader";
+import { PostPickerModal } from "@/components/merchant/post-picker-modal";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { parseProductImages } from "@/lib/product-variants";
 import { formatMoney } from "@/lib/utils";
@@ -112,7 +112,6 @@ export function ServiceRowActions({
   const [previewImg, setPreviewImg] = useState<{ url: string } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [postLinks, setPostLinks] = useState<string[]>(service.linkedPostUrls ?? []);
-  const [newPostLink, setNewPostLink] = useState("");
   const [savingLinks, setSavingLinks] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -120,25 +119,11 @@ export function ServiceRowActions({
 
   function openConnectModal() {
     setPostLinks(service.linkedPostUrls ?? []);
-    setNewPostLink("");
     setConnectOpen(true);
   }
 
-  function addLink() {
-    const trimmed = newPostLink.trim();
-    if (!trimmed) return;
-    if (!/^https?:\/\/\S+\.\S+$/i.test(trimmed)) {
-      toast.error(bn ? "সঠিক Facebook বা Instagram পোস্টের লিংক দিন" : "Enter a valid Facebook or Instagram post URL");
-      return;
-    }
-    if (!postLinks.includes(trimmed)) {
-      setPostLinks((prev) => [...prev, trimmed]);
-    }
-    setNewPostLink("");
-  }
-
-  async function saveLinks() {
-    const pendingTrimmed = newPostLink.trim();
+  async function saveLinks(pendingInputUrl: string) {
+    const pendingTrimmed = pendingInputUrl.trim();
     if (pendingTrimmed && !/^https?:\/\/\S+\.\S+$/i.test(pendingTrimmed)) {
       toast.error(bn ? "সঠিক Facebook বা Instagram পোস্টের লিংক দিন" : "Enter a valid Facebook or Instagram post URL");
       return;
@@ -153,7 +138,6 @@ export function ServiceRowActions({
       if (res.ok) {
         toast.success(res.message);
         setConnectOpen(false);
-        setNewPostLink("");
         router.refresh();
       } else {
         toast.error(res.message);
@@ -304,65 +288,21 @@ export function ServiceRowActions({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={connectOpen} onOpenChange={setConnectOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{bn ? "পোস্ট লিংক যুক্ত করুন (ঐচ্ছিক)" : "Connect Facebook / Instagram post"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "এই সার্ভিসের সাথে সম্পর্কিত পোস্টের লিংক যোগ করে দিলে কেউ ওই পোস্টে কমেন্ট করলে AI সাথে সাথে সার্ভিসটি চিনে সঠিক উত্তর দেবে।"
-                : "Paste Facebook or Instagram post links for this service so the AI instantly knows which service a commenter is asking about."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <div className="flex gap-2">
-              <Input
-                value={newPostLink}
-                onChange={(e) => setNewPostLink(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addLink();
-                  }
-                }}
-                placeholder="https://www.facebook.com/... or https://www.instagram.com/p/..."
-              />
-              <Button type="button" variant="outline" onClick={addLink}>
-                <Plus className="h-4 w-4" />
-                {bn ? "যোগ" : "Add"}
-              </Button>
-            </div>
-            {postLinks.length > 0 && (
-              <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                {postLinks.map((url) => (
-                  <div
-                    key={url}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200"
-                  >
-                    <span className="truncate">{url}</span>
-                    <button
-                      type="button"
-                      onClick={() => setPostLinks((prev) => prev.filter((u) => u !== url))}
-                      className="shrink-0 text-rose-400 hover:text-rose-300"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConnectOpen(false)} disabled={savingLinks}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" onClick={saveLinks} disabled={savingLinks}>
-              {savingLinks && <Loader2 className="animate-spin" />}
-              {bn ? "সংরক্ষণ করুন" : "Save links"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PostPickerModal
+        open={connectOpen}
+        onOpenChange={(next) => !savingLinks && setConnectOpen(next)}
+        itemTitle={service.title}
+        postLinks={postLinks}
+        onChangePostLinks={setPostLinks}
+        onSave={saveLinks}
+        saving={savingLinks}
+        lang={lang}
+        description={
+          bn
+            ? "ড্রপডাউন থেকে Facebook বা Instagram পোস্ট সিলেক্ট করুন। ওই পোস্টে কেউ কমেন্ট করলে AI সাথে সাথে সার্ভিসটি চিনে উত্তর দেবে।"
+            : "Select a Facebook or Instagram post from the dropdown. When someone comments, the AI instantly knows which service they mean."
+        }
+      />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="max-w-md">

@@ -99,8 +99,8 @@ export const env = {
     return `${this.appUrl}/api/auth/google/callback`;
   },
   get defaultFreeCredits(): number {
-    const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "50");
-    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 50;
+    const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "30");
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 30;
   },
   get allowTestCredits(): boolean {
     return optional("ALLOW_TEST_CREDITS") !== "false";

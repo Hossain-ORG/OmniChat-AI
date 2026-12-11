@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Circle, ListChecks, Package, Plug, Settings2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, ListChecks, Plug, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { Lang } from "@/lib/i18n";
+import { localDigits, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface SetupChecklistProps {
-  hasProducts: boolean;
+  hasProducts?: boolean;
   hasBusinessInfo: boolean;
   hasChannel: boolean;
   publicKey: string;
@@ -19,7 +19,6 @@ export interface SetupChecklistProps {
 }
 
 export function SetupChecklist({
-  hasProducts,
   hasBusinessInfo,
   hasChannel,
   lang = "en",
@@ -27,28 +26,8 @@ export function SetupChecklist({
   const bn = lang === "bn";
   const steps = [
     {
-      done: hasProducts,
-      title: bn ? "১. পণ্য যোগ করুন" : "1. Add Products",
-      description: bn
-        ? "পণ্যের নাম, দাম, সাইজ/কালার ও ছবি দিন (অথবা CSV আপলোড করুন)।"
-        : "Add at least 1 product with price in BDT, stock, variants, and image (or import CSV).",
-      href: "/dashboard/products",
-      cta: bn ? "পণ্য যোগ করুন" : "Add products",
-      icon: Package,
-    },
-    {
-      done: hasBusinessInfo,
-      title: bn ? "২. ব্যবসার তথ্য ও ডেলিভারি চার্জ" : "2. Business & Delivery Info",
-      description: bn
-        ? "বিকাশ নম্বর, পেমেন্ট নিয়ম ও ঢাকার ভেতরে/বাইরে ডেলিভারি চার্জ সেট করুন।"
-        : "Set your shop tone, payment policy, and inside/outside Dhaka delivery charges.",
-      href: "/dashboard/settings",
-      cta: bn ? "তথ্য সেট করুন" : "Configure business",
-      icon: Settings2,
-    },
-    {
       done: hasChannel,
-      title: bn ? "৩. চ্যানেল কানেক্ট করুন" : "3. Connect a Channel",
+      title: bn ? "১. চ্যানেল কানেক্ট করুন" : "1. Connect a Channel",
       description: bn
         ? "Facebook Page বা Instagram অ্যাকাউন্ট মাত্র ১ ক্লিকে কানেক্ট করুন।"
         : "Connect your Facebook Page or Instagram account in 1 click.",
@@ -56,12 +35,22 @@ export function SetupChecklist({
       cta: bn ? "চ্যানেল কানেক্ট" : "Connect channel",
       icon: Plug,
     },
+    {
+      done: hasBusinessInfo,
+      title: bn ? "২. ব্যবসার তথ্য ও নিয়ম সেট করুন" : "2. Configure Business Info",
+      description: bn
+        ? "ব্যবসার ধরন (পণ্য/সার্ভিস), পেমেন্ট নিয়ম ও ডেলিভারি/সার্ভিস তথ্য সেট করুন।"
+        : "Set your business type (product/service), payment policy, and delivery or service details.",
+      href: "/dashboard/settings",
+      cta: bn ? "তথ্য সেট করুন" : "Configure business",
+      icon: Settings2,
+    },
   ];
 
   const completed = steps.filter((s) => s.done).length;
   const [open, setOpen] = useState(completed < steps.length);
 
-  // Never show once all 3 steps are completed.
+  // Never show once all steps are completed.
   if (completed === steps.length) return null;
 
   return (
@@ -74,16 +63,16 @@ export function SetupChecklist({
           className="border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 hover:text-white"
         >
           <ListChecks className="h-4 w-4" />
-          {bn ? `সেটআপ বাকি (${completed}/৩)` : `Complete setup (${completed}/3)`}
+          {bn ? `সেটআপ বাকি (${localDigits(completed, lang)}/২)` : `Complete setup (${completed}/2)`}
         </Button>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl border-amber-400/30 bg-[#0b0d14]">
+        <DialogContent className="max-w-2xl border-amber-400/30 bg-[#0b0d14]">
           <DialogHeader>
             <div className="flex items-center gap-2">
               <Badge variant="warning">
-                {bn ? `৩ ধাপে সেটআপ · ${completed}/৩ সম্পন্ন` : `Quick Setup · ${completed}/3 done`}
+                {bn ? `২ ধাপে সেটআপ · ${localDigits(completed, lang)}/২ সম্পন্ন` : `Quick Setup · ${completed}/2 done`}
               </Badge>
             </div>
             <DialogTitle className="pt-1 text-xl leading-snug text-white">
@@ -91,12 +80,12 @@ export function SetupChecklist({
             </DialogTitle>
             <DialogDescription>
               {bn
-                ? "নিচের ৩টি কাজ শেষ করলেই বট অটোমেটিক কাস্টমারদের উত্তর দেওয়া ও অর্ডার নেওয়া শুরু করবে।"
-                : "Complete these 3 steps so your AI can answer customers accurately and book orders automatically."}
+                ? "নিচের ২টি কাজ শেষ করলেই বট অটোমেটিক কাস্টমারদের উত্তর দেওয়া ও অর্ডার/বুকিং নেওয়া শুরু করবে।"
+                : "Complete these 2 steps so your AI can answer customers accurately and take orders or bookings automatically."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-3 py-2 md:grid-cols-3">
+          <div className="grid gap-3 py-2 md:grid-cols-2">
             {steps.map((step) => {
               const Icon = step.icon;
               return (
