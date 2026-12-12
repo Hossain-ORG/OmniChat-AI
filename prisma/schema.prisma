@@ -197,6 +197,7 @@ model Workspace {
   services             Service[]
   bookings             Booking[]
   creatorPostResources CreatorPostResource[]
+  apiKeys              WorkspaceApiKey[]
 }
 
 model CreatorPostResource {
@@ -281,6 +282,7 @@ model Channel {
 model Product {
   id          String   @id @default(cuid())
   workspaceId String
+  externalId  String?
   title       String
   category    String?
   description String?
@@ -302,6 +304,7 @@ model Product {
   workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   orderItems OrderItem[]
 
+  @@unique([workspaceId, externalId])
   @@index([workspaceId, isActive])
 }
 
@@ -622,6 +625,7 @@ enum BookingStatus {
 model Service {
   id             String   @id @default(cuid())
   workspaceId    String
+  externalId     String?
   title          String
   category       String?
   price          Int
@@ -640,6 +644,7 @@ model Service {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   bookings  Booking[]
 
+  @@unique([workspaceId, externalId])
   @@index([workspaceId, isActive])
   @@index([workspaceId, createdAt])
 }
@@ -675,4 +680,21 @@ model Booking {
   @@index([workspaceId, createdAt])
   @@index([conversationId])
   @@index([status])
+}
+
+model WorkspaceApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  /// First characters of the key for display, e.g. "oc_live_a1b2c3d4"
+  keyPrefix   String
+  /// SHA-256 hex digest of the raw API key (never store raw secret)
+  keyHash     String    @unique
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, revokedAt])
 }

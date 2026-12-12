@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarCheck2,
   ChevronDown,
+  Code2,
   Coins,
   CreditCard,
   History,
@@ -63,7 +64,7 @@ interface NavItem {
   exact?: boolean;
   badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport";
   /** Optional business-type visibility gate for merchant nav items. */
-  scope?: "products" | "services" | "creator";
+  scope?: "products" | "services" | "creator" | "business";
   /** Gradient for the active icon chip. */
   tint: string;
 }
@@ -88,11 +89,22 @@ const MERCHANT_NAV: NavSection[] = [
     ],
   },
   {
-    key: "sectionManage",
+    key: "sectionBilling",
     items: [
-      { href: "/dashboard/channels", key: "channels", icon: Plug, tint: "from-[#1a7bff] to-[#8b5cff]" },
       { href: "/dashboard/topup", key: "topup", icon: Wallet, tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/dashboard/credits", key: "credits", icon: Coins, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+    ],
+  },
+  {
+    key: "sectionIntegrations",
+    items: [
+      { href: "/dashboard/channels", key: "channels", icon: Plug, tint: "from-[#1a7bff] to-[#8b5cff]" },
+      { href: "/dashboard/developer-api", key: "developerApi", icon: Code2, scope: "business", tint: "from-[#06b6d4] to-[#3b82f6]" },
+    ],
+  },
+  {
+    key: "sectionSettings",
+    items: [
       { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
       { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#8b5cff]" },
       { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#8b5cff]" },
@@ -106,10 +118,20 @@ const ADMIN_NAV: NavSection[] = [
     items: [
       { href: "/admin", key: "adminOverview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#8b5cff] to-[#d946ef]" },
-      { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/admin/support", key: "supportChats", icon: MessageCircle, badgeKey: "pendingSupport", tint: "from-[#f59e0b] to-[#ef4444]" },
+    ],
+  },
+  {
+    key: "sectionBilling",
+    items: [
+      { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/admin/billing", key: "billing", icon: CreditCard, tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/admin/credits", key: "creditLog", icon: History, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+    ],
+  },
+  {
+    key: "sectionAdminSystem",
+    items: [
       { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#8b5cff]" },
       { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
     ],
@@ -188,9 +210,9 @@ function NavLinks({
   const showServices = businessType === "SERVICE_BUSINESS" || businessType === "BOTH";
   const showCreator = businessType === "CONTENT_CREATOR";
   return (
-    <nav className="flex flex-col gap-5">
-      {sections.map((section) => (
-        <div key={section.key}>
+    <nav className="flex flex-col gap-4">
+      {sections.map((section, idx) => (
+        <div key={section.key} className={cn(idx > 0 && "border-t border-white/[0.06] pt-4")}>
           <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.nav[section.key]}</p>
           <div className="flex flex-col gap-0.5">
             {section.items
@@ -198,6 +220,7 @@ function NavLinks({
                 if (item.scope === "products") return showProducts;
                 if (item.scope === "services") return showServices;
                 if (item.scope === "creator") return showCreator;
+                if (item.scope === "business") return showProducts || showServices;
                 return true;
               })
               .map((item) => {
@@ -272,7 +295,7 @@ function NavLinks({
   );
 }
 
-function SidebarSupportBox({ contact, lang }: { contact: ShellSupportContact; lang: Lang }) {
+function SupportContactMenu({ contact, lang }: { contact: ShellSupportContact; lang: Lang }) {
   const bn = lang === "bn";
   const hasAny = Boolean(contact.supportPhone || contact.whatsappNumber || contact.telegramHandle || contact.supportEmail);
   if (!hasAny) return null;
@@ -287,53 +310,64 @@ function SidebarSupportBox({ contact, lang }: { contact: ShellSupportContact; la
     : null;
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs">
-      <div className="mb-2 flex items-center gap-1.5 font-semibold text-slate-200">
-        <Headset className="h-3.5 w-3.5 text-[#7db4ff]" />
-        <span>{bn ? "সাপোর্ট ও যোগাযোগ" : "Contact support"}</span>
-      </div>
-      <div className="flex flex-col gap-1.5 text-slate-300">
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          title={bn ? "সাপোর্ট ও যোগাযোগ" : "Contact support"}
+          className="flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Headset className="h-4 w-4 text-[#7db4ff]" />
+          <span className="hidden sm:inline">{bn ? "সাপোর্ট" : "Support"}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72 p-2">
+        <div className="px-2 py-1.5">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-white">
+            <Headset className="h-3.5 w-3.5 text-[#7db4ff]" />
+            {bn ? "সাপোর্ট ও যোগাযোগ" : "Contact support"}
+          </p>
+          {contact.supportNote && <p className="mt-0.5 text-[11px] text-slate-400">{contact.supportNote}</p>}
+        </div>
+        <DropdownMenuSeparator />
         {contact.supportPhone && (
-          <a href={`tel:${contact.supportPhone}`} className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white">
-            <Phone className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-            <span className="truncate font-mono text-[11px]">{contact.supportPhone}</span>
-          </a>
+          <DropdownMenuItem asChild>
+            <a href={`tel:${contact.supportPhone}`}>
+              <Phone className="h-4 w-4 text-sky-400" />
+              <span className="font-mono text-xs">{contact.supportPhone}</span>
+            </a>
+          </DropdownMenuItem>
         )}
         {contact.whatsappNumber && waDigits && (
-          <a
-            href={`https://wa.me/${waDigits}`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white"
-          >
-            <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            <span className="truncate font-mono text-[11px]">WhatsApp: {contact.whatsappNumber}</span>
-          </a>
+          <DropdownMenuItem asChild>
+            <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer">
+              <MessageCircle className="h-4 w-4 text-emerald-400" />
+              <span className="font-mono text-xs">WhatsApp: {contact.whatsappNumber}</span>
+            </a>
+          </DropdownMenuItem>
         )}
         {contact.telegramHandle && tgUrl && (
-          <a
-            href={tgUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white"
-          >
-            <Send className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-            <span className="truncate text-[11px]">Telegram: @{contact.telegramHandle.replace(/^@/, "")}</span>
-          </a>
+          <DropdownMenuItem asChild>
+            <a href={tgUrl} target="_blank" rel="noreferrer">
+              <Send className="h-4 w-4 text-sky-400" />
+              <span className="text-xs">Telegram: @{contact.telegramHandle.replace(/^@/, "")}</span>
+            </a>
+          </DropdownMenuItem>
         )}
         {contact.supportEmail && (
-          <a href={`mailto:${contact.supportEmail}`} className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-white/[0.06] hover:text-white">
-            <Mail className="h-3.5 w-3.5 shrink-0 text-violet-400" />
-            <span className="truncate text-[11px]">{contact.supportEmail}</span>
-          </a>
+          <DropdownMenuItem asChild>
+            <a href={`mailto:${contact.supportEmail}`}>
+              <Mail className="h-4 w-4 text-violet-400" />
+              <span className="truncate text-xs">{contact.supportEmail}</span>
+            </a>
+          </DropdownMenuItem>
         )}
-      </div>
-      {contact.supportNote && <p className="mt-2 border-t border-white/[0.06] pt-1.5 text-[10px] text-slate-400">{contact.supportNote}</p>}
-    </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function SidebarBody({ variant, workspace, supportContact, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "supportContact" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -348,7 +382,6 @@ function SidebarBody({ variant, workspace, supportContact, unread = 0, unseenOrd
       <NavLinks sections={sections} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
 
       <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
-        {variant === "merchant" && supportContact && <SidebarSupportBox contact={supportContact} lang={lang} />}
         <LanguageToggle lang={lang} />
       </div>
     </div>
@@ -524,7 +557,7 @@ function TopBar(
     onAiBookingCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated, onAiBookingCreated } = props;
+  const { variant, user, workspace, supportContact, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated, onAiBookingCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -569,6 +602,7 @@ function TopBar(
               onAiBookingCreated={onAiBookingCreated}
             />
           )}
+          {variant === "merchant" && supportContact && <SupportContactMenu contact={supportContact} lang={lang} />}
           {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} />}
           <AccountMenu user={user} variant={variant} lang={lang} />
         </div>
