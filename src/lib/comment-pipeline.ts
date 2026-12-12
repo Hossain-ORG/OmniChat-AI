@@ -265,17 +265,50 @@ async function handleCreatorPostResourceComment(params: {
   const name = comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName);
   const template = workspace.commentReplyTemplate?.trim() || "";
   let publicReply: string | null = null;
-  if (workspace.commentPublicReply && shouldSendInbox) {
-    const rawPublic = template || "{name}, আপনার ইনবক্সে পাঠিয়ে দিয়েছি 📩";
-    publicReply = addressByName(
-      rawPublic.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
-      comment,
-    );
-  } else if (workspace.commentPublicReply && !resource.sendToInbox && template) {
-    publicReply = addressByName(
-      template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
-      comment,
-    );
+  if (workspace.commentPublicReply) {
+    if (shouldSendInbox) {
+      const rawPublic = template || "{name}, আপনার ইনবক্সে পাঠিয়ে দিয়েছি 📩";
+      publicReply = addressByName(
+        rawPublic.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
+        comment,
+      );
+    } else if (template) {
+      publicReply = addressByName(
+        template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
+        comment,
+      );
+    } else {
+      const replyBucket = await reserveCredit(workspace.id);
+      if (replyBucket) {
+        try {
+          const aiPub = await generateCommentReplies({
+            workspace,
+            channelType: comment.channelType,
+            name,
+            comment: comment.text,
+            postId: comment.postId,
+            postPermalink: resource.postPermalink,
+            postCaption: resource.postCaption,
+            postImageUrl: resource.postImageUrl,
+            writePublicReply: true,
+            writeInboxMessage: false,
+          });
+          if (!aiPub.shouldReply) {
+            await refundCredit(workspace.id, replyBucket);
+            return void (await finish("SKIPPED", { note: "AI judged the comment as spam / tag-only" }));
+          }
+          if (aiPub.publicReply) {
+            publicReply = addressByName(aiPub.publicReply, comment);
+            await commitCredit(workspace.id, replyBucket, null, `Creator public comment reply (${comment.commentId})`);
+          } else {
+            await refundCredit(workspace.id, replyBucket);
+          }
+        } catch (err) {
+          await refundCredit(workspace.id, replyBucket);
+          console.error("[creator-comment] Public reply AI failed:", err);
+        }
+      }
+    }
   }
 
   let inboxText: string | null = null;
