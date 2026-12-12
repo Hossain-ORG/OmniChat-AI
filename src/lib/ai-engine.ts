@@ -696,7 +696,19 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           m.role !== "AI" ||
           !/(৳|সার্ভিস ফি|ডেলিভারি চার্জ|অর্ডার|বুকিং|পণ্য বিক্রি|সার্ভিস প্রদান)/i.test(m.content),
       )
-    : recentMessagesDesc;
+    : hasServices && !hasProducts
+      ? recentMessagesDesc.filter(
+          (m) =>
+            m.role !== "AI" ||
+            !/(ডেলিভারি চার্জ|ক্যাশ অন ডেলিভারি|পোশাক বিক্রয়|ফিজিক্যাল প্রোডাক্ট|পণ্য বিক্রি)/i.test(m.content),
+        )
+      : hasProducts && !hasServices
+        ? recentMessagesDesc.filter(
+            (m) =>
+              m.role !== "AI" ||
+              !/(সার্ভিস ফি|সার্ভিস প্রদান|অ্যাপয়েন্টমেন্ট|বুকিং)/i.test(m.content),
+          )
+        : recentMessagesDesc;
 
   const messages: ChatCompletionMessageParam[] = [
     {
@@ -1041,7 +1053,7 @@ function finalizeReply(params: {
   const productCards = params.productCards;
   const imageUrls = params.imageUrls;
 
-  // Pre-send scope verification: never let Content Creator mode leak old product/service replies.
+  // Pre-send scope verification: never let Content Creator, Service-only, or Product-only mode leak old profile replies.
   if (
     isCreator &&
     /(সার্ভিস ফি|আমাদের বর্তমান সার্ভিস|ডেলিভারি চার্জ|ফিজিক্যাল প্রোডাক্ট|ডিজিটাল ও টেকনোলজি ভিত্তিক সার্ভিস|সার্ভিস প্রদান করে|৳\s*[0-9০-৯])/i.test(
@@ -1056,13 +1068,38 @@ function finalizeReply(params: {
         : params.workspace.language === "BANGLISH"
           ? `Hello! Eta ${params.workspace.name} content creator page. Amader post, video ba shared resource niye kichu jante chaile bolte paren!`
           : `হ্যালো! এটি ${params.workspace.name}-এর কনটেন্ট ক্রিয়েটর পেজ। আমাদের পোস্ট, ভিডিও বা শেয়ার করা রিসোর্স সম্পর্কে কিছু জানতে চাইলে নির্দ্বিধায় জিজ্ঞাসা করতে পারেন!`;
+  } else if (
+    hasServices &&
+    !hasProducts &&
+    /(ডেলিভারি চার্জ|ক্যাশ অন ডেলিভারি|পোশাক বিক্রয়|ফিজিক্যাল প্রোডাক্ট বিক্রি)/i.test(reply)
+  ) {
+    productCards.length = 0;
+    reply =
+      params.workspace.language === "ENGLISH"
+        ? `Hello! We only provide services at ${params.workspace.name}. Please let us know which service you need help with!`
+        : params.workspace.language === "BANGLISH"
+          ? `Hello! Amra ${params.workspace.name}-e shudhu service diye thaki. Kon service-ti niye jante chan bolun!`
+          : `হ্যালো! ${params.workspace.name}-এ আমরা শুধুমাত্র সার্ভিস দিয়ে থাকি। কোন সার্ভিসটি সম্পর্কে জানতে চান বলুন!`;
+  } else if (
+    hasProducts &&
+    !hasServices &&
+    /(সার্ভিস ফি|সার্ভিস প্রদান করে|অ্যাপয়েন্টমেন্ট বুক)/i.test(reply)
+  ) {
+    productCards.length = 0;
+    reply =
+      params.workspace.language === "ENGLISH"
+        ? `Hello! We sell products at ${params.workspace.name}. Let us know which product you are looking for!`
+        : params.workspace.language === "BANGLISH"
+          ? `Hello! Amra ${params.workspace.name}-e ponno bikri kori. Kon product-ti dekhte chan bolun!`
+          : `হ্যালো! ${params.workspace.name}-এ আমরা পণ্য বিক্রি করি। কোন পণ্যটি সম্পর্কে জানতে চান বলুন!`;
   }
 
   if (
     params.createdOrderIds.length === 0 &&
     params.createdBookingCount === 0 &&
-    params.conversation.channel.type === "MESSENGER"
+    (params.conversation.channel.type === "MESSENGER" || params.conversation.channel.type === "INSTAGRAM")
   ) {
+    const isMessenger = params.conversation.channel.type === "MESSENGER";
     const wantsRawProductPhotos =
       imageUrls.length > 0 ||
       /(ei product|এই প্রোডাক্ট|etar|এটার|kichu photo|more photo|aro chobi|আরো ছবি|কিছু ছবি|sample|স্যাম্পল)/i.test(
@@ -1175,6 +1212,10 @@ function finalizeReply(params: {
           followUpText = lastLine;
         }
       }
+    }
+    if (!isMessenger) {
+      // Instagram DM does not support Messenger Generic Template carousels; keep raw imageUrls only.
+      productCards.length = 0;
     }
   }
 
@@ -1436,9 +1477,10 @@ export interface CommentReplyResult {
  */
 export async function generateCommentReplies(input: CommentReplyInput): Promise<CommentReplyResult> {
   const { workspace, channelType, name, comment, postId, postPermalink, postCaption, postImageUrl, writePublicReply, writeInboxMessage } = input;
-  const hasProducts = workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH";
-  const hasServices = workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH";
-  const [products, services] = await Promise.all([
+  const isCreator = workspace.businessType === "CONTENT_CREATOR";
+  const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
+  const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
+  const [products, services, creatorResources] = await Promise.all([
     hasProducts
       ? prisma.product.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -1453,16 +1495,26 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
           take: MAX_PRODUCTS_IN_PROMPT,
         })
       : Promise.resolve([]),
+    isCreator
+      ? prisma.creatorPostResource.findMany({
+          where: { workspaceId: workspace.id, isActive: true },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { title: true, resourceUrl: true, fileUrl: true, messageText: true },
+        })
+      : Promise.resolve([]),
   ]);
-  const linkedProduct = findLinkedProductForPost(products, { postId, permalink: postPermalink });
+  const linkedProduct = hasProducts ? findLinkedProductForPost(products, { postId, permalink: postPermalink }) : null;
   const platform = channelType === "INSTAGRAM" ? "Instagram" : "Facebook";
   const inbox = channelType === "INSTAGRAM" ? "Instagram DM" : "Messenger inbox";
 
   const system = [
-    buildSystemPrompt({ workspace, products, services, channelType, customerName: name, recentOrders: [] }),
+    buildSystemPrompt({ workspace, products, services, creatorResources, channelType, customerName: name, recentOrders: [] }),
     "",
     "## COMMENT MODE (overrides the chat instructions above)",
-    `Someone commented on one of the shop's ${platform} posts. You cannot call tools here and you cannot ${hasServices && !hasProducts ? "create bookings" : hasServices && hasProducts ? "book orders or services" : "book orders"} from a comment.`,
+    isCreator
+      ? `Someone commented on one of the content creator's ${platform} posts. You cannot call tools here.`
+      : `Someone commented on one of the shop's ${platform} posts. You cannot call tools here and you cannot ${hasServices && !hasProducts ? "create bookings" : hasServices && hasProducts ? "book orders or services" : "book orders"} from a comment.`,
     ...(linkedProduct
       ? [
           `LINKED PRODUCT OVERRIDE: The merchant explicitly linked this post to the product "${linkedProduct.title}" (Price: ${formatMoney(linkedProduct.price, workspace.currency)}, Stock: ${linkedProduct.stock}${linkedProduct.variants ? `, Variants: ${linkedProduct.variants}` : ""}). Unless the commenter explicitly asks about a different product, treat this post as being specifically about "${linkedProduct.title}" and answer ONLY about it.`,
@@ -1472,16 +1524,20 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     "Return ONLY a JSON object with these keys:",
     '- "shouldReply": false ONLY for spam, links/ads from other sellers, abusive comments, or comments that just tag other people. true for everything else, including short ones like "price?", "dam koto", "details", "interested", emojis.',
     writePublicReply
-      ? `- "publicReply": a short public reply (1–2 sentences, max 200 characters). Start by addressing the commenter by name${channelType === "INSTAGRAM" ? "" : workspace.customerTone === "FORMAL" ? ' (or "Sir"/"স্যার" / "Ma\'am"/"ম্যাম" if gender is obvious; NEVER "bhai"/"ভাইয়া"/"apu"/"আপু")' : ' in the reply language, e.g. "Rahim bhai," / "Rahim apu," only if the gender is obvious from the name, otherwise just the name'}. ${writeInboxMessage ? `Tell them the details have been sent to their ${inbox}. Do not put prices, phone numbers or addresses in the public reply.` : `Answer briefly and invite them to message the page to ${hasServices && !hasProducts ? "book" : "order"}.`} Never ask for their phone or address in public.`
+      ? `- "publicReply": a short public reply (1–2 sentences, max 200 characters). Start by addressing the commenter by name${channelType === "INSTAGRAM" ? "" : workspace.customerTone === "FORMAL" ? ' (or "Sir"/"স্যার" / "Ma\'am"/"ম্যাম" if gender is obvious; NEVER "bhai"/"ভাইয়া"/"apu"/"আপু")' : ' in the reply language, e.g. "Rahim bhai," / "Rahim apu," only if the gender is obvious from the name, otherwise just the name'}. ${writeInboxMessage ? `Tell them the details have been sent to their ${inbox}. Do not put prices, phone numbers or addresses in the public reply.` : isCreator ? "Answer warmly and briefly based on the creator's post and profile (NEVER mention products, prices, delivery, or orders)." : `Answer briefly and invite them to message the page to ${hasServices && !hasProducts ? "book" : "order"}.`} Never ask for their phone or address in public.`
       : '- "publicReply": null',
     writeInboxMessage
-      ? hasServices && !hasProducts
-        ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and if the post caption or post photo matches ONE specific service in our service catalog, answer ONLY about THAT service (fee, packages, duration) and invite them to book by sharing their name, phone, and preferred date/time. Only list multiple services if the post is a general post or does not match a single service.`
-        : hasProducts && hasServices
-          ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and identify whether the post is about a specific PRODUCT or a specific SERVICE from our catalogs. If it matches a product, share its price, variants, and delivery charge and invite them to order. If it matches a service, share its fee, packages, and duration and invite them to book. NEVER mix up product details with service details.`
-          : `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and if the post caption or post photo matches ONE specific product in our catalog, answer ONLY about THAT product (price, variants, delivery charge) and invite them to order by sharing name, phone and full address. Only list multiple products if the post is a general catalog post or does not match a single product.`
+      ? isCreator
+        ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and reply warmly based ONLY on the creator's profile, post caption, and shared resources. NEVER mention products, prices, delivery, orders, services, or bookings.`
+        : hasServices && !hasProducts
+          ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and if the post caption or post photo matches ONE specific service in our service catalog, answer ONLY about THAT service (fee, packages, duration) and invite them to book by sharing their name, phone, and preferred date/time. Only list multiple services if the post is a general post or does not match a single service.`
+          : hasProducts && hasServices
+            ? `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and identify whether the post is about a specific PRODUCT or a specific SERVICE from our catalogs. If it matches a product, share its price, variants, and delivery charge and invite them to order. If it matches a service, share its fee, packages, and duration and invite them to book. NEVER mix up product details with service details.`
+            : `- "inboxMessage": the private message for their ${inbox} (max 900 characters). Greet them by name, mention you are replying to their comment, and if the post caption or post photo matches ONE specific product in our catalog, answer ONLY about THAT product (price, variants, delivery charge) and invite them to order by sharing name, phone and full address. Only list multiple products if the post is a general catalog post or does not match a single product.`
       : '- "inboxMessage": null',
-    "Copy product/service prices and fees EXACTLY digit-for-digit from the catalog (e.g. if catalog says ৳670, write 670 or ৬৭০ — NEVER drop digits like writing ৬৭). Use the language rules above for both texts. Plain text only, no markdown.",
+    isCreator
+      ? "Use the language rules above for both texts. Plain text only, no markdown."
+      : "Copy product/service prices and fees EXACTLY digit-for-digit from the catalog (e.g. if catalog says ৳670, write 670 or ৬৭০ — NEVER drop digits like writing ৬৭). Use the language rules above for both texts. Plain text only, no markdown.",
   ].join("\n");
 
   const userParts: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> = [];
@@ -1490,7 +1546,12 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
   }
   if (postImageUrl && /^https?:\/\//i.test(postImageUrl)) {
     const itemLabel = hasProducts && hasServices ? "product or service" : hasServices ? "service" : "product";
-    userParts.push({ type: "text", text: `Post photo (identify which catalog ${itemLabel} this post is showing):` });
+    userParts.push({
+      type: "text",
+      text: isCreator
+        ? "Post photo (understand what the creator's post is showing):"
+        : `Post photo (identify which catalog ${itemLabel} this post is showing):`,
+    });
     userParts.push({ type: "image_url", image_url: { url: postImageUrl } });
   }
   userParts.push({ type: "text", text: `Customer comment: ${comment.slice(0, 2000)}` });

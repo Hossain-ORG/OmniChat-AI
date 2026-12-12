@@ -157,7 +157,9 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
       const hasCards = event.channelType === "MESSENGER" && Boolean(extras?.productCards?.length);
-      const hasImages = event.channelType === "MESSENGER" && Boolean(extras?.imageUrls?.length);
+      const hasImages =
+        (event.channelType === "MESSENGER" || event.channelType === "INSTAGRAM") &&
+        Boolean(extras?.imageUrls?.length);
       const hasFollowUp = event.channelType === "MESSENGER" && Boolean(extras?.followUpText);
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
