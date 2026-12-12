@@ -131,7 +131,7 @@ export function CreditAdjustDialog({
               name="reason"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{bn ? "কারণ (অডিট লগ)" : "Reason (audit log)"}</FormLabel>
+                  <FormLabel>{bn ? "কারণ" : "Reason"}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}

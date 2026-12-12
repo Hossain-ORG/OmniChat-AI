@@ -21,4 +21,6 @@ export const widgetGetSchema = z.object({
   key: workspacePublicKeySchema,
   visitorId: visitorIdSchema,
   since: z.string().datetime({ offset: true }).optional(),
+  before: z.string().datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
 });

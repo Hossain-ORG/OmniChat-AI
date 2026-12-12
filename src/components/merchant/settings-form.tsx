@@ -763,8 +763,6 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="aiInstructions"
                   render={({ field }) => {
                     const len = (field.value ?? "").length;
-                    const isOver = len > 2000;
-                    const isNear = !isOver && len >= 1800;
                     return (
                       <FormItem>
                         <FormLabel>{bn ? "অতিরিক্ত নির্দেশনা (ঐচ্ছিক)" : "Extra instructions (optional)"}</FormLabel>
@@ -784,13 +782,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           <div className="min-w-0 flex-1">
                             <FormMessage />
                           </div>
-                          <span
-                            className={`shrink-0 text-[11px] tabular-nums ${
-                              isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
-                            }`}
-                          >
-                            {len} / 2000
-                          </span>
+                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{len}</span>
                         </div>
                       </FormItem>
                     );

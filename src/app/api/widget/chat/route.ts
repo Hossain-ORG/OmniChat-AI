@@ -95,9 +95,12 @@ export async function GET(req: NextRequest) {
     key: req.nextUrl.searchParams.get("key") ?? undefined,
     visitorId: req.nextUrl.searchParams.get("visitorId") ?? undefined,
     since: req.nextUrl.searchParams.get("since") ?? undefined,
+    before: req.nextUrl.searchParams.get("before") ?? undefined,
+    limit: req.nextUrl.searchParams.get("limit") ?? undefined,
   });
   if (!parsed.success) return validationError(parsed.error.issues);
-  const { key, visitorId, since } = parsed.data;
+  const { key, visitorId, since, before, limit: rawLimit } = parsed.data;
+  const pageSize = rawLimit ?? 50;
 
   const limit = rateLimit(`widget-poll:${key}:${visitorId}`, 60, 60_000);
   if (!limit.allowed) return corsJson({ messages: [] }, { status: 429 });
@@ -109,22 +112,26 @@ export async function GET(req: NextRequest) {
     where: { channelId_externalUserId: { channelId: lookup.channel.id, externalUserId: visitorId } },
     select: { id: true, humanTakeover: true },
   });
-  if (!conversation) return corsJson({ messages: [], humanTakeover: false });
+  if (!conversation) return corsJson({ messages: [], hasMore: false, humanTakeover: false });
 
-  const messages = await prisma.message.findMany({
+  const rows = await prisma.message.findMany({
     where: {
       conversationId: conversation.id,
       role: { in: ["CUSTOMER", "AI", "AGENT"] },
       ...(since ? { createdAt: { gt: new Date(since) } } : {}),
+      ...(before && !since ? { createdAt: { lt: new Date(before) } } : {}),
     },
     orderBy: { createdAt: since ? "asc" : "desc" },
-    take: 50,
+    take: since ? pageSize : pageSize + 1,
     select: { id: true, role: true, content: true, createdAt: true },
   });
+  const hasMore = !since && rows.length > pageSize;
+  const messages = hasMore ? rows.slice(0, pageSize) : rows;
   if (!since) messages.reverse();
 
   return corsJson({
     humanTakeover: conversation.humanTakeover,
+    hasMore,
     messages: messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
   });
 }

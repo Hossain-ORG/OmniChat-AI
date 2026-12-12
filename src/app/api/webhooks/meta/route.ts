@@ -5,6 +5,7 @@ import { handleInboundMessage } from "@/lib/chat-pipeline";
 import { handleMetaComment } from "@/lib/comment-pipeline";
 import {
   fetchMetaUserProfile,
+  isMetaCdnUrlExpired,
   parseMetaComments,
   parseMetaEvents,
   sendMetaImageMessage,
@@ -132,7 +133,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     select: { customerName: true, customerAvatar: true },
   });
   const profile =
-    (!existing?.customerName || !existing?.customerAvatar) && accessToken
+    (!existing?.customerName || isMetaCdnUrlExpired(existing?.customerAvatar)) && accessToken
       ? await fetchMetaUserProfile({
           channelType: event.channelType,
           accessToken,

@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, FlaskConical, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
+import { ArrowLeft, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { fetchMetaUserProfile, type MetaProductCard } from "@/lib/meta";
+import { fetchMetaUserProfile, isMetaCdnUrlExpired, type MetaProductCard } from "@/lib/meta";
 import { cn, formatDateTime, formatMoney, formatNumber, formatOrderCode, initials, timeAgo, truncate } from "@/lib/utils";
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -43,14 +43,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const { c, q, channel: channelFilter, state: stateFilter } = merchantInboxFilterSchema.parse(await searchParams);
 
   const now = new Date();
-  const channelWhere: Prisma.ConversationWhereInput =
-    channelFilter === "SANDBOX"
-      ? { externalUserId: { startsWith: "sandbox_" } }
-      : channelFilter === "WEB"
-        ? { channel: { type: "WEB" }, NOT: { externalUserId: { startsWith: "sandbox_" } } }
-        : channelFilter
-          ? { channel: { type: channelFilter } }
-          : {};
+  const notSandbox: Prisma.ConversationWhereInput = { NOT: { externalUserId: { startsWith: "sandbox_" } } };
+  const channelWhere: Prisma.ConversationWhereInput = channelFilter
+    ? { channel: { type: channelFilter }, ...notSandbox }
+    : notSandbox;
   const where: Prisma.ConversationWhereInput = {
     workspaceId: workspace.id,
     ...channelWhere,
@@ -77,7 +73,6 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     messengerCount,
     instagramCount,
     webCount,
-    sandboxCount,
     stateTotalCount,
     unreadChats,
     humanChats,
@@ -87,17 +82,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       orderBy: { lastMessageAt: "desc" },
       take: 100,
       include: {
-        channel: { select: { type: true, name: true } },
+        channel: { select: { type: true, name: true, accessToken: true, externalId: true } },
         messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 },
       },
     }),
-    prisma.conversation.count({ where: { workspaceId: workspace.id } }),
+    prisma.conversation.count({ where: { workspaceId: workspace.id, ...notSandbox } }),
     prisma.conversation.count({ where: { workspaceId: workspace.id, channel: { type: "MESSENGER" } } }),
     prisma.conversation.count({ where: { workspaceId: workspace.id, channel: { type: "INSTAGRAM" } } }),
     prisma.conversation.count({
-      where: { workspaceId: workspace.id, channel: { type: "WEB" }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
+      where: { workspaceId: workspace.id, channel: { type: "WEB" }, ...notSandbox },
     }),
-    prisma.conversation.count({ where: { workspaceId: workspace.id, externalUserId: { startsWith: "sandbox_" } } }),
     prisma.conversation.count({ where: { workspaceId: workspace.id, ...channelWhere } }),
     prisma.conversation.count({ where: { workspaceId: workspace.id, ...channelWhere, unreadCount: { gt: 0 } } }),
     prisma.conversation.count({
@@ -109,7 +103,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const selectedId = c ?? conversations[0]?.id;
   const selected = selectedId
     ? await prisma.conversation.findFirst({
-        where: { id: selectedId, workspaceId: workspace.id },
+        where: { id: selectedId, workspaceId: workspace.id, ...notSandbox },
         include: { channel: true, orders: { orderBy: { createdAt: "desc" }, include: { items: true } } },
       })
     : null;
@@ -134,31 +128,65 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       createdAtText: formatDateTime(m.createdAt),
     }));
 
-  if (selected && (!selected.customerName || !selected.customerAvatar) && selected.channel.accessToken && (selected.channel.type === "MESSENGER" || selected.channel.type === "INSTAGRAM")) {
+  const needsProfileRefresh = (conv: {
+    customerName: string | null;
+    customerAvatar: string | null;
+    channel: { type: ChannelType; accessToken: string | null };
+  }) =>
+    (!conv.customerName || isMetaCdnUrlExpired(conv.customerAvatar)) &&
+    Boolean(conv.channel.accessToken) &&
+    (conv.channel.type === "MESSENGER" || conv.channel.type === "INSTAGRAM");
+
+  const refreshProfile = async (conv: {
+    id: string;
+    externalUserId: string;
+    customerName: string | null;
+    customerAvatar: string | null;
+    channel: { type: ChannelType; accessToken: string | null; externalId: string | null };
+  }) => {
+    if (!conv.channel.accessToken || (conv.channel.type !== "MESSENGER" && conv.channel.type !== "INSTAGRAM")) {
+      return;
+    }
     const profile = await fetchMetaUserProfile({
-      channelType: selected.channel.type,
-      accessToken: selected.channel.accessToken,
-      userId: selected.externalUserId,
-      pageId: selected.channel.externalId,
+      channelType: conv.channel.type,
+      accessToken: conv.channel.accessToken,
+      userId: conv.externalUserId,
+      pageId: conv.channel.externalId,
     });
-    if (profile.name || profile.avatar) {
-      const nextName = selected.customerName ?? profile.name;
-      const nextAvatar = selected.customerAvatar ?? profile.avatar;
+    if (!profile.name && !profile.avatar) return;
+    const avatarExpired = isMetaCdnUrlExpired(conv.customerAvatar);
+    const shouldUpdateName = Boolean(profile.name && !conv.customerName);
+    const shouldUpdateAvatar = Boolean(profile.avatar && avatarExpired);
+    if (shouldUpdateName || shouldUpdateAvatar) {
       await prisma.conversation.update({
-        where: { id: selected.id },
+        where: { id: conv.id },
         data: {
-          ...(profile.name && !selected.customerName ? { customerName: profile.name } : {}),
-          ...(profile.avatar && !selected.customerAvatar ? { customerAvatar: profile.avatar } : {}),
+          ...(shouldUpdateName ? { customerName: profile.name } : {}),
+          ...(shouldUpdateAvatar ? { customerAvatar: profile.avatar } : {}),
         },
       });
+    }
+    const nextName = conv.customerName ?? profile.name;
+    const nextAvatar = shouldUpdateAvatar ? profile.avatar : conv.customerAvatar;
+    conv.customerName = nextName;
+    conv.customerAvatar = nextAvatar;
+    if (selected && selected.id === conv.id) {
       selected.customerName = nextName;
       selected.customerAvatar = nextAvatar;
-      const item = conversations.find((conv) => conv.id === selected.id);
-      if (item) {
-        item.customerName = nextName;
-        item.customerAvatar = nextAvatar;
-      }
     }
+    const listItem = conversations.find((cItem) => cItem.id === conv.id);
+    if (listItem) {
+      listItem.customerName = nextName;
+      listItem.customerAvatar = nextAvatar;
+    }
+  };
+
+  const toRefresh = [
+    ...(selected && needsProfileRefresh(selected) ? [selected] : []),
+    ...conversations.filter((conv) => conv.id !== selected?.id && needsProfileRefresh(conv)).slice(0, 10),
+  ];
+  if (toRefresh.length > 0) {
+    await Promise.allSettled(toRefresh.map((conv) => refreshProfile(conv)));
   }
 
   if (selected && selected.unreadCount > 0) {
@@ -179,7 +207,6 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     { key: "MESSENGER", label: "Messenger", count: messengerCount },
     { key: "INSTAGRAM", label: "Instagram", count: instagramCount },
     { key: "WEB", label: bn ? "ওয়েবসাইট" : "Website", count: webCount },
-    { key: "SANDBOX", label: bn ? "পরীক্ষা চ্যাট" : "Test chat", count: sandboxCount },
   ] as const;
 
   const stateTabs = [
@@ -196,11 +223,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       ...(stateFilter ? { state: stateFilter } : {}),
       c: id,
     })}`;
-  const isSandboxConv = (conv: { externalUserId: string }) => conv.externalUserId.startsWith("sandbox_");
-  const displayName = (conv: { customerName: string | null; externalUserId: string }) => {
-    if (isSandboxConv(conv)) return bn ? "টেস্ট কাস্টমার" : "Test Customer";
-    return conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
-  };
+  const displayName = (conv: { customerName: string | null; externalUserId: string }) =>
+    conv.customerName ?? `Visitor ${conv.externalUserId.slice(-5)}`;
 
   return (
     <div className="animate-fade-up space-y-5">
@@ -274,7 +298,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             )}
           >
             <div className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] p-2">
-              <div className="grid grid-cols-4 gap-1">
+              <div className="flex items-center justify-between gap-1">
                 {stateTabs.map((tab) => {
                   const active = (stateFilter ?? undefined) === tab.key;
                   return (
@@ -282,14 +306,19 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                       key={tab.label}
                       href={tabHref({ channel: channelFilter, state: tab.key })}
                       className={cn(
-                        "flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 text-center transition-all",
+                        "inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all",
                         active
                           ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow-sm"
                           : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
                       )}
                     >
-                      <span className="truncate text-[11px] font-medium leading-tight">{tab.label}</span>
-                      <span className={cn("mt-0.5 text-[10px] font-semibold tabular-nums leading-none", active ? "text-white/90" : "text-slate-500")}>
+                      <span>{tab.label}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none",
+                          active ? "bg-white/20 text-white" : "bg-white/[0.06] text-slate-300",
+                        )}
+                      >
                         {n(tab.count)}
                       </span>
                     </Link>
@@ -322,14 +351,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                           {last ? `${last.role === "AI" ? "🤖 " : last.role === "AGENT" ? (bn ? "আপনি: " : "You: ") : ""}${truncate(last.content, 70)}` : "—"}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {isSandboxConv(conv) ? (
-                            <Badge className="gap-1 border border-violet-400/30 bg-violet-500/15 text-violet-200 hover:bg-violet-500/20">
-                              <FlaskConical className="h-3 w-3" />
-                              {bn ? "পরীক্ষা চ্যাট" : "Test AI"}
-                            </Badge>
-                          ) : (
-                            <ChannelBadge type={conv.channel.type} />
-                          )}
+                          <ChannelBadge type={conv.channel.type} />
                           {conv.humanTakeover && <Badge variant="warning">{bn ? "হিউম্যান" : "Human"}</Badge>}
                           {conv.unreadCount > 0 && (
                             <Badge variant="default">
@@ -367,21 +389,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     <AvatarFallback className={AVATAR_TONE[selected.channel.type]}>{initials(displayName(selected))}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-semibold leading-tight">{displayName(selected)}</p>
-                      {isSandboxConv(selected) && (
-                        <Badge className="gap-1 border border-violet-400/30 bg-violet-500/15 text-violet-200">
-                          <FlaskConical className="h-3 w-3" />
-                          {bn ? "পরীক্ষা চ্যাট" : "Test AI"}
-                        </Badge>
-                      )}
-                    </div>
+                    <p className="truncate font-semibold leading-tight">{displayName(selected)}</p>
                     <p className="text-xs text-muted-foreground">
-                      {isSandboxConv(selected)
-                        ? bn
-                          ? "পরীক্ষা করে দেখুন (Sandbox)"
-                          : "Test AI Sandbox"
-                        : `${CHANNEL_LABEL[selected.channel.type]} · ${selected.channel.name}`}
+                      {`${CHANNEL_LABEL[selected.channel.type]} · ${selected.channel.name}`}
                     </p>
                   </div>
                 </div>

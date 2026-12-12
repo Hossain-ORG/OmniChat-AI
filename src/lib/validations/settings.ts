@@ -48,7 +48,7 @@ export function getSettingsSchema(lang: Lang = "en") {
         : "Enter a valid Bangladeshi mobile number (e.g. 017XXXXXXXX or +88017XXXXXXXX)",
     ),
     fallbackMessage: optionalText(500, "Fallback message"),
-    aiInstructions: optionalText(2000, "AI instructions"),
+    aiInstructions: z.string().trim(),
     aiEnabled: z.boolean(),
     commentPublicReply: z.boolean(),
     commentInboxMessage: z.boolean(),

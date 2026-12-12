@@ -2,13 +2,14 @@ import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLang } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
+import { AdminProfileCard } from "@/components/admin/admin-profile-card";
 import { SupportSettingsForm } from "@/components/admin/support-settings-form";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Support & Settings" };
 
 export default async function AdminSettingsPage() {
-  await requireSuperAdmin();
+  const admin = await requireSuperAdmin();
   const [setting, lang] = await Promise.all([
     prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
     getLang(),
@@ -25,6 +26,16 @@ export default async function AdminSettingsPage() {
             ? "মার্চেন্টদের সাথে যোগাযোগের জন্য ফোন, WhatsApp, Telegram ও ইমেইল সেট করুন।"
             : "Configure your phone, WhatsApp, Telegram, and email so merchants can reach support."
         }
+      />
+
+      <AdminProfileCard
+        lang={lang}
+        initial={{
+          name: admin.name,
+          email: admin.email,
+          image: admin.image,
+          hasPassword: Boolean(admin.passwordHash),
+        }}
       />
 
       <SupportSettingsForm

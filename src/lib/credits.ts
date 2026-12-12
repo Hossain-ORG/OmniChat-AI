@@ -121,7 +121,18 @@ export function totalCredits(ws: { freeCredits: number; paidCredits: number }): 
   return ws.freeCredits + ws.paidCredits;
 }
 
-export class CreditAdjustmentError extends Error {}
+export type CreditAdjustmentErrorDetails =
+  | { code: "INVALID_AMOUNT" }
+  | { code: "NOT_FOUND" }
+  | { code: "INSUFFICIENT"; amount: number; available: number; bucket: CreditBucket };
+
+export class CreditAdjustmentError extends Error {
+  readonly details?: CreditAdjustmentErrorDetails;
+  constructor(message: string, details?: CreditAdjustmentErrorDetails) {
+    super(message);
+    this.details = details;
+  }
+}
 
 /**
  * Manual credit adjustment by a platform admin. Deductions are conditional (never below zero)
@@ -136,7 +147,9 @@ export async function adminAdjustCredits(params: {
   actorUserId: string;
 }): Promise<{ freeCredits: number; paidCredits: number }> {
   const { workspaceId, direction, bucket, amount, reason, actorUserId } = params;
-  if (!Number.isInteger(amount) || amount <= 0) throw new CreditAdjustmentError("Amount must be a positive whole number");
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new CreditAdjustmentError("Amount must be a positive whole number", { code: "INVALID_AMOUNT" });
+  }
   const field = bucket === "FREE" ? "freeCredits" : "paidCredits";
 
   return prisma.$transaction(async (tx) => {
@@ -152,9 +165,11 @@ export async function adminAdjustCredits(params: {
       });
       if (updated.count !== 1) {
         const ws = await tx.workspace.findUnique({ where: { id: workspaceId }, select: { freeCredits: true, paidCredits: true } });
-        if (!ws) throw new CreditAdjustmentError("Workspace not found");
+        if (!ws) throw new CreditAdjustmentError("Workspace not found", { code: "NOT_FOUND" });
+        const available = bucket === "FREE" ? ws.freeCredits : ws.paidCredits;
         throw new CreditAdjustmentError(
-          `Cannot deduct ${amount}: only ${bucket === "FREE" ? ws.freeCredits : ws.paidCredits} ${bucket.toLowerCase()} credits available`,
+          `Cannot deduct ${amount}: only ${available} ${bucket.toLowerCase()} credits available`,
+          { code: "INSUFFICIENT", amount, available, bucket },
         );
       }
     }

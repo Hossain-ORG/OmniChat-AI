@@ -5,27 +5,52 @@ import { prisma } from "@/lib/prisma";
 import { getSuperAdminOrNull } from "@/lib/auth";
 import { adminAdjustCredits, CreditAdjustmentError } from "@/lib/credits";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
+import { localDigits } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
+import { formatNumber } from "@/lib/utils";
 import { creditAdjustmentSchema, workspaceStatusSchema } from "@/lib/validations/admin";
 
 const FORBIDDEN = "You don't have permission to do that.";
 
 export async function adjustCreditsAction(input: unknown): Promise<ActionResult> {
-  const admin = await getSuperAdminOrNull();
-  if (!admin) return fail(FORBIDDEN);
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  const n = (num: number) => localDigits(formatNumber(num), lang);
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
   const v = validate(creditAdjustmentSchema, input);
   if (!v.success) return v.result;
 
   try {
     const balance = await adminAdjustCredits({ ...v.data, actorUserId: admin.id });
     revalidatePath("/admin", "layout");
+    const bucketLabel = v.data.bucket === "FREE" ? (bn ? "ফ্রি" : "free") : (bn ? "পেইড" : "paid");
+    const totalNow = balance.freeCredits + balance.paidCredits;
+    if (bn) {
+      const actionText = v.data.direction === "GRANT" ? "যোগ করা হয়েছে" : "কাটা হয়েছে";
+      return {
+        ok: true,
+        message: `${n(v.data.amount)}টি ${bucketLabel} ক্রেডিট ${actionText} · বর্তমান ব্যালেন্স ${n(totalNow)}`,
+      };
+    }
     const verb = v.data.direction === "GRANT" ? "Granted" : "Deducted";
     return {
       ok: true,
-      message: `${verb} ${v.data.amount} ${v.data.bucket.toLowerCase()} credits · balance now ${balance.freeCredits + balance.paidCredits}`,
+      message: `${verb} ${v.data.amount} ${bucketLabel} credits · balance now ${totalNow}`,
     };
   } catch (error) {
     if (error instanceof CreditAdjustmentError) {
-      return { ok: false, message: error.message, fieldErrors: { amount: [error.message] } };
+      let msg = error.message;
+      if (bn && error.details) {
+        if (error.details.code === "INVALID_AMOUNT") {
+          msg = "ক্রেডিটের পরিমাণ অবশ্যই ০-এর বেশি পূর্ণসংখ্যা হতে হবে।";
+        } else if (error.details.code === "NOT_FOUND") {
+          msg = "ওয়ার্কস্পেস পাওয়া যায়নি।";
+        } else if (error.details.code === "INSUFFICIENT") {
+          const bucketLabel = error.details.bucket === "FREE" ? "ফ্রি" : "পেইড";
+          msg = `${n(error.details.amount)} ক্রেডিট কাটা যাবে না: মাত্র ${n(error.details.available)}টি ${bucketLabel} ক্রেডিট আছে।`;
+        }
+      }
+      return { ok: false, message: msg, fieldErrors: { amount: [msg] } };
     }
     throw error;
   }

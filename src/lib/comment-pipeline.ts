@@ -1,4 +1,4 @@
-import type { Channel, CommentReplyStatus, Workspace } from "@prisma/client";
+import type { Channel, CommentReplyStatus, Prisma, Workspace } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
 import { enqueueCommentTask } from "@/lib/comment-queue";
@@ -374,6 +374,13 @@ async function handleCreatorPostResourceComment(params: {
           }),
         ]).catch(() => {});
 
+        const attachmentMeta =
+          resource.fileUrl && resource.fileType === "image"
+            ? { imageUrls: [resource.fileUrl] }
+            : resource.fileUrl && resource.fileType === "document"
+              ? { fileUrl: resource.fileUrl, fileName: resource.fileName || resource.title }
+              : undefined;
+
         conversationId = await fileInInbox({
           channel,
           customerId: dm.recipientId,
@@ -382,6 +389,7 @@ async function handleCreatorPostResourceComment(params: {
           reply: dm.text,
           replyExternalId: dm.messageId,
           replyRole: "AI",
+          metadata: attachmentMeta,
         });
       }
     } catch (err) {
@@ -420,6 +428,7 @@ async function fileInInbox(params: {
   reply: string;
   replyExternalId: string | null;
   replyRole?: "AI" | "AGENT";
+  metadata?: Record<string, unknown>;
 }): Promise<string> {
   const { channel } = params;
   const conversation = await prisma.conversation.upsert({
@@ -452,6 +461,7 @@ async function fileInInbox(params: {
         content: params.reply,
         externalId: params.replyExternalId,
         deliveryStatus: "SENT",
+        ...(params.metadata ? { metadata: params.metadata as Prisma.InputJsonValue } : {}),
         createdAt: new Date(now),
       },
     }),

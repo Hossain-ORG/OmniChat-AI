@@ -100,7 +100,13 @@ export default async function OverviewPage() {
               workspaceName={workspace.name}
               lang={lang}
             />
-            <SandboxChat publicKey={workspace.publicKey} workspaceName={workspace.name} lang={lang} />
+            <SandboxChat
+              publicKey={workspace.publicKey}
+              workspaceName={workspace.name}
+              businessType={workspace.businessType}
+              initialAiInstructions={workspace.aiInstructions}
+              lang={lang}
+            />
             <Button asChild>
               <Link href="/dashboard/inbox">
                 {o.openInbox} <ArrowRight />

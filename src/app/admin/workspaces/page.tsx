@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Building2 } from "lucide-react";
+import { Building2, Eye } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber, initials } from "@/lib/utils";
+import { computeWorkspaceHealth, getBusinessTypeLabel } from "@/lib/workspace-health";
 import { adminWorkspaceFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,6 +16,7 @@ import { ChannelBadge, WorkspaceStatusBadge } from "@/components/shared/status-b
 import { WorkspaceRowActions } from "@/components/admin/workspace-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -64,7 +66,7 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
       include: {
         memberships: { where: { role: "OWNER" }, take: 1, include: { user: { select: { name: true, email: true, image: true } } } },
         channels: { select: { type: true, isActive: true } },
-        _count: { select: { products: true, orders: true, conversations: true } },
+        _count: { select: { products: true, services: true, creatorPostResources: true, orders: true, bookings: true, conversations: true } },
       },
     }),
     prisma.workspace.count({ where }),
@@ -118,12 +120,12 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
               <TableRow>
                 <TableHead>{bn ? "ওয়ার্কস্পেস" : "Workspace"}</TableHead>
                 <TableHead>{bn ? "মালিক" : "Owner"}</TableHead>
+                <TableHead>{bn ? "প্রোফাইল ও সেটআপ" : "Profile & Setup"}</TableHead>
                 <TableHead>{bn ? "চ্যানেল" : "Channels"}</TableHead>
-                <TableHead className="text-right">{bn ? "প্রোডাক্ট" : "Products"}</TableHead>
-                <TableHead className="text-right">{bn ? "অর্ডার" : "Orders"}</TableHead>
+                <TableHead className="text-right">{bn ? "ক্যাটালগ" : "Catalog"}</TableHead>
                 <TableHead className="text-right">{bn ? "ক্রেডিট" : "Credits"}</TableHead>
                 <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
-                <TableHead className="w-12" />
+                <TableHead className="w-20 text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -131,6 +133,29 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                 const owner = w.memberships[0]?.user;
                 const credits = w.freeCredits + w.paidCredits;
                 const channelTypes = Array.from(new Set(w.channels.filter((c) => c.isActive).map((c) => c.type)));
+                const health = computeWorkspaceHealth({
+                  businessType: w.businessType,
+                  onboardingCompleted: w.onboardingCompleted,
+                  businessDescription: w.businessDescription,
+                  logoUrl: w.logoUrl,
+                  paymentPolicy: w.paymentPolicy,
+                  supportPhone: w.supportPhone,
+                  aiEnabled: w.aiEnabled,
+                  commentPublicReply: w.commentPublicReply,
+                  commentInboxMessage: w.commentInboxMessage,
+                  channels: w.channels,
+                  counts: {
+                    products: w._count.products,
+                    services: w._count.services,
+                    creatorPostResources: w._count.creatorPostResources,
+                  },
+                });
+                const catalogCount =
+                  w.businessType === "CONTENT_CREATOR"
+                    ? w._count.creatorPostResources
+                    : w.businessType === "SERVICE_BUSINESS"
+                      ? w._count.services
+                      : w._count.products + w._count.services;
                 return (
                   <TableRow key={w.id}>
                     <TableCell>
@@ -158,12 +183,21 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                       )}
                     </TableCell>
                     <TableCell>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={health.percent >= 80 ? "success" : health.percent >= 50 ? "warning" : "destructive"}>
+                            {n(health.percent)}%
+                          </Badge>
+                          <span className="text-xs text-slate-300">{getBusinessTypeLabel(w.businessType, bn)}</span>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {channelTypes.length ? channelTypes.map((t) => <ChannelBadge key={t} type={t} />) : <span className="text-xs text-muted-foreground">{bn ? "নেই" : "None"}</span>}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{n(w._count.products)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{n(w._count.orders)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{n(catalogCount)}</TableCell>
                     <TableCell className="text-right">
                       {credits === 0 ? (
                         <Badge variant="destructive">{n(0)}</Badge>
@@ -176,8 +210,15 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                     <TableCell>
                       <WorkspaceStatusBadge status={w.status} lang={lang} />
                     </TableCell>
-                    <TableCell>
-                      <WorkspaceRowActions workspace={{ id: w.id, name: w.name, status: w.status, freeCredits: w.freeCredits, paidCredits: w.paidCredits }} lang={lang} />
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-sky-300 hover:bg-sky-500/15 hover:text-sky-200" title={bn ? "বিস্তারিত দেখুন" : "View details"}>
+                          <Link href={`/admin/workspaces/${w.id}`}>
+                            <Eye className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                        <WorkspaceRowActions workspace={{ id: w.id, name: w.name, status: w.status, freeCredits: w.freeCredits, paidCredits: w.paidCredits }} lang={lang} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

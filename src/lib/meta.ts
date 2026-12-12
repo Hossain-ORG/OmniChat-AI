@@ -654,6 +654,28 @@ export async function fetchChannelPosts(params: {
   }
 }
 
+/**
+ * Meta CDN profile_pic URLs (`platform-lookaside.fbsbx.com` with `ext=` or `fbcdn.net` with hex `oe=`)
+ * expire after a few days. Returns true when missing or past expiry so callers know to re-fetch.
+ */
+export function isMetaCdnUrlExpired(url: string | null | undefined): boolean {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    const ext = parsed.searchParams.get("ext");
+    if (ext && /^\d+$/.test(ext)) {
+      return Number(ext) * 1000 < Date.now();
+    }
+    const oe = parsed.searchParams.get("oe");
+    if (oe && /^[0-9a-f]+$/i.test(oe)) {
+      return parseInt(oe, 16) * 1000 < Date.now();
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** Best-effort lookup of the customer's display name and profile photo. Never throws. */
 export async function fetchMetaUserProfile(params: {
   channelType: "MESSENGER" | "INSTAGRAM";

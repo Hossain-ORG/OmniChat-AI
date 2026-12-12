@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
-  Activity,
   Briefcase,
   Building2,
   CalendarCheck2,
@@ -105,7 +104,7 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionPlatform",
     items: [
-      { href: "/admin", key: "adminOverview", icon: Activity, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
+      { href: "/admin", key: "adminOverview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
       { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#8b5cff] to-[#d946ef]" },
       { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/admin/support", key: "supportChats", icon: MessageCircle, badgeKey: "pendingSupport", tint: "from-[#f59e0b] to-[#ef4444]" },

@@ -495,7 +495,14 @@ export function buildSystemPrompt(params: {
       : []),
     ws.supportPhone ? `- Emergency support phone: ${ws.supportPhone} (share if the customer needs urgent help)` : "",
     ws.fallbackMessage ? `- If you cannot answer or need human help, say: "${ws.fallbackMessage}" and call requestHumanAgent.` : "",
-    ws.aiInstructions ? `- Extra ${isCreator ? "creator" : "merchant"} notes: ${ws.aiInstructions}` : "",
+    ...(ws.aiInstructions
+      ? [
+          "",
+          `## STRICT ${isCreator ? "CREATOR" : "MERCHANT"} TRAINING RULES (HIGHEST PRIORITY — MUST FOLLOW)`,
+          "Follow every custom rule trained by the page owner below strictly, overriding any older chat history or default spelling/wording:",
+          ws.aiInstructions,
+        ]
+      : []),
     "",
     isCreator
       ? "## How to reply to followers"

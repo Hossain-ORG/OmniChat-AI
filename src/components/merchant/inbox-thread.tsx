@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2, Package } from "lucide-react";
+import { ExternalLink, FileText, Loader2, Package } from "lucide-react";
 import type { MessageRole } from "@prisma/client";
 import type { MetaProductCard } from "@/lib/meta";
 import type { Lang } from "@/lib/i18n";
@@ -197,12 +197,16 @@ export function InboxThread({
           imageUrls?: string[];
           stickerUrls?: string[];
           audioUrls?: string[];
+          fileUrl?: string;
+          fileName?: string;
         } | null;
         const cards = meta?.productCards ?? [];
         const quickReplies = meta?.quickReplies ?? [];
         const customerImages = meta?.imageUrls ?? [];
         const customerStickers = meta?.stickerUrls ?? [];
         const customerAudios = meta?.audioUrls ?? [];
+        const attachedFileUrl = meta?.fileUrl;
+        const attachedFileName = meta?.fileName;
         const rawCleanText = m.content.replace(/\s*\[Product ID:[^\]]+\]/g, "");
         const isLegacyStickerMessage =
           rawCleanText.includes("[Customer sent a sticker]") ||
@@ -224,7 +228,7 @@ export function InboxThread({
           <div key={m.id} className={cn("flex flex-col gap-2", m.role === "CUSTOMER" ? "items-start" : "items-end")}>
             <div
               className={cn(
-                "max-w-[78%] rounded-2xl p-3 text-sm shadow-soft",
+                "min-w-0 max-w-[78%] overflow-hidden rounded-2xl p-3 text-sm shadow-soft",
                 m.role === "CUSTOMER" && "rounded-bl-md bg-[#161b2c] text-slate-100 ring-1 ring-white/10",
                 m.role === "AI" && "rounded-br-md bg-gradient-to-br from-[#4f46e5] to-[#6366f1] text-white",
                 m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
@@ -281,7 +285,21 @@ export function InboxThread({
                 </div>
               )}
               {!hideAutoImageTag && cleanText && (
-                <p className={cn("whitespace-pre-wrap", isEmojiOnly && "text-2xl leading-snug")}>{cleanText}</p>
+                <p className={cn("whitespace-pre-wrap break-words [overflow-wrap:anywhere]", isEmojiOnly && "text-2xl leading-snug")}>
+                  {cleanText}
+                </p>
+              )}
+              {attachedFileUrl && (
+                <a
+                  href={attachedFileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 flex items-center gap-2 rounded-xl border border-white/15 bg-black/20 px-3 py-2 text-xs text-white transition hover:bg-black/30"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-emerald-300" />
+                  <span className="min-w-0 flex-1 truncate">{attachedFileName || (bn ? "ডকুমেন্ট" : "Document")}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                </a>
               )}
               <p className={cn("mt-1.5 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
                 {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (bn ? "আপনি" : "You") : bn ? "কাস্টমার" : "Customer"} ·{" "}

@@ -93,6 +93,6 @@ export const merchantCreditFilterSchema = z.object({
 export const merchantInboxFilterSchema = z.object({
   c: idSchema.optional().catch(undefined),
   q: z.string().trim().max(100).catch("").default(""),
-  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB", "SANDBOX"])),
+  channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
   state: optionalEnum(z.enum(["UNREAD", "HUMAN", "AI"])),
 });
