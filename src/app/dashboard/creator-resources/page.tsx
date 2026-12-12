@@ -1,20 +1,62 @@
+import type { ChannelType, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
+import { UrlFilters } from "@/components/shared/url-filters";
+import { Pagination } from "@/components/shared/pagination";
 import { CreatorResourcesManager } from "@/components/merchant/creator-resources-manager";
 
 export const metadata = { title: "Post Resources" };
+const PAGE_SIZE = 10;
 
-export default async function CreatorResourcesPage() {
+export default async function CreatorResourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   const { workspace } = await requireWorkspace();
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const q = sp.q?.trim() || "";
+  const channelFilter =
+    sp.channel === "MESSENGER" || sp.channel === "INSTAGRAM" ? (sp.channel as ChannelType) : undefined;
+  const statusFilter = sp.status === "ACTIVE" ? true : sp.status === "PAUSED" ? false : undefined;
+
   const { lang } = await getI18n();
   const bn = lang === "bn";
 
-  const resources = await prisma.creatorPostResource.findMany({
-    where: { workspaceId: workspace.id },
-    orderBy: { createdAt: "desc" },
-  });
+  const where: Prisma.CreatorPostResourceWhereInput = {
+    workspaceId: workspace.id,
+    ...(channelFilter ? { channelType: channelFilter } : {}),
+    ...(statusFilter !== undefined ? { isActive: statusFilter } : {}),
+    ...(q
+      ? {
+          OR: [
+            { title: { contains: q, mode: "insensitive" } },
+            { postCaption: { contains: q, mode: "insensitive" } },
+            { messageText: { contains: q, mode: "insensitive" } },
+            { keywords: { contains: q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [resources, totalFiltered, totalAll, activeAll, sentAgg] = await Promise.all([
+    prisma.creatorPostResource.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE,
+      skip: (page - 1) * PAGE_SIZE,
+    }),
+    prisma.creatorPostResource.count({ where }),
+    prisma.creatorPostResource.count({ where: { workspaceId: workspace.id } }),
+    prisma.creatorPostResource.count({ where: { workspaceId: workspace.id, isActive: true } }),
+    prisma.creatorPostResource.aggregate({
+      where: { workspaceId: workspace.id },
+      _sum: { sentCount: true },
+    }),
+  ]);
 
   return (
     <div className="animate-fade-up space-y-6">
@@ -28,7 +70,49 @@ export default async function CreatorResourcesPage() {
         }
       />
 
-      <CreatorResourcesManager resources={resources} lang={lang} />
+      <CreatorResourcesManager
+        resources={resources}
+        lang={lang}
+        totalResources={totalAll}
+        activeResources={activeAll}
+        totalSentCount={sentAgg._sum.sentCount ?? 0}
+        filtersNode={
+          <UrlFilters
+            lang={lang}
+            searchKey="q"
+            searchPlaceholder={bn ? "পোস্ট, মেসেজ বা কীওয়ার্ড খুঁজুন…" : "Search post, message, or keyword…"}
+            filters={[
+              {
+                key: "channel",
+                label: bn ? "চ্যানেল" : "Channel",
+                options: [
+                  { value: "MESSENGER", label: "Facebook" },
+                  { value: "INSTAGRAM", label: "Instagram" },
+                ],
+              },
+              {
+                key: "status",
+                label: bn ? "স্ট্যাটাস" : "Status",
+                options: [
+                  { value: "ACTIVE", label: bn ? "চালু" : "Active" },
+                  { value: "PAUSED", label: bn ? "বন্ধ" : "Paused" },
+                ],
+              },
+            ]}
+          />
+        }
+      />
+
+      {totalFiltered > PAGE_SIZE && (
+        <Pagination
+          total={totalFiltered}
+          pageSize={PAGE_SIZE}
+          page={page}
+          lang={lang}
+          basePath="/dashboard/creator-resources"
+          params={{ q: q || undefined, channel: sp.channel, status: sp.status }}
+        />
+      )}
     </div>
   );
 }

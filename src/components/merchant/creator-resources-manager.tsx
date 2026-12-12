@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
   ChevronDown,
   ExternalLink,
+  Eye,
   FileText,
   Image as ImageIcon,
   Link2,
@@ -49,9 +50,17 @@ const MAX_IMG_BYTES = 10 * 1024 * 1024;
 export function CreatorResourcesManager({
   resources,
   lang,
+  totalResources,
+  activeResources,
+  totalSentCount,
+  filtersNode,
 }: {
   resources: CreatorPostResource[];
   lang: Lang;
+  totalResources?: number;
+  activeResources?: number;
+  totalSentCount?: number;
+  filtersNode?: ReactNode;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -59,7 +68,10 @@ export function CreatorResourcesManager({
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CreatorPostResource | null>(null);
+  const [viewing, setViewing] = useState<CreatorPostResource | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<CreatorPostResource | null>(null);
+  const [confirmRemoveFileOpen, setConfirmRemoveFileOpen] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; name: string; type: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -72,6 +84,7 @@ export function CreatorResourcesManager({
   const [postSearch, setPostSearch] = useState("");
 
   // Form fields
+  const [selectedPosts, setSelectedPosts] = useState<MetaChannelPost[]>([]);
   const [postId, setPostId] = useState("");
   const [channelType, setChannelType] = useState<"MESSENGER" | "INSTAGRAM">("MESSENGER");
   const [postPermalink, setPostPermalink] = useState("");
@@ -114,6 +127,7 @@ export function CreatorResourcesManager({
 
   function openCreate() {
     setEditing(null);
+    setSelectedPosts([]);
     setPostId("");
     setChannelType("MESSENGER");
     setPostPermalink("");
@@ -128,7 +142,7 @@ export function CreatorResourcesManager({
     setSendToInbox(true);
     setTriggerMode("AI_INTENT");
     setKeywords("link, pdf, resource");
-    setPublicReplyText(bn ? "{name}, আপনার ইনবক্সে পাঠিয়ে দিয়েছি 📩" : "{name}, sent it to your inbox 📩");
+    setPublicReplyText("");
     setAiFollowupEnabled(true);
     setPickerOpen(true);
     setDialogOpen(true);
@@ -136,6 +150,7 @@ export function CreatorResourcesManager({
 
   function openEdit(r: CreatorPostResource) {
     setEditing(r);
+    setSelectedPosts([]);
     setPostId(r.postId);
     setChannelType(r.channelType === "INSTAGRAM" ? "INSTAGRAM" : "MESSENGER");
     setPostPermalink(r.postPermalink ?? "");
@@ -156,16 +171,15 @@ export function CreatorResourcesManager({
     setDialogOpen(true);
   }
 
-  function handleSelectPost(p: MetaChannelPost) {
-    setPostId(p.id);
-    setChannelType(p.platform === "INSTAGRAM" ? "INSTAGRAM" : "MESSENGER");
-    setPostPermalink(p.permalink);
-    setPostCaption(p.caption);
-    setPostImageUrl(p.imageUrl ?? "");
-    if (!title.trim() && p.caption) {
-      setTitle(p.caption.slice(0, 60));
-    }
-    setPickerOpen(false);
+  function handleTogglePost(p: MetaChannelPost) {
+    setSelectedPosts((prev) => {
+      const exists = prev.some((item) => item.id === p.id);
+      const next = exists ? prev.filter((item) => item.id !== p.id) : [...prev, p];
+      if (!title.trim() && next.length === 1 && next[0].caption) {
+        setTitle(next[0].caption.slice(0, 60));
+      }
+      return next;
+    });
   }
 
   async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -208,12 +222,12 @@ export function CreatorResourcesManager({
   }
 
   async function handleSave() {
-    if (!postId.trim()) {
-      toast.error(bn ? "একটি পোস্ট সিলেক্ট করুন" : "Please select a post");
+    if (!editing && selectedPosts.length === 0) {
+      toast.error(bn ? "কমপক্ষে একটি পোস্ট সিলেক্ট করুন" : "Please select at least one post");
       return;
     }
-    if (title.trim().length < 2) {
-      toast.error(bn ? "রিসোর্সের নাম লিখুন" : "Please enter a title");
+    if (editing && !postId.trim()) {
+      toast.error(bn ? "একটি পোস্ট সিলেক্ট করুন" : "Please select a post");
       return;
     }
     if (!messageText.trim()) {
@@ -223,13 +237,7 @@ export function CreatorResourcesManager({
 
     setSaving(true);
     try {
-      const payload = {
-        ...(editing ? { id: editing.id } : {}),
-        postId: postId.trim(),
-        channelType,
-        postPermalink,
-        postCaption,
-        postImageUrl,
+      const common = {
         title: title.trim(),
         messageText: messageText.trim(),
         resourceUrl: resourceUrl.trim(),
@@ -244,7 +252,26 @@ export function CreatorResourcesManager({
         isActive: editing ? editing.isActive : true,
       };
       const res = await withTopLoader(() =>
-        editing ? updateCreatorResourceAction(payload) : createCreatorResourceAction(payload),
+        editing
+          ? updateCreatorResourceAction({
+              ...common,
+              id: editing.id,
+              postId: postId.trim(),
+              channelType,
+              postPermalink,
+              postCaption,
+              postImageUrl,
+            })
+          : createCreatorResourceAction({
+              ...common,
+              posts: selectedPosts.map((p) => ({
+                postId: p.id,
+                channelType: p.platform === "INSTAGRAM" ? "INSTAGRAM" : "MESSENGER",
+                postPermalink: p.permalink,
+                postCaption: p.caption,
+                postImageUrl: p.imageUrl ?? "",
+              })),
+            }),
       );
       if (res.ok) {
         toast.success(res.message);
@@ -285,8 +312,9 @@ export function CreatorResourcesManager({
     }
   }
 
-  const activeCount = resources.filter((r) => r.isActive).length;
-  const totalSent = resources.reduce((acc, r) => acc + r.sentCount, 0);
+  const activeCount = activeResources ?? resources.filter((r) => r.isActive).length;
+  const totalSent = totalSentCount ?? resources.reduce((acc, r) => acc + r.sentCount, 0);
+  const totalCount = totalResources ?? resources.length;
 
   const filteredPosts = posts.filter((p) => {
     const q = postSearch.trim().toLowerCase();
@@ -298,13 +326,14 @@ export function CreatorResourcesManager({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid flex-1 gap-3 sm:grid-cols-3">
-          <StatCard label={bn ? "মোট পোস্ট রিসোর্স" : "Total Post Resources"} value={n(resources.length)} icon={<Sparkles />} tone="brand" />
+          <StatCard label={bn ? "মোট পোস্ট রিসোর্স" : "Total Post Resources"} value={n(totalCount)} icon={<Sparkles />} tone="brand" />
           <StatCard label={bn ? "সক্রিয় অটোমেশন" : "Active Automations"} value={n(activeCount)} icon={<Check />} tone="emerald" />
           <StatCard label={bn ? "পাঠানো হয়েছে" : "Resources Sent"} value={n(totalSent)} icon={<Link2 />} tone="amber" />
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex-1">{filtersNode}</div>
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" />
           {bn ? "নতুন পোস্ট রিসোর্স যোগ করুন" : "Add post resource"}
@@ -376,10 +405,20 @@ export function CreatorResourcesManager({
                         </a>
                       )}
                       {r.fileUrl && (
-                        <span className="inline-flex items-center gap-1 text-emerald-300">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewDoc({
+                              url: r.fileUrl!,
+                              name: r.fileName || (bn ? "ডকুমেন্ট" : "Document"),
+                              type: r.fileType || "document",
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-emerald-300 hover:underline"
+                        >
                           {r.fileType === "image" ? <ImageIcon className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                          {r.fileName || (r.fileType === "image" ? (bn ? "ছবি" : "Image") : "PDF/Doc")}
-                        </span>
+                          {r.fileType === "image" ? (bn ? "ছবি" : "Image") : bn ? "ডকুমেন্ট" : "Document"}
+                        </button>
                       )}
                       <span className="text-muted-foreground">
                         {r.triggerMode === "AI_INTENT"
@@ -394,6 +433,16 @@ export function CreatorResourcesManager({
 
                 <div className="flex items-center gap-2">
                   <Switch checked={r.isActive} onCheckedChange={(v) => void handleToggle(r, v)} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-sky-300 hover:bg-sky-500/15 hover:text-sky-200"
+                    onClick={() => setViewing(r)}
+                    aria-label={bn ? "বিস্তারিত দেখুন" : "View"}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
                   <Button type="button" variant="ghost" size="icon" onClick={() => openEdit(r)} aria-label="Edit">
                     <Pencil className="h-4 w-4" />
                   </Button>
@@ -455,17 +504,23 @@ export function CreatorResourcesManager({
                 className="flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-white/[0.03] px-3 py-2 text-left text-sm disabled:opacity-60"
               >
                 <span className="truncate">
-                  {postId
+                  {editing
                     ? postCaption || postId
-                    : bn ? "আপনার পেজ থেকে একটি পোস্ট বেছে নিন…" : "Choose a post from your page…"}
+                    : selectedPosts.length > 0
+                      ? bn
+                        ? `${localDigits(selectedPosts.length, lang)}টি পোস্ট সিলেক্ট করা হয়েছে`
+                        : `${selectedPosts.length} post(s) selected`
+                      : bn
+                        ? "আপনার পেজ থেকে এক বা একাধিক পোস্ট বেছে নিন…"
+                        : "Choose one or more posts from your page…"}
                 </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", pickerOpen && "rotate-180")} />
               </button>
 
               {pickerOpen && !editing && (
                 <div className="rounded-xl border border-white/10 bg-[#0d111d] p-2 shadow-xl">
                   <div className="relative mb-2">
-                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={postSearch}
                       onChange={(e) => setPostSearch(e.target.value)}
@@ -484,41 +539,43 @@ export function CreatorResourcesManager({
                         {bn ? "কোনো পোস্ট পাওয়া যায়নি। আগে চ্যানেল কানেক্ট করুন।" : "No posts found. Connect a channel first."}
                       </p>
                     ) : (
-                      filteredPosts.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handleSelectPost(p)}
-                          className={cn(
-                            "flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-xs transition-colors hover:bg-white/[0.06]",
-                            postId === p.id && "bg-indigo-500/20",
-                          )}
-                        >
-                          {p.imageUrl && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={p.imageUrl} alt="" className="h-9 w-9 shrink-0 rounded object-cover" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium text-white">{p.caption || p.id}</p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {p.platform === "INSTAGRAM" ? "Instagram" : "Facebook"} · {p.channelName}
-                            </p>
-                          </div>
-                        </button>
-                      ))
+                      filteredPosts.map((p) => {
+                        const isPicked = selectedPosts.some((item) => item.id === p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleTogglePost(p)}
+                            className={cn(
+                              "flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-xs transition-colors hover:bg-white/[0.06]",
+                              isPicked && "bg-indigo-500/20",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                                isPicked ? "border-indigo-400 bg-indigo-500 text-white" : "border-white/25",
+                              )}
+                            >
+                              {isPicked && <Check className="h-3 w-3" />}
+                            </span>
+                            {p.imageUrl && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={p.imageUrl} alt="" className="h-9 w-9 shrink-0 rounded object-cover" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium text-white">{p.caption || p.id}</p>
+                              <p className="text-[11px] text-muted-foreground">
+                                {p.platform === "INSTAGRAM" ? "Instagram" : "Facebook"} · {p.channelName}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </div>
               )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>{bn ? "রিসোর্সের শিরোনাম" : "Resource title"}</Label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={bn ? "যেমন: ফ্রি কনটেন্ট প্ল্যানার PDF" : "e.g. Free Content Planner PDF"}
-              />
             </div>
 
             <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.02] p-3">
@@ -545,13 +602,13 @@ export function CreatorResourcesManager({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="AI_INTENT">
-                        {bn ? "AI কমেন্ট পড়ে বুঝে পাঠাবে (যে চাইবে শুধু তাকে)" : "AI decides from comment intent"}
+                        {bn ? "AI কমেন্ট পড়ে বুঝে পাঠাবে" : "AI decides from comment intent"}
                       </SelectItem>
                       <SelectItem value="KEYWORDS">
-                        {bn ? "নির্দিষ্ট কীওয়ার্ড মিললে (ক্রেডিট লাগবে না)" : "Specific keywords only (0 credits)"}
+                        {bn ? "নির্দিষ্ট কীওয়ার্ড মিললে" : "Specific keywords only"}
                       </SelectItem>
                       <SelectItem value="ALL">
-                        {bn ? "সব কমেন্টেই পাঠাবে (ক্রেডিট লাগবে না)" : "Every comment (0 credits)"}
+                        {bn ? "সব কমেন্টেই পাঠাবে" : "Every comment"}
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -579,8 +636,8 @@ export function CreatorResourcesManager({
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>{bn ? "রিসোর্স লিংক (ঐচ্ছিক)" : "Resource link (optional)"}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label>{bn ? "রিসোর্স লিংক" : "Resource link"}</Label>
                     <Input
                       value={resourceUrl}
                       onChange={(e) => setResourceUrl(e.target.value)}
@@ -588,8 +645,8 @@ export function CreatorResourcesManager({
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label>{bn ? "ছবি বা PDF/ডকুমেন্ট (সর্বোচ্চ ৫ MB)" : "Image or PDF/Doc (max 5 MB)"}</Label>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label>{bn ? "ডকুমেন্ট" : "Document"}</Label>
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -598,16 +655,15 @@ export function CreatorResourcesManager({
                       onChange={handleFileUpload}
                     />
                     {fileUrl ? (
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
-                        <span className="truncate text-emerald-300">{fileName || (fileType === "image" ? "Image" : "Document")}</span>
+                      <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-input bg-white/[0.03] px-3 text-xs shadow-soft">
+                        <span className="min-w-0 flex-1 truncate text-emerald-300">
+                          {fileName || (fileType === "image" ? "Image" : "Document")}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setFileUrl("");
-                            setFileName("");
-                            setFileType("");
-                          }}
-                          className="text-rose-400 hover:text-rose-300"
+                          onClick={() => setConfirmRemoveFileOpen(true)}
+                          className="shrink-0 text-rose-400 hover:text-rose-300"
+                          aria-label={bn ? "ডকুমেন্ট সরান" : "Remove document"}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -616,51 +672,18 @@ export function CreatorResourcesManager({
                       <Button
                         type="button"
                         variant="outline"
-                        className="w-full justify-start gap-2 text-xs"
+                        className="h-10 w-full justify-start gap-2 text-xs"
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
                       >
                         {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                        {bn ? "ছবি বা PDF আপলোড করুন" : "Upload image or PDF"}
+                        {bn ? "ডকুমেন্ট আপলোড করুন" : "Upload document"}
                       </Button>
                     )}
-                    <p className="text-[11px] text-muted-foreground">
-                      {bn
-                        ? "Facebook-এ PDF সরাসরি ফাইল হিসেবে যাবে; Instagram-এ PDF লিংক ও ছবি সরাসরি ইমেজ হিসেবে যাবে।"
-                        : "Facebook sends PDF as file; Instagram sends PDF as link and images directly."}
-                    </p>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                  <div>
-                    <p className="text-sm font-medium text-white">
-                      {bn ? "রিসোর্স পাওয়ার পর ইনবক্সে প্রশ্ন করলে AI উত্তর দেবে" : "Allow AI to reply to inbox follow-up questions"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {bn
-                        ? "চালু থাকলে ফলোয়ার রিসোর্স নিয়ে ইনবক্সে প্রশ্ন করলে AI উত্তর দেবে (প্রতি AI রিপ্লাইয়ে ১ ক্রেডিট কাটবে)।"
-                        : "When on, AI answers follow-up questions in DM (1 credit per AI reply)."}
-                    </p>
-                  </div>
-                  <Switch checked={aiFollowupEnabled} onCheckedChange={setAiFollowupEnabled} />
                 </div>
               </>
             )}
-
-            <div className="space-y-1.5">
-              <Label>{bn ? "পোস্টের নিচে পাবলিক রিপ্লাই (ঐচ্ছিক)" : "Public comment reply (optional)"}</Label>
-              <Input
-                value={publicReplyText}
-                onChange={(e) => setPublicReplyText(e.target.value)}
-                placeholder={bn ? "যেমন: {name}, ইনবক্সে পাঠিয়ে দিয়েছি 📩" : "e.g. {name}, sent to your inbox 📩"}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {bn
-                  ? "{name} দিলে কমেন্টকারীর নাম বসবে। ফিক্সড লেখা দিলে কোনো ক্রেডিট কাটবে না।"
-                  : "{name} inserts commenter's name. Fixed text uses 0 credits."}
-              </p>
-            </div>
           </div>
 
           <DialogFooter className="shrink-0 border-t border-white/[0.08] px-6 py-4">
@@ -695,6 +718,192 @@ export function CreatorResourcesManager({
             <Button type="button" variant="destructive" onClick={handleDelete} disabled={deleting}>
               {deleting && <Loader2 className="animate-spin" />}
               {bn ? "মুছে ফেলুন" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Remove Document Confirm Modal */}
+      <Dialog open={confirmRemoveFileOpen} onOpenChange={setConfirmRemoveFileOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{bn ? "ডকুমেন্ট সরিয়ে ফেলবেন?" : "Remove document?"}</DialogTitle>
+            <DialogDescription>
+              {bn
+                ? "আপলোড করা ডকুমেন্ট/ছবিটি এই পোস্ট রিসোর্স থেকে সরানো হবে।"
+                : "The uploaded document or image will be removed from this post resource."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmRemoveFileOpen(false)}>
+              {bn ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setFileUrl("");
+                setFileName("");
+                setFileType("");
+                setConfirmRemoveFileOpen(false);
+              }}
+            >
+              {bn ? "হ্যাঁ, সরান" : "Remove"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Resource Details Modal */}
+      <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{viewing?.title}</DialogTitle>
+            <DialogDescription>
+              {viewing
+                ? `${viewing.channelType === "INSTAGRAM" ? "Instagram" : "Facebook"} · ${
+                    viewing.sendToInbox
+                      ? bn ? "ইনবক্সে রিসোর্স পাঠায়" : "Sends resource to inbox"
+                      : bn ? "শুধু কমেন্ট রিপ্লাই" : "Public reply only"
+                  }`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+
+          {viewing && (
+            <div className="space-y-3 py-1 text-sm">
+              {viewing.postCaption && (
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                  <p className="text-[11px] text-muted-foreground">{bn ? "পোস্টের ক্যাপশন" : "Post caption"}</p>
+                  <p className="mt-1 whitespace-pre-line text-xs text-slate-200">{viewing.postCaption}</p>
+                  {viewing.postPermalink && (
+                    <a
+                      href={viewing.postPermalink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-300 hover:underline"
+                    >
+                      {bn ? "পোস্ট দেখুন" : "View post"} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                <p className="text-[11px] text-muted-foreground">{bn ? "ইনবক্স মেসেজ" : "Inbox message"}</p>
+                <p className="mt-1 whitespace-pre-line text-slate-100">{viewing.messageText}</p>
+              </div>
+
+              {(viewing.resourceUrl || viewing.fileUrl) && (
+                <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                  <p className="text-[11px] text-muted-foreground">{bn ? "সংযুক্ত রিসোর্স" : "Attached resource"}</p>
+                  {viewing.resourceUrl && (
+                    <a
+                      href={viewing.resourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1.5 break-all text-xs text-indigo-300 hover:underline"
+                    >
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>{viewing.resourceUrl}</span>
+                    </a>
+                  )}
+                  {viewing.fileUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewDoc({
+                          url: viewing.fileUrl!,
+                          name: viewing.fileName || (bn ? "ডকুমেন্ট" : "Document"),
+                          type: viewing.fileType || "document",
+                        })
+                      }
+                      className="flex items-center gap-1.5 text-xs text-emerald-300 hover:underline"
+                    >
+                      {viewing.fileType === "image" ? (
+                        <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {viewing.fileType === "image"
+                          ? bn ? "ছবি দেখুন" : "View image"
+                          : bn ? "ডকুমেন্ট দেখুন" : "View document"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs">
+                <span className="text-muted-foreground">
+                  {viewing.triggerMode === "AI_INTENT"
+                    ? bn ? "ট্রিগার: AI কমেন্ট পড়ে বুঝে পাঠাবে" : "Trigger: AI Intent"
+                    : viewing.triggerMode === "KEYWORDS"
+                      ? bn ? `কীওয়ার্ড: ${viewing.keywords || "-"}` : `Keywords: ${viewing.keywords || "-"}`
+                      : bn ? "ট্রিগার: সব কমেন্টে" : "Trigger: All comments"}
+                </span>
+                <span className="font-semibold text-white">
+                  {bn ? "পাঠানো হয়েছে:" : "Sent:"} {n(viewing.sentCount)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setViewing(null)}>
+              {bn ? "বন্ধ করুন" : "Close"}
+            </Button>
+            {viewing && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const target = viewing;
+                  setViewing(null);
+                  openEdit(target);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                {bn ? "এডিট করুন" : "Edit"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Document / Image Preview Modal */}
+      <Dialog open={previewDoc !== null} onOpenChange={(o) => !o && setPreviewDoc(null)}>
+        <DialogContent className={previewDoc?.type === "image" ? "max-w-2xl" : "max-w-4xl"}>
+          <DialogHeader>
+            <DialogTitle className="truncate pr-8">{previewDoc?.name || (bn ? "ডকুমেন্ট" : "Document")}</DialogTitle>
+          </DialogHeader>
+          {previewDoc && (
+            <div className="overflow-hidden rounded-xl border border-white/10 bg-black/30">
+              {previewDoc.type === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={previewDoc.url} alt={previewDoc.name} className="max-h-[70vh] w-full object-contain" />
+              ) : /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt)($|\?)/i.test(previewDoc.url) ? (
+                <iframe
+                  src={`https://docs.google.com/gview?url=${encodeURIComponent(previewDoc.url)}&embedded=true`}
+                  title={previewDoc.name}
+                  className="h-[70vh] w-full bg-white"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+                  <FileText className="h-10 w-10 text-emerald-300" />
+                  <p className="text-sm text-slate-200">{previewDoc.name}</p>
+                  <Button asChild size="sm">
+                    <a href={previewDoc.url} target="_blank" rel="noreferrer" download>
+                      {bn ? "ডকুমেন্ট ডাউনলোড করুন" : "Download document"}
+                    </a>
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" onClick={() => setPreviewDoc(null)}>
+              {bn ? "বন্ধ করুন" : "Close"}
             </Button>
           </DialogFooter>
         </DialogContent>

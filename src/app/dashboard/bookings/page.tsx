@@ -130,7 +130,7 @@ export default async function BookingsPage({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{bn ? "সময়" : "When"}</TableHead>
+                  <TableHead>{bn ? "সিরিয়াল নম্বর" : "Serial No."}</TableHead>
                   <TableHead>{bn ? "কাস্টমার" : "Customer"}</TableHead>
                   <TableHead>{bn ? "সার্ভিস" : "Service"}</TableHead>
                   <TableHead>{bn ? "তারিখ ও সময়" : "Schedule"}</TableHead>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import { Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
 import type { Workspace } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
@@ -90,7 +91,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
     },
   });
 
-  const bizType = form.watch("businessType");
+  const bizType = workspace.businessType;
+  const watchedBizType = form.watch("businessType");
   const isCreator = bizType === "CONTENT_CREATOR";
   const hasProducts = bizType === "PRODUCT_STORE" || bizType === "BOTH";
   const hasServices = bizType === "SERVICE_BUSINESS" || bizType === "BOTH";
@@ -166,11 +168,17 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
           <TabsContent value="profile" forceMount className="mt-0 data-[state=inactive]:hidden">
             <Card>
               <CardHeader>
-                <CardTitle>{bn ? "বিজনেস প্রোফাইল" : "Business profile"}</CardTitle>
+                <CardTitle>
+                  {isCreator ? (bn ? "ক্রিয়েটর প্রোফাইল" : "Creator profile") : bn ? "বিজনেস প্রোফাইল" : "Business profile"}
+                </CardTitle>
                 <CardDescription>
-                  {bn
-                    ? "জটিল প্রম্পট লেখার দরকার নেই—নিচের সহজ তথ্যগুলো দিন, AI নিজেই কাস্টমারদের সাথে কথা বলবে।"
-                    : "Simple details about your shop — no prompt writing needed. The AI builds its instructions automatically."}
+                  {isCreator
+                    ? bn
+                      ? "জটিল প্রম্পট লেখার দরকার নেই—আপনার পেজ সম্পর্কে সহজ তথ্য দিন, AI নিজেই ফলোয়ারদের সাথে কথা বলবে।"
+                      : "Simple details about your page — no prompt writing needed. The AI replies to your followers automatically."
+                    : bn
+                      ? "জটিল প্রম্পট লেখার দরকার নেই—নিচের সহজ তথ্যগুলো দিন, AI নিজেই কাস্টমারদের সাথে কথা বলবে।"
+                      : "Simple details about your shop — no prompt writing needed. The AI builds its instructions automatically."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -179,7 +187,9 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="logoUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "বিজনেস লোগো" : "Organization logo"}</FormLabel>
+                      <FormLabel>
+                        {isCreator ? (bn ? "পেজ / প্রোফাইল ছবি" : "Page / profile photo") : bn ? "বিজনেস লোগো" : "Organization logo"}
+                      </FormLabel>
                       <FormControl>
                         <ImageUploader
                           kind="workspace"
@@ -189,7 +199,11 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           onChange={field.onChange}
                           savedUrl={workspace.logoUrl}
                           nameHint={form.watch("name")}
-                          label={bn ? "বিজনেস লোগো আপলোড ও ক্রপ করুন" : "Upload & crop business logo"}
+                          label={
+                            isCreator
+                              ? bn ? "পেজের ছবি আপলোড ও ক্রপ করুন" : "Upload & crop page photo"
+                              : bn ? "বিজনেস লোগো আপলোড ও ক্রপ করুন" : "Upload & crop business logo"
+                          }
                         />
                       </FormControl>
                       <FormMessage />
@@ -203,9 +217,18 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     name="name"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "বিজনেসের নাম" : "Business name"}</FormLabel>
+                        <FormLabel>
+                          {isCreator ? (bn ? "পেজ / ক্রিয়েটর নাম" : "Page / creator name") : bn ? "বিজনেসের নাম" : "Business name"}
+                        </FormLabel>
                         <FormControl>
-                          <Input placeholder={bn ? "যেমন: রাকিব'স গ্যাজেট হাব" : "e.g. Rakib's Gadget Hub"} {...field} />
+                          <Input
+                            placeholder={
+                              isCreator
+                                ? bn ? "যেমন: রাফি'স টেক ল্যাব" : "e.g. Rafi's Tech Lab"
+                                : bn ? "যেমন: রাকিব'স গ্যাজেট হাব" : "e.g. Rakib's Gadget Hub"
+                            }
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -238,9 +261,17 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           </SelectContent>
                         </Select>
                         <FormDescription>
-                          {bn
-                            ? "ধরন বদলালেও আপনার আগের কোনো পণ্য, সার্ভিস বা পোস্ট রিসোর্স মুছে যাবে না।"
-                            : "Switching profile type never deletes your existing products, services, or post resources."}
+                          {watchedBizType !== workspace.businessType ? (
+                            <span className="font-medium text-amber-300">
+                              {bn
+                                ? 'পরিবর্তনটি কার্যকর করতে নিচের "সেভ করুন" বাটনে ক্লিক করুন।'
+                                : 'Click "Save settings" below to apply this change.'}
+                            </span>
+                          ) : bn ? (
+                            "ধরন বদলালেও আপনার আগের কোনো পণ্য, সার্ভিস বা পোস্ট রিসোর্স মুছে যাবে না।"
+                          ) : (
+                            "Switching profile type never deletes your existing products, services, or post resources."
+                          )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -254,7 +285,9 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     name="customerTone"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "কাস্টমার সম্বোধন" : "Customer greeting tone"}</FormLabel>
+                        <FormLabel>
+                          {isCreator ? (bn ? "ফলোয়ার সম্বোধন" : "Follower greeting tone") : bn ? "কাস্টমার সম্বোধন" : "Customer greeting tone"}
+                        </FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl data-field="customerTone">
                             <SelectTrigger>
@@ -304,15 +337,21 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     const isNear = !isOver && len >= 1350;
                     return (
                       <FormItem>
-                        <FormLabel>{bn ? "বিজনেস সম্পর্কে" : "About the business"}</FormLabel>
+                        <FormLabel>
+                          {isCreator ? (bn ? "আপনার পেজ সম্পর্কে" : "About your page") : bn ? "বিজনেস সম্পর্কে" : "About the business"}
+                        </FormLabel>
                         <FormControl>
                           <Textarea
                             rows={3}
                             showCount={false}
                             placeholder={
-                              bn
-                                ? "যেমন: আমরা ১০০% অরিজিনাল মোবাইল এক্সেসরিজ ও গ্যাজেট বিক্রি করি। মিরপুর-১০, ঢাকা।"
-                                : "e.g. 100% original mobile accessories with home delivery all over Bangladesh. Shop in Mirpur-10, Dhaka."
+                              isCreator
+                                ? bn
+                                  ? "যেমন: আমি টেক, এআই ও কনটেন্ট ক্রিয়েশন নিয়ে ভিডিও ও টিউটোরিয়াল বানাই।"
+                                  : "e.g. I create videos, tutorials, and free guides about tech and AI."
+                                : bn
+                                  ? "যেমন: আমরা ১০০% অরিজিনাল মোবাইল এক্সেসরিজ ও গ্যাজেট বিক্রি করি। মিরপুর-১০, ঢাকা।"
+                                  : "e.g. 100% original mobile accessories with home delivery all over Bangladesh. Shop in Mirpur-10, Dhaka."
                             }
                             {...field}
                           />
@@ -889,9 +928,11 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
               onClick={() => {
                 if (pendingBizType) {
                   form.setValue("businessType", pendingBizType, { shouldDirty: true, shouldValidate: true });
-                  if (pendingBizType === "CONTENT_CREATOR" && tab === "delivery") {
-                    setTab("profile");
-                  }
+                  toast.info(
+                    bn
+                      ? 'পরিবর্তনটি কার্যকর করতে নিচের "সেভ করুন" বাটনে ক্লিক করুন।'
+                      : 'Click "Save settings" below to apply this change.',
+                  );
                 }
                 setPendingBizType(null);
               }}

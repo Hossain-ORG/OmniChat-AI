@@ -263,15 +263,19 @@ async function handleCreatorPostResourceComment(params: {
   }
 
   const name = comment.channelType === "INSTAGRAM" ? comment.authorName : firstName(comment.authorName);
-  const rawPublic = resource.publicReplyText?.trim() || workspace.commentReplyTemplate?.trim() || "";
-  let publicReply = rawPublic ? rawPublic.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim() : null;
-  if (publicReply && shouldSendInbox) {
-    publicReply = addressByName(publicReply, comment);
-  } else if (!shouldSendInbox && !resource.sendToInbox && publicReply) {
-    publicReply = addressByName(publicReply, comment);
-  } else if (!shouldSendInbox) {
-    // Don't tell them "sent to your inbox" if we didn't send an inbox resource!
-    publicReply = null;
+  const template = workspace.commentReplyTemplate?.trim() || "";
+  let publicReply: string | null = null;
+  if (workspace.commentPublicReply && shouldSendInbox) {
+    const rawPublic = template || "{name}, আপনার ইনবক্সে পাঠিয়ে দিয়েছি 📩";
+    publicReply = addressByName(
+      rawPublic.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
+      comment,
+    );
+  } else if (workspace.commentPublicReply && !resource.sendToInbox && template) {
+    publicReply = addressByName(
+      template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim(),
+      comment,
+    );
   }
 
   let inboxText: string | null = null;
@@ -346,13 +350,6 @@ async function handleCreatorPostResourceComment(params: {
           replyExternalId: dm.messageId,
           replyRole: "AI",
         });
-
-        if (conversationId && !resource.aiFollowupEnabled) {
-          await prisma.conversation.update({
-            where: { id: conversationId },
-            data: { humanTakeover: true, takeoverReason: "Creator resource sent (AI follow-up off)" },
-          });
-        }
       }
     } catch (err) {
       inboxText = null;

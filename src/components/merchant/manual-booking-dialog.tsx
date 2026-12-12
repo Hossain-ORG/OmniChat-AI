@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Plus } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -21,11 +21,122 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { NumberInput } from "@/components/shared/number-input";
+import { DatePicker } from "@/components/shared/date-picker";
+import { TimePicker12h } from "@/components/shared/time-picker-12h";
 import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
-import { formatMoney } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 import { createManualBookingAction } from "@/server/actions/bookings";
+
+function ServiceSearchSelect({
+  services,
+  value,
+  onChange,
+  lang,
+}: {
+  services: ManualBookingServiceOption[];
+  value: string;
+  onChange: (serviceId: string) => void;
+  lang: Lang;
+}) {
+  const bn = lang === "bn";
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    function onDocMouseDown(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => searchInputRef.current?.focus(), 0);
+    } else {
+      setQuery("");
+    }
+  }, [open]);
+
+  const selected = services.find((s) => s.id === value);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter((s) => s.title.toLowerCase().includes(q));
+  }, [services, query]);
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-white/[0.03] px-3 py-2 text-left text-sm text-slate-100 shadow-soft transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+      >
+        <span className="truncate">
+          {selected
+            ? `${selected.title} — ${localDigits(formatMoney(selected.price), lang)}`
+            : bn
+              ? "সার্ভিস সিলেক্ট করুন"
+              : "Select service"}
+        </span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-white/10 bg-[#0d111d] shadow-2xl">
+          <div className="border-b border-white/[0.08] p-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                ref={searchInputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={bn ? "সার্ভিস খুঁজুন…" : "Search service…"}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          </div>
+          <div className="max-h-52 overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                {bn ? "কোনো সার্ভিস পাওয়া যায়নি" : "No service found"}
+              </p>
+            ) : (
+              filtered.map((s) => {
+                const isSelected = s.id === value;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      onChange(s.id);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-white/[0.06]",
+                      isSelected && "bg-indigo-500/20 text-white",
+                    )}
+                  >
+                    <span className="truncate">
+                      {s.title} — {localDigits(formatMoney(s.price), lang)}
+                    </span>
+                    {isSelected && <Check className="h-4 w-4 shrink-0 text-indigo-400" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export interface ManualBookingServiceOption {
   id: string;
@@ -194,20 +305,14 @@ export function ManualBookingDialog({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{bn ? "সার্ভিস" : "Service"}</FormLabel>
-                    <Select value={field.value} onValueChange={handleServiceChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={bn ? "সার্ভিস সিলেক্ট করুন" : "Select service"} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {services.map((s) => (
-                          <SelectItem key={s.id} value={s.id}>
-                            {s.title} — {localDigits(formatMoney(s.price), lang)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FormControl>
+                      <ServiceSearchSelect
+                        services={services}
+                        value={field.value}
+                        onChange={handleServiceChange}
+                        lang={lang}
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -294,7 +399,11 @@ export function ManualBookingDialog({
                     <FormItem>
                       <FormLabel>{bn ? "তারিখ" : "Preferred date"}</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DatePicker
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -307,7 +416,11 @@ export function ManualBookingDialog({
                     <FormItem>
                       <FormLabel>{bn ? "সময়" : "Preferred time"}</FormLabel>
                       <FormControl>
-                        <Input placeholder={bn ? "যেমন: বিকাল ৪:০০ টা" : "e.g. 4:00 PM"} {...field} />
+                        <TimePicker12h
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          placeholder={bn ? "সময় সিলেক্ট করুন" : "Select time"}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -320,9 +433,9 @@ export function ManualBookingDialog({
                 name="location"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{bn ? "ঠিকানা / লোকেশন" : "Location / Address"}</FormLabel>
+                    <FormLabel>{bn ? "ঠিকানা" : "Address"}</FormLabel>
                     <FormControl>
-                      <Input placeholder={bn ? "যেমন: ধানমন্ডি, ঢাকা (ঐচ্ছিক)" : "e.g. Dhanmondi, Dhaka (optional)"} {...field} />
+                      <Input placeholder={bn ? "যেমন: ধানমন্ডি, ঢাকা" : "e.g. Dhanmondi, Dhaka"} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -343,7 +456,7 @@ export function ManualBookingDialog({
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="WEB">{bn ? "সরাসরি / ওয়েব" : "Direct / Web"}</SelectItem>
+                          <SelectItem value="WEB">{bn ? "সরাসরি" : "Direct"}</SelectItem>
                           <SelectItem value="MESSENGER">{bn ? "মেসেঞ্জার" : "Messenger"}</SelectItem>
                           <SelectItem value="INSTAGRAM">{bn ? "ইনস্টাগ্রাম" : "Instagram"}</SelectItem>
                         </SelectContent>
@@ -385,7 +498,7 @@ export function ManualBookingDialog({
                     <FormControl>
                       <Textarea
                         rows={2}
-                        placeholder={bn ? "অতিরিক্ত কোনো তথ্য থাকলে লিখুন (ঐচ্ছিক)" : "Any extra notes (optional)"}
+                        placeholder={bn ? "অতিরিক্ত কোনো তথ্য থাকলে লিখুন" : "Any extra notes"}
                         {...field}
                       />
                     </FormControl>

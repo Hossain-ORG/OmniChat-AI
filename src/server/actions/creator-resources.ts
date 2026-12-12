@@ -36,13 +36,16 @@ export async function completeOnboardingAction(input: unknown): Promise<ActionRe
   };
 }
 
-const creatorResourceSchema = z.object({
+const selectedPostSchema = z.object({
   postId: z.string().trim().min(1, "Select a post"),
   channelType: z.enum(["MESSENGER", "INSTAGRAM"]).default("MESSENGER"),
   postPermalink: z.string().trim().max(500).optional().or(z.literal("")),
   postCaption: z.string().trim().max(1000).optional().or(z.literal("")),
   postImageUrl: z.string().trim().max(1000).optional().or(z.literal("")),
-  title: z.string().trim().min(2).max(120),
+});
+
+const creatorResourceBaseSchema = z.object({
+  title: z.string().trim().max(120).optional().or(z.literal("")),
   messageText: z.string().trim().min(1).max(2000),
   resourceUrl: z
     .string()
@@ -62,54 +65,79 @@ const creatorResourceSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-const creatorResourceUpdateSchema = creatorResourceSchema.extend({
+const creatorResourceCreateSchema = creatorResourceBaseSchema.extend({
+  posts: z.array(selectedPostSchema).min(1, "Select at least one post"),
+});
+
+const creatorResourceUpdateSchema = creatorResourceBaseSchema.merge(selectedPostSchema).extend({
   id: idSchema,
 });
 
 export async function createCreatorResourceAction(input: unknown): Promise<ActionResult> {
   const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
   const bn = lang === "bn";
-  const v = validate(creatorResourceSchema, input);
+  const v = validate(creatorResourceCreateSchema, input);
   if (!v.success) return v.result;
 
-  const existingForPost = await prisma.creatorPostResource.findUnique({
-    where: { workspaceId_postId: { workspaceId: workspace.id, postId: v.data.postId } },
-    select: { id: true },
+  const postIds = v.data.posts.map((p) => p.postId);
+  const existing = await prisma.creatorPostResource.findMany({
+    where: { workspaceId: workspace.id, postId: { in: postIds } },
+    select: { postId: true },
   });
-  if (existingForPost) {
+  const existingSet = new Set(existing.map((e) => e.postId));
+  const toCreate = v.data.posts.filter((p) => !existingSet.has(p.postId));
+
+  if (toCreate.length === 0) {
     return fail(
       bn
-        ? "এই পোস্টের জন্য ইতিমধ্যেই একটি রিসোর্স সেট করা আছে।"
-        : "A resource automation already exists for this post.",
+        ? "নির্বাচিত পোস্টগুলোর জন্য ইতিমধ্যেই রিসোর্স সেট করা আছে।"
+        : "Resource automations already exist for all selected posts.",
     );
   }
 
-  await prisma.creatorPostResource.create({
-    data: {
-      workspaceId: workspace.id,
-      postId: v.data.postId,
-      channelType: v.data.channelType,
-      postPermalink: v.data.postPermalink || null,
-      postCaption: v.data.postCaption || null,
-      postImageUrl: v.data.postImageUrl || null,
-      title: v.data.title,
-      messageText: v.data.messageText,
-      resourceUrl: v.data.resourceUrl || null,
-      fileUrl: v.data.fileUrl || null,
-      fileName: v.data.fileName || null,
-      fileType: v.data.fileType || null,
-      sendToInbox: v.data.sendToInbox,
-      triggerMode: v.data.triggerMode,
-      keywords: v.data.keywords || null,
-      publicReplyText: v.data.publicReplyText || null,
-      aiFollowupEnabled: v.data.aiFollowupEnabled,
-      isActive: v.data.isActive,
-    },
+  await prisma.creatorPostResource.createMany({
+    data: toCreate.map((p) => {
+      const autoTitle =
+        v.data.title?.trim() ||
+        p.postCaption?.trim().slice(0, 80) ||
+        v.data.fileName?.trim() ||
+        v.data.messageText.trim().slice(0, 60);
+      return {
+        workspaceId: workspace.id,
+        postId: p.postId,
+        channelType: p.channelType,
+        postPermalink: p.postPermalink || null,
+        postCaption: p.postCaption || null,
+        postImageUrl: p.postImageUrl || null,
+        title: autoTitle,
+        messageText: v.data.messageText,
+        resourceUrl: v.data.resourceUrl || null,
+        fileUrl: v.data.fileUrl || null,
+        fileName: v.data.fileName || null,
+        fileType: v.data.fileType || null,
+        sendToInbox: v.data.sendToInbox,
+        triggerMode: v.data.triggerMode,
+        keywords: v.data.keywords || null,
+        publicReplyText: v.data.publicReplyText || null,
+        aiFollowupEnabled: v.data.aiFollowupEnabled,
+        isActive: v.data.isActive,
+      };
+    }),
   });
 
   revalidatePath("/dashboard/creator-resources");
   revalidatePath("/dashboard");
-  return { ok: true, message: bn ? "পোস্ট রিসোর্স তৈরি হয়েছে" : "Post resource created" };
+  return {
+    ok: true,
+    message:
+      toCreate.length > 1
+        ? bn
+          ? `${toCreate.length}টি পোস্টে রিসোর্স যুক্ত হয়েছে`
+          : `Added resource to ${toCreate.length} posts`
+        : bn
+          ? "পোস্ট রিসোর্স তৈরি হয়েছে"
+          : "Post resource created",
+  };
 }
 
 export async function updateCreatorResourceAction(input: unknown): Promise<ActionResult> {
@@ -131,7 +159,11 @@ export async function updateCreatorResourceAction(input: unknown): Promise<Actio
       postPermalink: v.data.postPermalink || null,
       postCaption: v.data.postCaption || null,
       postImageUrl: v.data.postImageUrl || null,
-      title: v.data.title,
+      title:
+        v.data.title?.trim() ||
+        v.data.postCaption?.trim().slice(0, 80) ||
+        v.data.fileName?.trim() ||
+        v.data.messageText.trim().slice(0, 60),
       messageText: v.data.messageText,
       resourceUrl: v.data.resourceUrl || null,
       fileUrl: v.data.fileUrl || null,

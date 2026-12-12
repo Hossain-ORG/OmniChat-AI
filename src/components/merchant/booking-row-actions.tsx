@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Eye, MapPin, Phone, UserRound } from "lucide-react";
+import { Calendar, Clock, Eye, Loader2, MapPin, Phone, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { Booking, BookingStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -40,14 +40,33 @@ export function BookingRowActions({
   const bn = lang === "bn";
   const router = useRouter();
   const [viewOpen, setViewOpen] = useState(false);
+  const [confirmNext, setConfirmNext] = useState<BookingStatus | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function changeStatus(next: BookingStatus) {
-    if (next === booking.status) return;
+  const statusLabel = (s: BookingStatus) => {
+    switch (s) {
+      case "PENDING":
+        return bn ? "পেন্ডিং" : "Pending";
+      case "CONFIRMED":
+        return bn ? "কনফার্মড" : "Confirmed";
+      case "COMPLETED":
+        return bn ? "সম্পন্ন" : "Completed";
+      case "CANCELLED":
+        return bn ? "বাতিল" : "Cancelled";
+    }
+  };
+
+  function handleConfirmStatusChange() {
+    if (!confirmNext || confirmNext === booking.status) {
+      setConfirmNext(null);
+      return;
+    }
+    const next = confirmNext;
     startTransition(async () => {
       const res = await withTopLoader(() => updateBookingStatusAction({ id: booking.id, status: next }));
       if (res.ok) toast.success(res.message);
       else toast.error(res.message);
+      setConfirmNext(null);
       router.refresh();
     });
   }
@@ -55,7 +74,14 @@ export function BookingRowActions({
   return (
     <>
       <div className="flex items-center justify-end gap-2">
-        <Select value={booking.status} disabled={pending} onValueChange={(v) => changeStatus(v as BookingStatus)}>
+        <Select
+          value={booking.status}
+          disabled={pending}
+          onValueChange={(v) => {
+            const next = v as BookingStatus;
+            if (next !== booking.status) setConfirmNext(next);
+          }}
+        >
           <SelectTrigger className="h-8 w-[124px] text-xs">
             <SelectValue />
           </SelectTrigger>
@@ -150,6 +176,35 @@ export function BookingRowActions({
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setViewOpen(false)}>
               {bn ? "বন্ধ করুন" : "Close"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmNext !== null} onOpenChange={(o) => !o && !pending && setConfirmNext(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{bn ? "বুকিং স্ট্যাটাস পরিবর্তন করবেন?" : "Change booking status?"}</DialogTitle>
+            <DialogDescription>
+              {confirmNext
+                ? bn
+                  ? `বুকিং #${localDigits(booking.bookingNumber, lang)} (${booking.customerName})-এর স্ট্যাটাস "${statusLabel(booking.status)}" থেকে "${statusLabel(confirmNext)}" করতে চান?`
+                  : `Change booking #${booking.bookingNumber} (${booking.customerName}) status from "${statusLabel(booking.status)}" to "${statusLabel(confirmNext)}"?`
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmNext(null)} disabled={pending}>
+              {bn ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button
+              type="button"
+              variant={confirmNext === "CANCELLED" ? "destructive" : "default"}
+              onClick={handleConfirmStatusChange}
+              disabled={pending}
+            >
+              {pending && <Loader2 className="animate-spin" />}
+              {bn ? "হ্যাঁ, পরিবর্তন করুন" : "Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>
