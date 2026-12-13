@@ -251,6 +251,11 @@ curl_close($ch);`;
               <code>{widgetSnippet}</code>
             </pre>
           </div>
+          <p className="text-xs text-amber-600 dark:text-amber-300">
+            {bn
+              ? "এই কোডের data-key টি আপনার পাবলিক key (pk_…) — এটি নিরাপদে ওয়েবসাইটে রাখা যায়। নিচের API Key (oc_live_…) এর সাথে এর কোনো সম্পর্ক নেই; সেটি এখানে বসাবেন না।"
+              : "The data-key in this snippet is your public key (pk_…) and is safe to place on your website. It is unrelated to the API Keys below (oc_live_…) — don't put those here."}
+          </p>
           <p className="text-xs text-muted-foreground">
             {bn
               ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#9b1cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন।"
