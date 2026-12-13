@@ -13,6 +13,8 @@ const WORKSPACE_COOKIE = "oc_workspace";
 const OAUTH_COOKIE = "oc_oauth";
 const META_OAUTH_COOKIE = "oc_meta_oauth";
 const META_PICK_COOKIE = "oc_meta_pick";
+const SUSPENDED_COOKIE = "oc_suspended";
+const SUSPENDED_NOTICE_SECONDS = 60 * 30;
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
 const OAUTH_MAX_AGE_SECONDS = 60 * 10;
 
@@ -193,22 +195,70 @@ export async function clearMetaPickToken(): Promise<void> {
 // Current user / workspace / role guards
 // ---------------------------------------------------------------------------
 
-export const getCurrentUser = cache(async (): Promise<User | null> => {
+/**
+ * The workspace that blocks this user from signing in, or null. A non-admin user is blocked when every
+ * workspace they belong to is suspended (most merchants have exactly one). Platform admins are never blocked.
+ */
+function blockingWorkspaceId(
+  platformRole: User["platformRole"],
+  memberships: { workspace: { id: string; status: Workspace["status"] } }[],
+): string | null {
+  if (platformRole === "SUPER_ADMIN" || memberships.length === 0) return null;
+  return memberships.every((m) => m.workspace.status === "SUSPENDED") ? memberships[0].workspace.id : null;
+}
+
+export async function findSuspendedWorkspaceId(user: Pick<User, "id" | "platformRole">): Promise<string | null> {
+  const memberships = await prisma.membership.findMany({
+    where: { userId: user.id },
+    select: { workspace: { select: { id: true, status: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  return blockingWorkspaceId(user.platformRole, memberships);
+}
+
+/** Session cookie → user. `suspendedWorkspaceId` is set when the session is valid but the workspace was suspended. */
+export const getSessionState = cache(async (): Promise<{ user: User | null; suspendedWorkspaceId: string | null }> => {
+  const none = { user: null, suspendedWorkspaceId: null };
   const store = await cookies();
   const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
-  if (!session || typeof session.uid !== "string") return null;
-  const user = await prisma.user.findUnique({ where: { id: session.uid } });
-  if (!user) return null;
+  if (!session || typeof session.uid !== "string") return none;
+  const row = await prisma.user.findUnique({
+    where: { id: session.uid },
+    include: { memberships: { select: { workspace: { select: { id: true, status: true } } }, orderBy: { createdAt: "asc" } } },
+  });
+  if (!row) return none;
+  const { memberships, ...user } = row;
   // A password reset logs out every session that was issued before it.
   const issuedAt = session.iat ?? session.exp - SESSION_MAX_AGE_SECONDS * 1000;
-  if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return null;
-  return user;
+  if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return none;
+  // Email/password sign-ups can't use the app until they click the confirmation link (Google accounts are verified).
+  if (!user.emailVerified) return none;
+  const suspendedWorkspaceId = blockingWorkspaceId(user.platformRole, memberships);
+  return suspendedWorkspaceId ? { user: null, suspendedWorkspaceId } : { user, suspendedWorkspaceId: null };
 });
 
+export const getCurrentUser = cache(async (): Promise<User | null> => (await getSessionState()).user);
+
 export async function requireUser(): Promise<User> {
-  const user = await getCurrentUser();
+  const { user, suspendedWorkspaceId } = await getSessionState();
+  // Suspended: the route handler clears the session (cookies can't be changed while rendering) and explains why.
+  if (suspendedWorkspaceId) redirect("/auth/suspended");
   if (!user) redirect("/login");
   return user;
+}
+
+/** Remember (briefly, signed) which suspended workspace to explain on the login page. */
+export async function setSuspendedNotice(workspaceId: string): Promise<void> {
+  const store = await cookies();
+  store.set(SUSPENDED_COOKIE, encodeSigned({ wid: workspaceId, exp: Date.now() + SUSPENDED_NOTICE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: SUSPENDED_NOTICE_SECONDS,
+  });
+}
+
+export async function readSuspendedNotice(): Promise<string | null> {
+  const store = await cookies();
+  return decodeSigned<{ wid: string; exp: number }>(store.get(SUSPENDED_COOKIE)?.value)?.wid ?? null;
 }
 
 export function isSuperAdmin(user: Pick<User, "platformRole"> | null | undefined): boolean {

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/auth/password-input";
 import { handleActionResult } from "@/lib/form-feedback";
-import { withTopLoader } from "@/components/shared/top-loader";
+import { doneTopLoader, withTopLoader } from "@/components/shared/top-loader";
 import { loginSchemaBn, type LoginInput } from "@/lib/validations/auth";
 import { loginAction } from "@/server/actions/auth";
 
@@ -20,6 +20,14 @@ export function LoginForm() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     const result = await withTopLoader(() => loginAction(values));
+    if (result.ok && result.data?.suspended) {
+      // No toast: the login page opens the "suspended" dialog with the reason and contacts.
+      doneTopLoader();
+      form.resetField("password");
+      router.replace(result.data.redirectTo);
+      router.refresh();
+      return;
+    }
     if (handleActionResult(result, form) && result.ok) {
       router.push(result.data?.redirectTo ?? "/dashboard");
       router.refresh();

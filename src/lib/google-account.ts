@@ -42,7 +42,7 @@ export async function signInWithGoogleProfile(profile: GoogleUserInfo): Promise<
   const firstName = profile.given_name?.trim() || name.split(" ")[0];
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
-      data: { email, name, googleId: profile.sub, image: profile.picture ?? null },
+      data: { email, name, googleId: profile.sub, image: profile.picture ?? null, emailVerified: true },
     });
     await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Store` });
     return created;

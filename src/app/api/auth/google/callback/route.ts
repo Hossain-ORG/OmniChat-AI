@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
-import { consumeOAuthState, createSession, homePathFor, setActiveWorkspace } from "@/lib/auth";
+import { consumeOAuthState, createSession, findSuspendedWorkspaceId, homePathFor, setActiveWorkspace, setSuspendedNotice } from "@/lib/auth";
 import { fetchGoogleProfile } from "@/lib/google-oauth";
 import { GoogleSignInError, signInWithGoogleProfile } from "@/lib/google-account";
 import { prisma } from "@/lib/prisma";
@@ -24,6 +24,11 @@ export async function GET(req: NextRequest) {
   try {
     const profile = await fetchGoogleProfile(parsed.data.code, verifier);
     const { user } = await signInWithGoogleProfile(profile);
+    const suspendedWorkspaceId = await findSuspendedWorkspaceId(user);
+    if (suspendedWorkspaceId) {
+      await setSuspendedNotice(suspendedWorkspaceId);
+      return NextResponse.redirect(new URL("/login?suspended=1", env.appUrl));
+    }
     await createSession(user.id);
 
     const membership = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });

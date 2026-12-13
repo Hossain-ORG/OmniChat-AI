@@ -356,26 +356,50 @@ function waLink(n: string) {
 }
 
 export function HomeFooter({ viewer, contact }: { viewer: HomeViewer | null; contact: FooterContact }) {
-  const support = [
-    contact?.supportPhone && { icon: <Phone className="h-4 w-4 text-sky-400" />, label: contact.supportPhone, href: `tel:${contact.supportPhone}` },
+  // Support channels + socials, shown together as one row of round brand-coloured icon buttons.
+  const tg = contact?.telegramHandle?.replace(/^@/, "");
+  const channels = [
+    contact?.supportPhone && {
+      icon: <Phone className="h-[18px] w-[18px]" />,
+      label: `ফোন: ${contact.supportPhone}`,
+      href: `tel:${contact.supportPhone}`,
+      tone: "text-sky-300 hover:bg-sky-500 hover:text-white",
+    },
     contact?.whatsappNumber && {
-      icon: <WhatsappIcon className="h-4 w-4 text-emerald-400" />,
+      icon: <WhatsappIcon className="h-[18px] w-[18px]" />,
       label: `WhatsApp: ${contact.whatsappNumber}`,
       href: waLink(contact.whatsappNumber),
       external: true,
+      tone: "text-emerald-300 hover:bg-[#25D366] hover:text-white",
     },
-    contact?.telegramHandle && {
-      icon: <Send className="h-4 w-4 text-sky-400" />,
-      label: `Telegram: @${contact.telegramHandle.replace(/^@/, "")}`,
-      href: `https://t.me/${contact.telegramHandle.replace(/^@/, "")}`,
+    tg && {
+      icon: <Send className="h-[18px] w-[18px]" />,
+      label: `Telegram: @${tg}`,
+      href: `https://t.me/${tg}`,
       external: true,
+      tone: "text-sky-300 hover:bg-[#229ED9] hover:text-white",
     },
-    contact?.supportEmail && { icon: <Mail className="h-4 w-4 text-violet-400" />, label: contact.supportEmail, href: `mailto:${contact.supportEmail}` },
-  ].filter(Boolean) as { icon: ReactNode; label: string; href: string; external?: boolean }[];
-  const socials = [
-    contact?.facebookUrl && { icon: <FacebookIcon className="h-4 w-4" />, label: "Facebook", href: contact.facebookUrl, hover: "hover:bg-[#1877F2]" },
-    contact?.youtubeUrl && { icon: <YoutubeIcon className="h-4 w-4" />, label: "YouTube", href: contact.youtubeUrl, hover: "hover:bg-[#FF0000]" },
-  ].filter(Boolean) as { icon: ReactNode; label: string; href: string; hover: string }[];
+    contact?.supportEmail && {
+      icon: <Mail className="h-[18px] w-[18px]" />,
+      label: `ইমেইল: ${contact.supportEmail}`,
+      href: `mailto:${contact.supportEmail}`,
+      tone: "text-violet-300 hover:bg-violet-500 hover:text-white",
+    },
+    contact?.facebookUrl && {
+      icon: <FacebookIcon className="h-[18px] w-[18px]" />,
+      label: "Facebook",
+      href: contact.facebookUrl,
+      external: true,
+      tone: "text-slate-200 hover:bg-[#1877F2] hover:text-white",
+    },
+    contact?.youtubeUrl && {
+      icon: <YoutubeIcon className="h-[18px] w-[18px]" />,
+      label: "YouTube",
+      href: contact.youtubeUrl,
+      external: true,
+      tone: "text-slate-200 hover:bg-[#FF0000] hover:text-white",
+    },
+  ].filter(Boolean) as { icon: ReactNode; label: string; href: string; external?: boolean; tone: string }[];
 
   // Logged-in visitors get their dashboard/account instead of sign-up/login links.
   const cols = FOOTER_COLS.map((col) =>
@@ -402,39 +426,24 @@ export function HomeFooter({ viewer, contact }: { viewer: HomeViewer | null; con
           <p className="mt-5 text-sm leading-relaxed text-slate-400">
             Messenger, Instagram আর পোস্টের কমেন্টে উত্তর দেয়, অর্ডার নেয়। বাংলাদেশের অনলাইন ব্যবসার জন্য তৈরি AI সেলস এজেন্ট।
           </p>
-          {support.length > 0 ? (
+          {channels.length > 0 ? (
             <div className="mt-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white">সাপোর্ট ও যোগাযোগ</p>
-              <ul className="mt-3 space-y-2.5 text-sm">
-                {support.map((c) => (
+              <p className="text-xs font-semibold uppercase tracking-wider text-white">যোগাযোগ করুন</p>
+              <ul className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                {channels.map((c) => (
                   <li key={c.href}>
                     <a
                       href={c.href}
                       {...(c.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="inline-flex items-center gap-2.5 text-slate-400 transition-colors hover:text-white"
+                      aria-label={c.label}
+                      title={c.label}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] transition-all duration-200 hover:-translate-y-0.5 hover:border-transparent hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.tone}`}
                     >
                       {c.icon}
-                      <span className="break-all">{c.label}</span>
                     </a>
                   </li>
                 ))}
               </ul>
-            </div>
-          ) : null}
-          {socials.length > 0 ? (
-            <div className="mt-6 flex items-center gap-2.5">
-              {socials.map((sl) => (
-                <a
-                  key={sl.label}
-                  href={sl.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={sl.label}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:border-transparent hover:text-white ${sl.hover}`}
-                >
-                  {sl.icon}
-                </a>
-              ))}
             </div>
           ) : null}
         </div>

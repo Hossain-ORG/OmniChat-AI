@@ -62,11 +62,11 @@ export function WorkspaceStatusDialog({
           <DialogDescription>
             {suspending
               ? bn
-                ? "সব চ্যানেলে AI অটো-রিপ্লাই বন্ধ হয়ে যাবে এবং ওয়েবসাইট উইজেট কাজ করবে না। কাস্টমারের মেসেজগুলো সংরক্ষিত থাকবে।"
-                : "AI auto-replies stop on every channel and the website widget becomes unavailable. Customer messages are still saved."
+                ? "সব চ্যানেলে AI অটো-রিপ্লাই বন্ধ হবে, ওয়েবসাইট উইজেট কাজ করবে না, আর এই ওয়ার্কস্পেসের ইউজাররা লগআউট হয়ে যাবেন। আবার লগইন করতে গেলে তারা কারণসহ সাসপেন্ডের মেসেজ দেখবেন। কাস্টমারের মেসেজগুলো সংরক্ষিত থাকবে।"
+                : "AI auto-replies stop on every channel, the website widget becomes unavailable, and the workspace's users are signed out. If they try to sign in they see the suspension notice with your reason. Customer messages are still saved."
               : bn
-                ? "AI অটো-রিপ্লাই এবং ওয়েবসাইট উইজেট সাথে সাথেই আবার চালু হবে।"
-                : "AI auto-replies and the website widget resume immediately."}
+                ? "AI অটো-রিপ্লাই, ওয়েবসাইট উইজেট আর ইউজারদের লগইন সাথে সাথেই আবার চালু হবে।"
+                : "AI auto-replies, the website widget and sign-in resume immediately."}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

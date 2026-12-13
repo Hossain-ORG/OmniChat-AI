@@ -3,7 +3,17 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { createSession, destroySession, hashPassword, homePathFor, setActiveWorkspace, verifyPassword } from "@/lib/auth";
+import {
+  createSession,
+  destroySession,
+  findSuspendedWorkspaceId,
+  getSessionState,
+  hashPassword,
+  homePathFor,
+  setActiveWorkspace,
+  setSuspendedNotice,
+  verifyPassword,
+} from "@/lib/auth";
 import { provisionWorkspace } from "@/lib/workspaces";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -16,7 +26,7 @@ import { env } from "@/lib/env";
 import { passwordResetEmail, sendEmail } from "@/lib/email";
 import { forgotPasswordSchema, loginSchemaBn, registerSchema, resetPasswordSchema, verifyTokenSchema } from "@/lib/validations/auth";
 
-export async function loginAction(input: unknown): Promise<ActionResult<{ redirectTo: string }>> {
+export async function loginAction(input: unknown): Promise<ActionResult<{ redirectTo: string; suspended?: boolean }>> {
   // The login page is Bangla-only, so its messages are too.
   const lang = "bn" as const;
   const bn = true;
@@ -67,6 +77,13 @@ export async function loginAction(input: unknown): Promise<ActionResult<{ redire
       message: "লগইন করার আগে ইমেইল কনফার্ম করুন। ইনবক্স আর Spam ফোল্ডার চেক করুন।",
       data: { redirectTo: `/verify-email?email=${encodeURIComponent(user.email)}` },
     };
+  }
+
+  const suspendedWorkspaceId = await findSuspendedWorkspaceId(user);
+  if (suspendedWorkspaceId) {
+    // Right password, but the workspace is suspended: no session; the login page shows why and whom to contact.
+    await setSuspendedNotice(suspendedWorkspaceId);
+    return { ok: true, data: { redirectTo: "/login?suspended=1", suspended: true } };
   }
 
   await createSession(user.id);
@@ -261,4 +278,10 @@ export async function confirmEmailAction(input: unknown): Promise<ActionResult<{
   if (membership) await setActiveWorkspace(membership.workspaceId);
   const home = (await homePathFor(user)) ?? "/dashboard";
   return { ok: true, message: "ইমেইল কনফার্ম হয়েছে, স্বাগতম! 🎉", data: { redirectTo: home } };
+}
+
+/** Polled by the dashboard so a session whose workspace gets suspended is signed out without waiting for a click. */
+export async function sessionStatusAction(): Promise<{ suspended: boolean }> {
+  const { suspendedWorkspaceId } = await getSessionState();
+  return { suspended: Boolean(suspendedWorkspaceId) };
 }
