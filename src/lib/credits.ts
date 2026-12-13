@@ -1,5 +1,6 @@
-import type { CreditBucket } from "@prisma/client";
+import type { CreditBucket, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { LOW_CREDIT_THRESHOLD, sendLowCreditNotification } from "@/lib/notifications";
 
 export const CREDIT_COSTS = {
   TEXT: 1,
@@ -14,17 +15,31 @@ export function calculateReplyCreditCost(opts: { hasImage?: boolean; hasVoice?: 
 export interface CreditReservation {
   free: number;
   paid: number;
+  /** Ledger rows written at reservation time (pending until committed). */
+  txIds: string[];
 }
+
+/** A reservation still pending after this long belongs to a crashed/timed-out request: refund it. */
+const STALE_RESERVATION_MS = 30 * 60 * 1000;
 
 /**
  * Credit flow for AI replies:
- *   1. reserveCredit()  – atomically reserves `cost` credits (free first, then paid) BEFORE the LLM call,
- *                         so concurrent replies can never overdraw the balance.
- *   2a. commitCredit()  – after the reply is successfully delivered: writes the usage ledger row(s).
- *   2b. refundCredit()  – if generation or delivery fails: puts the reserved credits back.
+ *   1. reserveCredit()  – atomically takes `cost` credits (free first, then paid) BEFORE the LLM call,
+ *                         so concurrent replies can never overdraw the balance, and writes the usage
+ *                         ledger row(s) as `pending` in the same transaction. Balance and ledger
+ *                         therefore always agree, even if the process dies mid-reply.
+ *   2a. commitCredit()  – after the reply is delivered: marks the rows final and links the message.
+ *   2b. refundCredit()  – if generation or delivery fails: deletes the pending rows and returns the
+ *                         credits. Idempotent: only rows that are still pending are refunded.
+ *   3. Pending rows older than 30 minutes (crash, function timeout) are refunded automatically the
+ *      next time the workspace reserves credits, so a customer never pays for a reply that never ran.
  */
-export async function reserveCredit(workspaceId: string, cost = 1): Promise<CreditReservation | null> {
+export async function reserveCredit(workspaceId: string, cost = 1, note = "AI reply (processing)"): Promise<CreditReservation | null> {
   if (!Number.isInteger(cost) || cost <= 0) cost = 1;
+
+  await refundStaleReservations(workspaceId).catch((err) =>
+    console.error("[credits] stale reservation sweep failed:", err),
+  );
 
   return prisma.$transaction(async (tx) => {
     const ws = await tx.workspace.findUnique({
@@ -63,19 +78,57 @@ export async function reserveCredit(workspaceId: string, cost = 1): Promise<Cred
       }
     }
 
-    return { free: freeTake, paid: paidTake };
+    const txIds: string[] = [];
+    if (freeTake > 0) {
+      const row = await tx.creditTransaction.create({
+        data: { workspaceId, type: "USAGE", bucket: "FREE", amount: -freeTake, note, pending: true },
+        select: { id: true },
+      });
+      txIds.push(row.id);
+    }
+    if (paidTake > 0) {
+      const row = await tx.creditTransaction.create({
+        data: { workspaceId, type: "USAGE", bucket: "PAID", amount: -paidTake, note, pending: true },
+        select: { id: true },
+      });
+      txIds.push(row.id);
+    }
+
+    return { free: freeTake, paid: paidTake, txIds };
   });
 }
 
-export async function refundCredit(workspaceId: string, reservation: CreditReservation): Promise<void> {
-  if (reservation.free <= 0 && reservation.paid <= 0) return;
-  await prisma.workspace.update({
-    where: { id: workspaceId },
-    data: {
-      ...(reservation.free > 0 ? { freeCredits: { increment: reservation.free } } : {}),
-      ...(reservation.paid > 0 ? { paidCredits: { increment: reservation.paid } } : {}),
-    },
+/** Deletes still-pending ledger rows and gives their credits back, in one transaction. */
+async function refundPendingRows(workspaceId: string, where: Prisma.CreditTransactionWhereInput): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const rows = await tx.creditTransaction.findMany({
+      where: { ...where, workspaceId, pending: true },
+      select: { id: true, bucket: true, amount: true },
+    });
+    if (rows.length === 0) return;
+    // Delete first and only refund what this call actually removed (guards against double refunds).
+    const deleted = await tx.creditTransaction.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, pending: true } });
+    if (deleted.count !== rows.length) throw new Error("Concurrent refund detected; retry");
+    const free = rows.filter((r) => r.bucket === "FREE").reduce((n, r) => n - r.amount, 0);
+    const paid = rows.filter((r) => r.bucket === "PAID").reduce((n, r) => n - r.amount, 0);
+    await tx.workspace.update({
+      where: { id: workspaceId },
+      data: {
+        ...(free > 0 ? { freeCredits: { increment: free } } : {}),
+        ...(paid > 0 ? { paidCredits: { increment: paid } } : {}),
+        needsCreditTopUp: false,
+      },
+    });
   });
+}
+
+async function refundStaleReservations(workspaceId: string): Promise<void> {
+  await refundPendingRows(workspaceId, { createdAt: { lt: new Date(Date.now() - STALE_RESERVATION_MS) } });
+}
+
+export async function refundCredit(workspaceId: string, reservation: CreditReservation): Promise<void> {
+  if (reservation.txIds.length === 0) return;
+  await refundPendingRows(workspaceId, { id: { in: reservation.txIds } });
 }
 
 export async function commitCredit(
@@ -84,24 +137,38 @@ export async function commitCredit(
   messageId: string | null,
   note = "AI reply",
 ): Promise<void> {
-  const entries: Array<{ workspaceId: string; type: "USAGE"; bucket: CreditBucket; amount: number; messageId: string | null; note: string }> = [];
-  if (reservation.free > 0) {
-    entries.push({ workspaceId, type: "USAGE", bucket: "FREE", amount: -reservation.free, messageId, note });
-  }
-  if (reservation.paid > 0) {
-    entries.push({ workspaceId, type: "USAGE", bucket: "PAID", amount: -reservation.paid, messageId, note });
-  }
-  if (entries.length > 0) {
-    await prisma.creditTransaction.createMany({ data: entries });
+  if (reservation.txIds.length > 0) {
+    const updated = await prisma.creditTransaction.updateMany({
+      where: { id: { in: reservation.txIds }, workspaceId, pending: true },
+      data: { pending: false, messageId, note },
+    });
+    if (updated.count !== reservation.txIds.length) {
+      console.warn(`[credits] commit found ${updated.count}/${reservation.txIds.length} pending rows (already swept?)`);
+    }
   }
 
   const ws = await prisma.workspace.findUnique({
     where: { id: workspaceId },
     select: { freeCredits: true, paidCredits: true },
   });
-  if (ws && ws.freeCredits + ws.paidCredits <= 0) {
+  if (!ws) return;
+  const after = ws.freeCredits + ws.paidCredits;
+  if (after <= 0) {
     await prisma.workspace.update({ where: { id: workspaceId }, data: { needsCreditTopUp: true } });
   }
+
+  // Warn once per threshold crossing (below 15, then empty) — not on every reply after that.
+  const before = after + reservation.free + reservation.paid;
+  if (lowCreditCrossed(before, after)) {
+    await sendLowCreditNotification({ workspaceId, balance: after }).catch((err) =>
+      console.error("[credits] low-credit notification failed:", err),
+    );
+  }
+}
+
+/** True when a charge took the balance below the warning threshold, or to zero. */
+export function lowCreditCrossed(before: number, after: number): boolean {
+  return (before >= LOW_CREDIT_THRESHOLD && after < LOW_CREDIT_THRESHOLD) || (before > 0 && after <= 0);
 }
 
 export async function addPaidCredits(workspaceId: string, amount: number, note: string): Promise<void> {

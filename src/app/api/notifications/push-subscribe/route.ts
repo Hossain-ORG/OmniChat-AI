@@ -4,10 +4,27 @@ import { getActiveWorkspaceIdForUser, getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const subscriptionSchema = z.object({
-  endpoint: z.string().url(),
+  // Our server POSTs to this URL, so accept only public https push-service endpoints (no internal hosts).
+  endpoint: z
+    .string()
+    .url()
+    .max(1000)
+    .refine((u) => {
+      try {
+        const { protocol, hostname } = new URL(u);
+        return (
+          protocol === "https:" &&
+          hostname.includes(".") &&
+          !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/i.test(hostname) &&
+          !hostname.startsWith("[")
+        );
+      } catch {
+        return false;
+      }
+    }, "Push endpoint must be a public https URL"),
   keys: z.object({
-    p256dh: z.string().min(1),
-    auth: z.string().min(1),
+    p256dh: z.string().min(1).max(200),
+    auth: z.string().min(1).max(100),
   }),
 });
 

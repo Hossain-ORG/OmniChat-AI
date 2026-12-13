@@ -1,10 +1,11 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { createSession, destroySession, hashPassword, homePathFor, setActiveWorkspace, verifyPassword } from "@/lib/auth";
 import { provisionWorkspace } from "@/lib/workspaces";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { localDigits } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
@@ -17,7 +18,13 @@ export async function loginAction(input: unknown): Promise<ActionResult<{ redire
   if (!v.success) return v.result;
   const { email, password } = v.data;
 
-  const limit = rateLimit(`login:${email}`, 8, 10 * 60_000);
+  // Per account (stops guessing one password) and per IP (stops spraying many accounts).
+  const ip = clientIp(await headers());
+  const [byEmail, byIp] = await Promise.all([
+    rateLimit(`login:${email.toLowerCase()}`, 8, 10 * 60_000),
+    rateLimit(`login-ip:${ip}`, 30, 10 * 60_000),
+  ]);
+  const limit = byEmail.allowed ? byIp : byEmail;
   if (!limit.allowed) {
     const mins = Math.ceil(limit.retryAfterSeconds / 60);
     return fail(
@@ -70,6 +77,16 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ red
   const v = validate(registerSchema, input);
   if (!v.success) return v.result;
   const { name, email, password, businessName } = v.data;
+
+  const limit = await rateLimit(`register-ip:${clientIp(await headers())}`, 5, 60 * 60_000);
+  if (!limit.allowed) {
+    const mins = Math.ceil(limit.retryAfterSeconds / 60);
+    return fail(
+      bn
+        ? `এই নেটওয়ার্ক থেকে অনেকগুলো অ্যাকাউন্ট খোলা হয়েছে। ${localDigits(mins, lang)} মিনিট পর আবার চেষ্টা করুন।`
+        : `Too many sign-ups from this network. Try again in ${mins} min.`,
+    );
+  }
 
   try {
     const passwordHash = await hashPassword(password);

@@ -415,6 +415,9 @@ model CreditTransaction {
   note        String?
   /// Platform admin who made a manual adjustment (ADMIN_GRANT / ADMIN_DEDUCT)
   actorUserId String?
+  /// USAGE row written when credits are reserved; false once the AI reply is delivered.
+  /// Pending rows older than 30 min are refunded automatically (see src/lib/credits.ts).
+  pending     Boolean      @default(false)
   createdAt   DateTime     @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -423,6 +426,7 @@ model CreditTransaction {
   @@index([workspaceId, createdAt])
   @@index([createdAt])
   @@index([type, createdAt])
+  @@index([workspaceId, pending, createdAt])
 }
 
 /// A Facebook Page / Instagram comment that the comment automation handled.
@@ -698,4 +702,14 @@ model WorkspaceApiKey {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, revokedAt])
+}
+
+/// Fixed-window rate-limit counters shared by every server instance (see src/lib/rate-limit.ts).
+/// Used when Upstash Redis is not configured. Expired rows are pruned opportunistically.
+model RateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

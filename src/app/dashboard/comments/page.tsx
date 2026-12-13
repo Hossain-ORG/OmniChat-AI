@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { CheckCircle2, CircleSlash, Clock, MessageSquareText, TriangleAlert, XCircle } from "lucide-react";
 import type { CommentReplyStatus, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sendWorkspaceCommentNotification } from "@/lib/notifications";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatDateTime, formatNumber } from "@/lib/utils";
@@ -60,10 +62,11 @@ function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang
 
 export default async function CommentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
-  await prisma.comment.updateMany({
+  const seen = await prisma.comment.updateMany({
     where: { workspaceId: workspace.id, seenByHuman: false },
     data: { seenByHuman: true },
   });
+  if (seen.count > 0) after(() => sendWorkspaceCommentNotification(workspace.id));
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = commentFilterSchema.parse(await searchParams);

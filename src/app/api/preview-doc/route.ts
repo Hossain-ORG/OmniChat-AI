@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { env } from "@/lib/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,8 +20,13 @@ export async function GET(req: NextRequest) {
   if (parsed.protocol !== "https:" || parsed.hostname !== "res.cloudinary.com") {
     return NextResponse.json({ error: "Unsupported host" }, { status: 400 });
   }
+  // Only proxy files from this platform's own Cloudinary account, not any account's.
+  const cloudName = env.cloudinaryCloudName;
+  if (!cloudName || !parsed.pathname.startsWith(`/${cloudName}/`)) {
+    return NextResponse.json({ error: "Unsupported document" }, { status: 400 });
+  }
 
-  const upstream = await fetch(parsed.toString());
+  const upstream = await fetch(parsed.toString(), { redirect: "error", signal: AbortSignal.timeout(15_000) });
   if (!upstream.ok || !upstream.body) {
     return NextResponse.json(
       { error: `Could not load document (${upstream.status})` },

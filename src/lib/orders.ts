@@ -221,6 +221,9 @@ export async function createOrderFromAi(params: {
   }
 
   try {
+    const isTest = await prisma.conversation
+      .findUnique({ where: { id: conversationId }, select: { externalUserId: true } })
+      .then((c) => Boolean(c?.externalUserId.startsWith("sandbox_")));
     const order = await prisma.$transaction(async (tx) => {
       for (const line of items) {
         // Conditional decrement prevents overselling under concurrency.
@@ -243,7 +246,9 @@ export async function createOrderFromAi(params: {
           conversationId,
           channelType,
           source: "AI",
-          isTest: channelType === "WEB",
+          // Only the dashboard's AI test chat (sandbox visitors) makes test orders; real website
+          // widget orders are real sales.
+          isTest,
           seenByHuman: false,
           customerName: args.customerName,
           phone,

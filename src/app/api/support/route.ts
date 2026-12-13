@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
         lastMessageAt: new Date(),
       },
     });
-    void sendAdminAlertNotification({ type: "support" });
+    after(() => sendAdminAlertNotification({ type: "support" }));
   } else {
     try {
       const aiRes = await runSupportAi({
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
             lastMessageAt: new Date(),
           },
         });
-        void sendAdminAlertNotification({ type: "support" });
+        after(() => sendAdminAlertNotification({ type: "support" }));
       } else {
         await prisma.supportThread.update({
           where: { id: thread.id },

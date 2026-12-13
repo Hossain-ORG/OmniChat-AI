@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
 import { sendAdminAlertNotification } from "@/lib/notifications";
@@ -219,7 +220,7 @@ export async function submitTopupRequestAction(input: unknown): Promise<ActionRe
     },
   });
 
-  void sendAdminAlertNotification({ type: "topup" });
+  after(() => sendAdminAlertNotification({ type: "topup" }));
 
   revalidatePath("/dashboard/credits");
   revalidatePath("/dashboard/topup");
@@ -305,15 +306,18 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
     return fail(outcome.error ?? "Failed");
   }
 
-  await sendWorkspaceTopupReviewedNotification({
-    workspaceId: outcome.workspaceId,
-    requestId,
-    decision,
-    credits: outcome.credits,
-    amountBdt: outcome.amountBdt,
-    packageName: outcome.packageName,
-    adminNote: adminNote || null,
-  });
+  // Live event for open tabs + Web Push for closed ones; runs after the response is sent.
+  after(() =>
+    sendWorkspaceTopupReviewedNotification({
+      workspaceId: outcome.workspaceId,
+      requestId,
+      decision,
+      credits: outcome.credits,
+      amountBdt: outcome.amountBdt,
+      packageName: outcome.packageName,
+      adminNote: adminNote || null,
+    }),
+  );
 
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/topups");

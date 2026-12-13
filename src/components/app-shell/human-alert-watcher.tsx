@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Pusher from "pusher-js";
+import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
+import { ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@/lib/realtime-channels";
 import { Bell, BellPlus, CheckCheck, CheckCircle2, Loader2, MessageSquareWarning, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -178,6 +179,9 @@ export function HumanAlertWatcher({
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [pusherCfg, setPusherCfg] = useState<{ key: string; cluster: string } | null>(null);
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null);
+  // null = not known yet; false = Pusher not configured / socket down → fall back to slow polling
+  const [realtimeLive, setRealtimeLive] = useState<boolean | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
 
   const initializedRef = useRef(false);
   const seenKeysRef = useRef<Set<string>>(new Set());
@@ -355,7 +359,7 @@ export function HumanAlertWatcher({
     }
   }
 
-  // Sync counts once on mount and on route/chat navigation; only poll (8s) if Pusher is not configured
+  // Sync counts on mount, on route/chat navigation, and on each fallback tick (see below)
   useEffect(() => {
     let active = true;
 
@@ -371,6 +375,8 @@ export function HumanAlertWatcher({
           setPusherCfg((prev) =>
             prev?.key === data.pusher!.key && prev?.cluster === data.pusher!.cluster ? prev : data.pusher!,
           );
+        } else {
+          setRealtimeLive(false);
         }
         if (data.vapidPublicKey) {
           setVapidPublicKey((prev) => (prev === data.vapidPublicKey ? prev : data.vapidPublicKey!));
@@ -416,35 +422,25 @@ export function HumanAlertWatcher({
     return () => {
       active = false;
     };
-  }, [routeKey]);
+  }, [routeKey, syncTick]);
 
-  // Real-time Pusher socket subscription
+  // Fallback: when Pusher is not configured or its socket is down, re-sync every 30s and whenever
+  // the tab becomes visible again, so counts never stay stale until the next navigation.
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState === "visible") setSyncTick((t) => t + 1);
+    };
+    document.addEventListener("visibilitychange", resync);
+    const timer = realtimeLive === false ? window.setInterval(resync, 30_000) : undefined;
+    return () => {
+      document.removeEventListener("visibilitychange", resync);
+      if (timer) window.clearInterval(timer);
+    };
+  }, [realtimeLive]);
+
+  // Real-time Pusher subscription (private channels, authorized by /api/pusher/auth)
   useEffect(() => {
     if (!workspaceId || !pusherCfg) return;
-    const pusher = new Pusher(pusherCfg.key, { cluster: pusherCfg.cluster });
-    const channel = pusher.subscribe(`workspace-${workspaceId}`);
-
-    channel.bind("human-alert", (payload: HumanAlert) => {
-      void fetch("/api/notifications/human", { cache: "no-store" })
-        .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
-        .then((data) => {
-          if (!data) return;
-          setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
-          setAlerts(data.alerts);
-          setHasMore(Boolean(data.hasMore));
-          onUnreadChangeRef.current?.(data.totalUnread);
-        })
-        .catch(() => undefined);
-      triggerAlertRef.current({ ...payload, kind: "human", unread: true });
-    });
-
-    channel.bind("ai-order", () => {
-      onAiOrderCreatedRef.current?.();
-    });
-
-    channel.bind("ai-booking", () => {
-      onAiBookingCreatedRef.current?.();
-    });
 
     const syncCounts = () => {
       void fetch("/api/notifications/human", { cache: "no-store" })
@@ -454,15 +450,26 @@ export function HumanAlertWatcher({
           setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
           setAlerts(data.alerts);
           setHasMore(Boolean(data.hasMore));
+          onUnreadChangeRef.current?.(data.totalUnread);
           onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
           onUnseenTopupsChangeRef.current?.(data.unseenTopups ?? 0);
+          onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
         })
         .catch(() => undefined);
     };
 
-    channel.bind(
-      "topup-reviewed",
-      (payload: {
+    const offWorkspace = subscribeChannel(pusherCfg, workspaceChannel(workspaceId), {
+      "human-alert": (payload: HumanAlert) => {
+        syncCounts();
+        triggerAlertRef.current({ ...payload, kind: "human", unread: true });
+      },
+      "ai-order": () => {
+        onAiOrderCreatedRef.current?.();
+      },
+      "ai-booking": () => {
+        onAiBookingCreatedRef.current?.();
+      },
+      "topup-reviewed": (payload: {
         requestId: string;
         decision: "APPROVED" | "REJECTED";
         credits: number;
@@ -488,28 +495,50 @@ export function HumanAlertWatcher({
           lastMessageAt: payload.reviewedAt ?? new Date().toISOString(),
         });
       },
-    );
-    channel.bind("comment-unreplied", syncCounts);
+      "comment-unreplied": syncCounts,
+      "credits-low": (payload: { balance: number; exhausted: boolean }) => {
+        playNotificationChime();
+        const title = payload.exhausted
+          ? bn
+            ? "ক্রেডিট শেষ — AI রিপ্লাই বন্ধ হয়ে গেছে"
+            : "Credits used up — AI replies have stopped"
+          : bn
+            ? `ক্রেডিট কম: আর ${localDigits(payload.balance, lang)}টি বাকি`
+            : `Low credits: ${payload.balance} left`;
+        toast.warning(title, {
+          description: bn
+            ? "ক্রেডিট শেষ হলে Messenger/Instagram কাস্টমাররা AI উত্তর পাবেন না।"
+            : "Without credits, Messenger/Instagram customers get no AI reply.",
+          duration: 12000,
+          action: { label: bn ? "টপ-আপ" : "Top up", onClick: () => router.push("/dashboard/topup") },
+        });
+        router.refresh();
+      },
+      // A private channel that fails authorization never delivers events: poll instead.
+      "pusher:subscription_error": () => setRealtimeLive(false),
+    });
 
-    const annChannel = pusher.subscribe("platform-announcements");
-    annChannel.bind("announcement", (payload: AnnouncementAlert) => {
-      void fetch("/api/notifications/human", { cache: "no-store" })
-        .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
-        .then((data) => {
-          if (data) onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
-        })
-        .catch(() => undefined);
-      triggerAnnouncementRef.current(payload);
+    const offAnnouncements = subscribeChannel(pusherCfg, ANNOUNCEMENTS_CHANNEL, {
+      announcement: (payload: AnnouncementAlert) => {
+        syncCounts();
+        triggerAnnouncementRef.current(payload);
+      },
+    });
+
+    let wasLive: boolean | null = null;
+    const offConnection = watchConnection(pusherCfg, (live) => {
+      setRealtimeLive(live);
+      // Catch up on anything missed while the socket was down.
+      if (live && wasLive === false) setSyncTick((t) => t + 1);
+      wasLive = live;
     });
 
     return () => {
-      channel.unbind_all();
-      annChannel.unbind_all();
-      pusher.unsubscribe(`workspace-${workspaceId}`);
-      pusher.unsubscribe("platform-announcements");
-      pusher.disconnect();
+      offWorkspace();
+      offAnnouncements();
+      offConnection();
     };
-  }, [workspaceId, pusherCfg]);
+  }, [workspaceId, pusherCfg, bn, lang, router]);
 
   return (
     <>

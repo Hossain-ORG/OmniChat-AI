@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateWorkspaceApiKey } from "@/lib/api-keys";
-import { prisma } from "@/lib/prisma";
+import { isUniqueViolation, prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -103,6 +103,28 @@ const deletePayloadSchema = z.object({
   externalIds: z.array(z.string().trim().min(1).max(120)).min(1).max(100),
 });
 
+/** Parallel upserts per round; kept below Prisma's default connection pool size. */
+const SYNC_CONCURRENCY = 8;
+
+/**
+ * Runs jobs `size` at a time. A job that hits a unique-constraint race (another request created the
+ * same externalId between our upsert's lookup and insert) is retried once, when it becomes an update.
+ */
+async function runInChunks(jobs: Array<() => Promise<unknown>>, size: number): Promise<void> {
+  for (let i = 0; i < jobs.length; i += size) {
+    await Promise.all(
+      jobs.slice(i, i + size).map(async (job) => {
+        try {
+          await job();
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+          await job();
+        }
+      }),
+    );
+  }
+}
+
 async function authorize(req: NextRequest) {
   const auth = await authenticateWorkspaceApiKey(req.headers.get("authorization"));
   if (!auth) {
@@ -121,7 +143,7 @@ async function authorize(req: NextRequest) {
       ),
     };
   }
-  const rl = rateLimit(`catalog_sync:${auth.workspace.id}`, 60, 60_000);
+  const rl = await rateLimit(`catalog_sync:${auth.workspace.id}`, 60, 60_000);
   if (!rl.allowed) {
     return {
       error: NextResponse.json(
@@ -196,81 +218,80 @@ export async function POST(req: NextRequest) {
   const uniqueProducts = Array.from(new Map(products.map((p) => [p.externalId, p])).values());
   const uniqueServices = Array.from(new Map(services.map((s) => [s.externalId, s])).values());
 
-  const CHUNK_SIZE = 25;
-  await prisma.$transaction(
-    async (tx) => {
-      for (let i = 0; i < uniqueProducts.length; i += CHUNK_SIZE) {
-        const chunk = uniqueProducts.slice(i, i + CHUNK_SIZE);
-        await Promise.all(
-          chunk.map((p) => {
-            const resolved = resolveSyncImages(p);
-            return tx.product.upsert({
-              where: { workspaceId_externalId: { workspaceId, externalId: p.externalId } },
-              create: {
-                workspaceId,
-                externalId: p.externalId,
-                title: p.title,
-                price: p.price,
-                stock: p.stock,
-                category: p.category ?? null,
-                description: p.description ?? null,
-                variants: p.variants ?? null,
-                imageUrl: resolved?.imageUrl ?? null,
-                ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
-                isActive: p.isActive,
-              },
-              update: {
-                title: p.title,
-                price: p.price,
-                stock: p.stock,
-                ...(p.category !== undefined ? { category: p.category } : {}),
-                ...(p.description !== undefined ? { description: p.description } : {}),
-                ...(p.variants !== undefined ? { variants: p.variants } : {}),
-                ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
-                isActive: p.isActive,
-              },
-            });
-          }),
-        );
-      }
+  // Upserts are idempotent (keyed on workspaceId + externalId), so they run without an interactive
+  // transaction: inside one, Prisma runs every query on a single connection one after another, which
+  // made the "parallel" chunks sequential. Here each chunk really runs concurrently across the pool,
+  // and a failed request is safe to retry as-is.
+  const jobs: Array<() => Promise<unknown>> = [
+    ...uniqueProducts.map((p) => () => {
+      const resolved = resolveSyncImages(p);
+      return prisma.product.upsert({
+        where: { workspaceId_externalId: { workspaceId, externalId: p.externalId } },
+        create: {
+          workspaceId,
+          externalId: p.externalId,
+          title: p.title,
+          price: p.price,
+          stock: p.stock,
+          category: p.category ?? null,
+          description: p.description ?? null,
+          variants: p.variants ?? null,
+          imageUrl: resolved?.imageUrl ?? null,
+          ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+          isActive: p.isActive,
+        },
+        update: {
+          title: p.title,
+          price: p.price,
+          stock: p.stock,
+          ...(p.category !== undefined ? { category: p.category } : {}),
+          ...(p.description !== undefined ? { description: p.description } : {}),
+          ...(p.variants !== undefined ? { variants: p.variants } : {}),
+          ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+          isActive: p.isActive,
+        },
+      });
+    }),
+    ...uniqueServices.map((s) => () => {
+      const resolved = resolveSyncImages(s);
+      return prisma.service.upsert({
+        where: { workspaceId_externalId: { workspaceId, externalId: s.externalId } },
+        create: {
+          workspaceId,
+          externalId: s.externalId,
+          title: s.title,
+          price: s.price,
+          duration: s.duration ?? null,
+          category: s.category ?? null,
+          description: s.description ?? null,
+          packages: s.packages ?? null,
+          imageUrl: resolved?.imageUrl ?? null,
+          ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+          isActive: s.isActive,
+        },
+        update: {
+          title: s.title,
+          price: s.price,
+          ...(s.duration !== undefined ? { duration: s.duration } : {}),
+          ...(s.category !== undefined ? { category: s.category } : {}),
+          ...(s.description !== undefined ? { description: s.description } : {}),
+          ...(s.packages !== undefined ? { packages: s.packages } : {}),
+          ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+          isActive: s.isActive,
+        },
+      });
+    }),
+  ];
 
-      for (let i = 0; i < uniqueServices.length; i += CHUNK_SIZE) {
-        const chunk = uniqueServices.slice(i, i + CHUNK_SIZE);
-        await Promise.all(
-          chunk.map((s) => {
-            const resolved = resolveSyncImages(s);
-            return tx.service.upsert({
-              where: { workspaceId_externalId: { workspaceId, externalId: s.externalId } },
-              create: {
-                workspaceId,
-                externalId: s.externalId,
-                title: s.title,
-                price: s.price,
-                duration: s.duration ?? null,
-                category: s.category ?? null,
-                description: s.description ?? null,
-                packages: s.packages ?? null,
-                imageUrl: resolved?.imageUrl ?? null,
-                ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
-                isActive: s.isActive,
-              },
-              update: {
-                title: s.title,
-                price: s.price,
-                ...(s.duration !== undefined ? { duration: s.duration } : {}),
-                ...(s.category !== undefined ? { category: s.category } : {}),
-                ...(s.description !== undefined ? { description: s.description } : {}),
-                ...(s.packages !== undefined ? { packages: s.packages } : {}),
-                ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
-                isActive: s.isActive,
-              },
-            });
-          }),
-        );
-      }
-    },
-    { maxWait: 10_000, timeout: 25_000 },
-  );
+  try {
+    await runInChunks(jobs, SYNC_CONCURRENCY);
+  } catch (error) {
+    console.error("[catalog-sync] upsert failed:", error);
+    return NextResponse.json(
+      { ok: false, error: "Sync failed part-way. The request is idempotent — retry the same batch." },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({
     ok: true,

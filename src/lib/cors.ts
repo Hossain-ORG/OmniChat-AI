@@ -11,8 +11,8 @@ export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Max-Age": "86400",
 };
 
-export function corsJson(body: unknown, init?: { status?: number }): NextResponse {
-  return NextResponse.json(body, { status: init?.status ?? 200, headers: CORS_HEADERS });
+export function corsJson(body: unknown, init?: { status?: number; headers?: Record<string, string> }): NextResponse {
+  return NextResponse.json(body, { status: init?.status ?? 200, headers: { ...CORS_HEADERS, ...init?.headers } });
 }
 
 export function corsPreflight(): NextResponse {

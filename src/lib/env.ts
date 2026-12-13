@@ -98,6 +98,14 @@ export const env = {
   get googleRedirectUri(): string {
     return `${this.appUrl}/api/auth/google/callback`;
   },
+  /**
+   * Max prompt tokens one AI reply may use per credit charged (all tool rounds together). Bounds our
+   * worst-case cost per credit; raise it only if replies are being cut short (usage.budgetCapped).
+   */
+  get aiReplyTokenBudget(): number {
+    const n = Number(optional("AI_REPLY_TOKEN_BUDGET") ?? "40000");
+    return Number.isFinite(n) && n >= 5000 ? Math.floor(n) : 40000;
+  },
   get defaultFreeCredits(): number {
     const n = Number(optional("DEFAULT_FREE_CREDITS") ?? "30");
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 30;
@@ -131,6 +139,13 @@ export const env = {
   },
   get pusherEnabled(): boolean {
     return Boolean(optional("PUSHER_APP_ID") && optional("NEXT_PUBLIC_PUSHER_KEY") && optional("PUSHER_SECRET") && optional("NEXT_PUBLIC_PUSHER_CLUSTER"));
+  },
+  /** Optional Upstash Redis (REST) for rate limiting across instances; Postgres is used when unset. */
+  get upstashRedisUrl(): string | undefined {
+    return optional("UPSTASH_REDIS_REST_URL")?.replace(/\/+$/, "");
+  },
+  get upstashRedisToken(): string | undefined {
+    return optional("UPSTASH_REDIS_REST_TOKEN");
   },
   get vapidPublicKey(): string | undefined {
     return optional("NEXT_PUBLIC_VAPID_PUBLIC_KEY");

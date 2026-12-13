@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin, requireWorkspace } from "@/lib/auth";
@@ -37,12 +38,12 @@ export async function createAnnouncementAction(input: unknown): Promise<ActionRe
   });
 
   if (created.isPublished) {
-    void sendAnnouncementNotification({
+    after(() => sendAnnouncementNotification({
       id: created.id,
       title: created.title,
       description: created.description,
       category: created.category,
-    });
+    }));
   }
 
   revalidatePath("/admin/announcements");
@@ -84,12 +85,12 @@ export async function updateAnnouncementAction(input: unknown): Promise<ActionRe
   });
 
   if (becomingPublished) {
-    void sendAnnouncementNotification({
+    after(() => sendAnnouncementNotification({
       id: updated.id,
       title: updated.title,
       description: updated.description,
       category: updated.category,
-    });
+    }));
   }
 
   revalidatePath("/admin/announcements");

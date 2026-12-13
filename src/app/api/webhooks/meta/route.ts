@@ -44,7 +44,11 @@ export async function POST(req: NextRequest) {
       return new NextResponse("Invalid signature", { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {
-    console.warn("[meta-webhook] META_APP_SECRET is not set – webhook signatures are NOT verified.");
+    // Without the secret anyone could POST forged messages/comments and spend merchants' credits.
+    console.error("[meta-webhook] META_APP_SECRET is not set — rejecting unsigned webhook in production.");
+    return new NextResponse("Webhook signature verification is not configured", { status: 503 });
+  } else {
+    console.warn("[meta-webhook] META_APP_SECRET is not set – webhook signatures are NOT verified (dev only).");
   }
 
   let json: unknown;

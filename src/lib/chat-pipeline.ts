@@ -46,7 +46,14 @@ export interface InboundResult {
   status: InboundStatus;
   conversationId: string | null;
   customerMessage?: { id: string; content: string; createdAt: Date };
-  reply?: { id: string; content: string; createdAt: Date };
+  reply?: {
+    id: string;
+    content: string;
+    createdAt: Date;
+    productCards: MetaProductCard[];
+    imageUrls: string[];
+    quickReplies: string[];
+  };
   humanTakeover: boolean;
   createdOrderIds: string[];
   error?: string;
@@ -58,16 +65,9 @@ export interface InboundResult {
  * run AI engine (with tool calling) → deliver → persist reply → charge 1 credit.
  */
 export async function handleInboundMessage(input: InboundMessageInput): Promise<InboundResult> {
-  let rawText = input.text.trim();
-  if (input.audioUrls && input.audioUrls.length > 0) {
-    const transcripts = await transcribeAudioUrls(input.audioUrls);
-    if (transcripts.length > 0) {
-      const voiceBlock = transcripts.map((t) => `[ভয়েস মেসেজ]: "${t}"`).join("\n");
-      const withoutPlaceholder = rawText.replace(/\[Customer sent a voice message\]/g, "").trim();
-      rawText = [withoutPlaceholder, voiceBlock].filter(Boolean).join("\n");
-    }
-  }
-  const text = rawText.slice(0, 4000);
+  // Voice notes are transcribed later, and only when the AI is actually going to reply, so we never
+  // pay for Whisper on messages that end up paused, AI-off, suspended or out of credits.
+  let text = input.text.trim().slice(0, 4000);
 
   const conversation = await prisma.conversation.upsert({
     where: { channelId_externalUserId: { channelId: input.channelId, externalUserId: input.externalUserId } },
@@ -147,7 +147,27 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
   }
 
   const hasImage = Boolean(input.imageUrls?.length);
-  const hasVoice = Boolean(input.audioUrls?.length);
+  let hasVoice = false;
+  if (input.audioUrls?.length) {
+    // Cheap pre-check so we do not transcribe for a workspace that cannot pay for the reply.
+    const balance = await prisma.workspace.findUnique({
+      where: { id: input.workspaceId },
+      select: { freeCredits: true, paidCredits: true },
+    });
+    const fullCost = calculateReplyCreditCost({ hasImage, hasVoice: true });
+    if (balance && balance.freeCredits + balance.paidCredits >= fullCost) {
+      const transcripts = await transcribeAudioUrls(input.audioUrls);
+      if (transcripts.length > 0) {
+        // The voice surcharge is only charged when the voice note was actually understood.
+        hasVoice = true;
+        const voiceBlock = transcripts.map((t) => `[ভয়েস মেসেজ]: "${t}"`).join("\n");
+        const withoutPlaceholder = text.replace(/\[Customer sent a voice message\]/g, "").trim();
+        text = [withoutPlaceholder, voiceBlock].filter(Boolean).join("\n").slice(0, 4000);
+        await prisma.message.update({ where: { id: customerMessage.id }, data: { content: text } });
+        base.customerMessage = { ...base.customerMessage, content: text };
+      }
+    }
+  }
   const creditCost = calculateReplyCreditCost({ hasImage, hasVoice });
   const bucket = await reserveCredit(input.workspaceId, creditCost);
   if (!bucket) {
@@ -171,6 +191,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       pageUrl: input.pageUrl,
       pageTitle: input.pageTitle,
       pageProductId: input.pageProductId,
+      creditCost,
     });
 
     let externalId: string | null = null;
@@ -184,14 +205,13 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       externalId = delivered?.externalId ?? null;
     }
 
-    const metadata =
-      result.productCards.length > 0 || result.quickReplies.length > 0 || result.imageUrls.length > 0
-        ? ({
-            ...(result.productCards.length > 0 ? { productCards: result.productCards } : {}),
-            ...(result.imageUrls.length > 0 ? { imageUrls: result.imageUrls } : {}),
-            ...(result.quickReplies.length > 0 ? { quickReplies: result.quickReplies } : {}),
-          } as unknown as Prisma.InputJsonValue)
-        : undefined;
+    const metadata = {
+      ...(result.productCards.length > 0 ? { productCards: result.productCards } : {}),
+      ...(result.imageUrls.length > 0 ? { imageUrls: result.imageUrls } : {}),
+      ...(result.quickReplies.length > 0 ? { quickReplies: result.quickReplies } : {}),
+      // Real LLM cost of this reply (tokens across all tool rounds) vs. the credits charged.
+      ...(result.usage ? { usage: { ...result.usage, model: result.model, credits: creditCost } } : {}),
+    } as unknown as Prisma.InputJsonValue;
 
     const reply = await prisma.message.create({
       data: {
@@ -201,7 +221,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         content: result.reply,
         externalId,
         deliveryStatus: "SENT",
-        ...(metadata ? { metadata } : {}),
+        metadata,
       },
     });
     await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: reply.createdAt } });
@@ -228,7 +248,14 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     return {
       ...base,
       status: "REPLIED",
-      reply: { id: reply.id, content: reply.content, createdAt: reply.createdAt },
+      reply: {
+        id: reply.id,
+        content: reply.content,
+        createdAt: reply.createdAt,
+        productCards: result.productCards,
+        imageUrls: result.imageUrls,
+        quickReplies: result.quickReplies,
+      },
       humanTakeover: result.handoffRequested,
       createdOrderIds: result.createdOrderIds,
     };

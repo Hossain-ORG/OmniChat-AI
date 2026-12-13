@@ -57,7 +57,21 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     ".oc-input:focus { border-color: var(--oc-color); }",
     ".oc-send { background: var(--oc-color); color: #fff; border: none; border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; cursor: pointer; }",
     ".oc-send:disabled { opacity: .5; cursor: not-allowed; }",
-    ".oc-brand { text-align: center; font-size: 11px; color: #94a3b8; padding: 0 0 8px; background: #fff; }"
+    ".oc-brand { text-align: center; font-size: 11px; color: #94a3b8; padding: 0 0 8px; background: #fff; }",
+    ".oc-cards { align-self: stretch; display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scroll-snap-type: x mandatory; }",
+    ".oc-card { flex: 0 0 168px; scroll-snap-align: start; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }",
+    ".oc-card img { width: 100%; height: 120px; object-fit: cover; background: #f1f5f9; display: block; }",
+    ".oc-card-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; flex: 1; }",
+    ".oc-card-title { font-size: 13px; font-weight: 600; color: #0f172a; line-height: 1.3; }",
+    ".oc-card-meta { font-size: 12px; color: #475569; }",
+    ".oc-card-out { font-size: 11px; color: #b91c1c; }",
+    ".oc-card-btn { margin: 0 10px 10px; border: 1px solid var(--oc-color); color: var(--oc-color); background: #fff; border-radius: 8px; padding: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }",
+    ".oc-card-btn:disabled { opacity: .5; cursor: not-allowed; }",
+    ".oc-photos { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; max-width: 82%; }",
+    ".oc-photos a { display: block; }",
+    ".oc-photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; display: block; }",
+    ".oc-quick { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 90%; }",
+    ".oc-chip { border: 1px solid var(--oc-color); color: var(--oc-color); background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 13px; cursor: pointer; }"
   ].join("\n");
 
   var host = document.createElement("div");
@@ -122,11 +136,86 @@ export const WIDGET_SCRIPT = String.raw`(function () {
 
   function scrollToBottom() { list.scrollTop = list.scrollHeight; }
 
+  var quickRow = null;
+  function clearQuickReplies() {
+    if (quickRow && quickRow.parentNode) quickRow.parentNode.removeChild(quickRow);
+    quickRow = null;
+  }
+  function isHttps(u) { return typeof u === "string" && /^https:\/\//i.test(u); }
+
+  function renderCards(cards) {
+    var row = el("div", "oc-cards");
+    for (var i = 0; i < cards.length; i++) {
+      (function (c) {
+        var card = el("div", "oc-card");
+        if (isHttps(c.imageUrl)) {
+          var img = el("img");
+          img.src = c.imageUrl;
+          img.alt = c.title || "";
+          img.loading = "lazy";
+          card.appendChild(img);
+        }
+        var body = el("div", "oc-card-body");
+        body.appendChild(el("div", "oc-card-title", c.title));
+        var meta = [c.priceText, c.duration].filter(Boolean).join(" · ");
+        if (meta) body.appendChild(el("div", "oc-card-meta", meta));
+        if (c.kind !== "SERVICE" && c.inStock === false) body.appendChild(el("div", "oc-card-out", "Out of stock"));
+        card.appendChild(body);
+        var isService = c.kind === "SERVICE";
+        var btn = el("button", "oc-card-btn", isService ? "বুক করতে চাই" : "এটি নিতে চাই");
+        btn.type = "button";
+        if (!isService && c.inStock === false) btn.disabled = true;
+        btn.addEventListener("click", function () {
+          sendText((isService ? "আমি এই সার্ভিসটি বুক করতে চাই: " : "আমি এটি নিতে চাই: ") + c.title);
+        });
+        card.appendChild(btn);
+        row.appendChild(card);
+      })(cards[i]);
+    }
+    list.insertBefore(row, typing);
+  }
+
+  function renderPhotos(urls) {
+    var row = el("div", "oc-photos");
+    for (var i = 0; i < urls.length; i++) {
+      if (!isHttps(urls[i])) continue;
+      var a = el("a");
+      a.href = urls[i];
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      var img = el("img");
+      img.src = urls[i];
+      img.alt = "";
+      img.loading = "lazy";
+      a.appendChild(img);
+      row.appendChild(a);
+    }
+    if (row.childNodes.length) list.insertBefore(row, typing);
+  }
+
+  function renderQuickReplies(options) {
+    clearQuickReplies();
+    quickRow = el("div", "oc-quick");
+    for (var i = 0; i < options.length; i++) {
+      (function (label) {
+        var chip = el("button", "oc-chip", label);
+        chip.type = "button";
+        chip.addEventListener("click", function () { sendText(label); });
+        quickRow.appendChild(chip);
+      })(options[i]);
+    }
+    list.insertBefore(quickRow, typing);
+  }
+
   function addMessage(msg) {
     if (msg.id && seen[msg.id]) return;
     if (msg.id) seen[msg.id] = true;
     var cls = msg.role === "CUSTOMER" ? "me" : msg.role === "AGENT" ? "agent" : msg.role === "NOTE" ? "note" : "bot";
+    if (msg.role === "CUSTOMER") clearQuickReplies();
     list.insertBefore(el("div", "oc-msg " + cls, msg.content), typing);
+    if (msg.images && msg.images.length) renderPhotos(msg.images);
+    if (msg.cards && msg.cards.length) renderCards(msg.cards);
+    if (msg.quickReplies && msg.quickReplies.length) renderQuickReplies(msg.quickReplies);
     if (msg.createdAt && (!lastTimestamp || msg.createdAt > lastTimestamp)) lastTimestamp = msg.createdAt;
     if (!isOpen && msg.role !== "CUSTOMER") dot.style.display = "block";
     scrollToBottom();
@@ -177,9 +266,16 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     e.preventDefault();
     var text = input.value.trim();
     if (!text || sending) return;
+    input.value = "";
+    sendText(text);
+  });
+
+  function sendText(text) {
+    text = String(text || "").trim().slice(0, 2000);
+    if (!text || sending) return;
     sending = true;
     sendBtn.disabled = true;
-    input.value = "";
+    clearQuickReplies();
     var tempId = "tmp_" + Date.now();
     addMessage({ id: tempId, role: "CUSTOMER", content: text });
     typing.style.display = "block";
@@ -224,7 +320,7 @@ export const WIDGET_SCRIPT = String.raw`(function () {
         typing.style.display = "none";
         input.focus();
       });
-  });
+  }
 
   // Load previous conversation (and unread human replies) on page load.
   fetchMessages();

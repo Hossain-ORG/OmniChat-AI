@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { corsJson, corsPreflight } from "@/lib/cors";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleInboundMessage } from "@/lib/chat-pipeline";
 import { widgetGetSchema, widgetPostSchema } from "@/lib/validations/widget";
 
@@ -38,6 +38,40 @@ function validationError(issues: { path: (string | number)[]; message: string }[
   );
 }
 
+/** Cards / photos / quick-reply buttons for the widget, from a reply or a stored message's metadata. */
+function widgetExtras(meta: unknown) {
+  const m = (meta && typeof meta === "object" ? meta : {}) as {
+    productCards?: Array<{ id?: unknown; title?: unknown; priceText?: unknown; stock?: unknown; imageUrl?: unknown; kind?: unknown; duration?: unknown }>;
+    imageUrls?: unknown;
+    quickReplies?: unknown;
+  };
+  const https = (u: unknown) => (typeof u === "string" && /^https:\/\//i.test(u) ? u : null);
+  const cards = (Array.isArray(m.productCards) ? m.productCards : []).slice(0, 10).flatMap((c) =>
+    typeof c?.title === "string"
+      ? [
+          {
+            title: c.title.slice(0, 120),
+            priceText: typeof c.priceText === "string" ? c.priceText.slice(0, 60) : "",
+            imageUrl: https(c.imageUrl),
+            kind: c.kind === "SERVICE" ? "SERVICE" : "PRODUCT",
+            inStock: c.kind === "SERVICE" || (typeof c.stock === "number" ? c.stock > 0 : true),
+            duration: typeof c.duration === "string" ? c.duration.slice(0, 60) : null,
+          },
+        ]
+      : [],
+  );
+  const images = (Array.isArray(m.imageUrls) ? m.imageUrls : []).map(https).filter((u): u is string => Boolean(u)).slice(0, 6);
+  const quickReplies = (Array.isArray(m.quickReplies) ? m.quickReplies : [])
+    .filter((q): q is string => typeof q === "string" && q.trim().length > 0)
+    .map((q) => q.slice(0, 20))
+    .slice(0, 5);
+  return {
+    ...(cards.length ? { cards } : {}),
+    ...(images.length ? { images } : {}),
+    ...(quickReplies.length ? { quickReplies } : {}),
+  };
+}
+
 export function OPTIONS() {
   return corsPreflight();
 }
@@ -54,10 +88,20 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return validationError(parsed.error.issues);
   const { workspacePublicKey, visitorId, message, visitorName, pageUrl, pageTitle, pageProductId } = parsed.data;
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const limit = rateLimit(`widget:${workspacePublicKey}:${visitorId}:${ip}`, 12, 60_000);
-  if (!limit.allowed) {
-    return corsJson({ error: `Too many messages. Please wait ${limit.retryAfterSeconds}s.` }, { status: 429 });
+  // Each AI reply spends the merchant's credits, so cap per visitor, per IP (a visitorId is free to
+  // rotate) and per workspace (a ceiling on how fast any abuse can drain a shop's balance).
+  const ip = clientIp(req.headers);
+  const limits = await Promise.all([
+    rateLimit(`widget:${workspacePublicKey}:${visitorId}`, 12, 60_000),
+    rateLimit(`widget-ip:${workspacePublicKey}:${ip}`, 30, 60_000),
+    rateLimit(`widget-ws:${workspacePublicKey}`, 300, 60_000),
+  ]);
+  const blocked = limits.find((l) => !l.allowed);
+  if (blocked) {
+    return corsJson(
+      { error: `Too many messages. Please wait ${blocked.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(blocked.retryAfterSeconds) } },
+    );
   }
 
   const lookup = await getWebChannel(workspacePublicKey);
@@ -87,7 +131,13 @@ export async function POST(req: NextRequest) {
       ? { id: result.customerMessage.id, role: "CUSTOMER", content: result.customerMessage.content, createdAt: result.customerMessage.createdAt.toISOString() }
       : null,
     reply: result.reply
-      ? { id: result.reply.id, role: "AI", content: result.reply.content, createdAt: result.reply.createdAt.toISOString() }
+      ? {
+          id: result.reply.id,
+          role: "AI",
+          content: result.reply.content,
+          createdAt: result.reply.createdAt.toISOString(),
+          ...widgetExtras(result.reply),
+        }
       : null,
   });
 }
@@ -105,7 +155,8 @@ export async function GET(req: NextRequest) {
   const { key, visitorId, since, before, limit: rawLimit } = parsed.data;
   const pageSize = rawLimit ?? 50;
 
-  const limit = rateLimit(`widget-poll:${key}:${visitorId}`, 60, 60_000);
+  // Polling is read-only and frequent (every 4s), so a per-process counter is enough here.
+  const limit = await rateLimit(`widget-poll:${key}:${visitorId}`, 60, 60_000, { local: true });
   if (!limit.allowed) return corsJson({ messages: [] }, { status: 429 });
 
   const lookup = await getWebChannel(key);
@@ -126,7 +177,7 @@ export async function GET(req: NextRequest) {
     },
     orderBy: { createdAt: since ? "asc" : "desc" },
     take: since ? pageSize : pageSize + 1,
-    select: { id: true, role: true, content: true, createdAt: true },
+    select: { id: true, role: true, content: true, createdAt: true, metadata: true },
   });
   const hasMore = !since && rows.length > pageSize;
   const messages = hasMore ? rows.slice(0, pageSize) : rows;
@@ -135,6 +186,11 @@ export async function GET(req: NextRequest) {
   return corsJson({
     humanTakeover: conversation.humanTakeover,
     hasMore,
-    messages: messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
+    messages: messages.map(({ metadata, ...m }) => ({
+      ...m,
+      createdAt: m.createdAt.toISOString(),
+      // Customer messages carry their own uploaded images in metadata; only replies get extras.
+      ...(m.role === "CUSTOMER" ? {} : widgetExtras(metadata)),
+    })),
   });
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Pusher from "pusher-js";
+import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
+import { workspaceChannel } from "@/lib/realtime-channels";
 import { Bot, Headset, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Lang } from "@/lib/i18n";
@@ -160,15 +161,20 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   // Real-time WebSocket updates via Pusher when Super Admin replies
   useEffect(() => {
     if (!workspaceId || !pusherCfg) return;
-    const pusher = new Pusher(pusherCfg.key, { cluster: pusherCfg.cluster });
-    const channel = pusher.subscribe(`workspace-${workspaceId}`);
-    channel.bind("support-reply", () => {
-      void loadMessages(false, openRef.current);
+    const off = subscribeChannel(pusherCfg, workspaceChannel(workspaceId), {
+      "support-reply": () => {
+        void loadMessages(false, openRef.current);
+      },
+    });
+    // After the socket comes back, reload once so replies sent while offline are not missed.
+    let wasLive = true;
+    const offConnection = watchConnection(pusherCfg, (live) => {
+      if (live && !wasLive) void loadMessages(false, openRef.current);
+      wasLive = live;
     });
     return () => {
-      channel.unbind_all();
-      pusher.unsubscribe(`workspace-${workspaceId}`);
-      pusher.disconnect();
+      off();
+      offConnection();
     };
   }, [workspaceId, pusherCfg, loadMessages]);
 

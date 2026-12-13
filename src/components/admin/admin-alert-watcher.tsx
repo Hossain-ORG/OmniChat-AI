@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Pusher from "pusher-js";
+import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
+import { ADMIN_ALERTS_CHANNEL } from "@/lib/realtime-channels";
 import { Bell, BellPlus, CheckCheck, Clock, Headset, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -232,15 +233,35 @@ export function AdminAlertWatcher({
 
   useEffect(() => {
     if (!pusherCfg) return;
-    const pusher = new Pusher(pusherCfg.key, { cluster: pusherCfg.cluster });
-    const channel = pusher.subscribe("admin-alerts");
-    channel.bind("alert", () => {
-      void poll();
+    let wasLive = true;
+    let fallback: number | undefined;
+    const startFallback = () => {
+      if (fallback === undefined) fallback = window.setInterval(() => void poll(), 30_000);
+    };
+    const stopFallback = () => {
+      if (fallback !== undefined) window.clearInterval(fallback);
+      fallback = undefined;
+    };
+    const off = subscribeChannel(pusherCfg, ADMIN_ALERTS_CHANNEL, {
+      alert: () => {
+        void poll();
+      },
+      "pusher:subscription_error": startFallback,
+    });
+    // Socket down → poll every 30s; back up → catch up once and stop polling.
+    const offConnection = watchConnection(pusherCfg, (live) => {
+      if (live) {
+        stopFallback();
+        if (!wasLive) void poll();
+      } else {
+        startFallback();
+      }
+      wasLive = live;
     });
     return () => {
-      channel.unbind_all();
-      pusher.unsubscribe("admin-alerts");
-      pusher.disconnect();
+      off();
+      offConnection();
+      stopFallback();
     };
   }, [pusherCfg, poll]);
 

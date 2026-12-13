@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizePageTitle, sanitizePageUrl } from "@/lib/page-context";
 
 export const visitorIdSchema = z
   .string()
@@ -13,10 +14,11 @@ export const widgetPostSchema = z.object({
   workspacePublicKey: workspacePublicKeySchema,
   visitorId: visitorIdSchema,
   message: z.string().trim().min(1, "Message is empty").max(2000, "Message is too long"),
-  visitorName: z.string().trim().max(80).optional(),
-  pageUrl: z.string().max(500).optional(),
-  pageTitle: z.string().trim().max(200).optional(),
-  pageProductId: z.string().trim().max(120).optional(),
+  visitorName: z.string().max(200).optional().transform((v) => sanitizePageTitle(v, 80)),
+  // Untrusted page metadata: a bad value is dropped (never rejects the visitor's message).
+  pageUrl: z.string().max(2000).optional().transform((v) => sanitizePageUrl(v)),
+  pageTitle: z.string().max(1000).optional().transform((v) => sanitizePageTitle(v)),
+  pageProductId: z.string().max(120).optional().transform((v) => sanitizePageTitle(v, 120)),
 });
 
 export const widgetGetSchema = z.object({
