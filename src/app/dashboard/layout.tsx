@@ -85,7 +85,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       unseenTopups={unseenTopups}
     >
       {billingSetting?.announcementActive && billingSetting.announcementText && (
-        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-[#7db4ff]/30 bg-gradient-to-r from-[#1a7bff]/15 via-[#8b5cff]/10 to-transparent px-4 py-3 text-sm text-slate-100 backdrop-blur">
+        <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-[#7db4ff]/30 bg-gradient-to-r from-[#1f5bff]/15 via-[#9b1cff]/10 to-transparent px-4 py-3 text-sm text-slate-100 backdrop-blur">
           <Megaphone className="h-4 w-4 shrink-0 text-[#7db4ff]" />
           <span>{billingSetting.announcementText}</span>
         </div>

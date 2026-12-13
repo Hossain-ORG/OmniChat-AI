@@ -234,7 +234,7 @@ export function ConnectGuide({ lang, webhookUrl }: { lang: Lang; webhookUrl: str
     <div className="grid gap-6 xl:grid-cols-2">
       <section className="app-card rounded-2xl border border-white/[0.07] p-6">
         <header className="mb-6 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#0a7cff] to-[#8b5cff] text-white shadow-lg">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#0a7cff] to-[#9b1cff] text-white shadow-lg">
             <FacebookIcon className="h-5 w-5" />
           </span>
           <div>
@@ -242,7 +242,7 @@ export function ConnectGuide({ lang, webhookUrl }: { lang: Lang; webhookUrl: str
             <p className="text-xs text-slate-400">{lang === "bn" ? "ইনবক্স মেসেজ + পোস্টের কমেন্ট" : "Inbox messages + post comments"}</p>
           </div>
         </header>
-        <StepList steps={messengerSteps(lang, webhookUrl)} lang={lang} accent="from-[#0a7cff] to-[#8b5cff]" />
+        <StepList steps={messengerSteps(lang, webhookUrl)} lang={lang} accent="from-[#0a7cff] to-[#9b1cff]" />
       </section>
       <section className="app-card rounded-2xl border border-white/[0.07] p-6">
         <header className="mb-6 flex items-center gap-3">

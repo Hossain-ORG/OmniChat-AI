@@ -78,12 +78,12 @@ const MERCHANT_NAV: NavSection[] = [
   {
     key: "sectionMain",
     items: [
-      { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
-      { href: "/dashboard/inbox", key: "inbox", icon: Inbox, badgeKey: "unread", tint: "from-[#0ea5e9] to-[#1a7bff]" },
-      { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, badgeKey: "unrepliedComments", tint: "from-[#8b5cff] to-[#d946ef]" },
+      { href: "/dashboard", key: "overview", icon: LayoutDashboard, exact: true, tint: "from-[#1f5bff] to-[#0a3ff0]" },
+      { href: "/dashboard/inbox", key: "inbox", icon: Inbox, badgeKey: "unread", tint: "from-[#0ea5e9] to-[#1f5bff]" },
+      { href: "/dashboard/comments", key: "comments", icon: MessageSquareText, badgeKey: "unrepliedComments", tint: "from-[#9b1cff] to-[#d946ef]" },
       { href: "/dashboard/products", key: "products", icon: Package, scope: "products", tint: "from-[#f59e0b] to-[#ff7a45]" },
       { href: "/dashboard/orders", key: "orders", icon: ReceiptText, badgeKey: "unseenOrders", scope: "products", tint: "from-[#10b981] to-[#22d3a6]" },
-      { href: "/dashboard/services", key: "services", icon: Briefcase, scope: "services", tint: "from-[#0ea5e9] to-[#8b5cff]" },
+      { href: "/dashboard/services", key: "services", icon: Briefcase, scope: "services", tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/dashboard/bookings", key: "bookings", icon: CalendarCheck2, badgeKey: "unseenBookings", scope: "services", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/dashboard/creator-resources", key: "creatorResources", icon: Sparkles, scope: "creator", tint: "from-[#f59e0b] to-[#ff4f8b]" },
     ],
@@ -98,16 +98,16 @@ const MERCHANT_NAV: NavSection[] = [
   {
     key: "sectionIntegrations",
     items: [
-      { href: "/dashboard/channels", key: "channels", icon: Plug, tint: "from-[#1a7bff] to-[#8b5cff]" },
+      { href: "/dashboard/channels", key: "channels", icon: Plug, tint: "from-[#1f5bff] to-[#9b1cff]" },
       { href: "/dashboard/developer-api", key: "developerApi", icon: Code2, scope: "business", tint: "from-[#06b6d4] to-[#3b82f6]" },
     ],
   },
   {
     key: "sectionSettings",
     items: [
-      { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
-      { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#8b5cff]" },
-      { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#8b5cff]" },
+      { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
+      { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#9b1cff]" },
+      { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#9b1cff]" },
     ],
   },
 ];
@@ -116,8 +116,8 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionPlatform",
     items: [
-      { href: "/admin", key: "adminOverview", icon: LayoutDashboard, exact: true, tint: "from-[#1a7bff] to-[#5b5bff]" },
-      { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#8b5cff] to-[#d946ef]" },
+      { href: "/admin", key: "adminOverview", icon: LayoutDashboard, exact: true, tint: "from-[#1f5bff] to-[#0a3ff0]" },
+      { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#9b1cff] to-[#d946ef]" },
       { href: "/admin/support", key: "supportChats", icon: MessageCircle, badgeKey: "pendingSupport", tint: "from-[#f59e0b] to-[#ef4444]" },
     ],
   },
@@ -132,8 +132,8 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionAdminSystem",
     items: [
-      { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#8b5cff]" },
-      { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#8b5cff]" },
+      { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#9b1cff]" },
+      { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
     ],
   },
 ];
@@ -241,7 +241,7 @@ function NavLinks({
                       : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
                   )}
                 >
-                  {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#1a7bff] via-[#8b5cff] to-[#ff4f8b]" />}
+                  {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b]" />}
                   <span
                     className={cn(
                       "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:h-[15px] [&_svg]:w-[15px]",
@@ -274,7 +274,7 @@ function NavLinks({
                     </span>
                   )}
                   {item.badgeKey === "unreadAnnouncements" && unreadAnnouncements > 0 && (
-                    <span className="rounded-full bg-gradient-to-r from-[#0ea5e9] to-[#8b5cff] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                    <span className="rounded-full bg-gradient-to-r from-[#0ea5e9] to-[#9b1cff] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                       {localDigits(unreadAnnouncements > 99 ? "99+" : unreadAnnouncements, lang)}
                     </span>
                   )}
@@ -379,18 +379,21 @@ function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenB
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
-    <div className="scrollbar-dark flex h-full flex-col gap-6 overflow-y-auto p-4">
-      <div className="flex items-center justify-between px-1 pt-1">
-        <Logo href={variant === "admin" ? "/admin" : "/dashboard"} dark />
+    <div className="flex h-full flex-col">
+      {/* Logo stays fixed; only the nav below scrolls. */}
+      <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-5">
+        <Logo href={variant === "admin" ? "/admin" : "/dashboard"} full />
         {variant === "admin" && (
-          <span className="rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#8b5cff] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">{t.bar.admin}</span>
+          <span className="rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#9b1cff] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">{t.bar.admin}</span>
         )}
       </div>
 
+      <div className="scrollbar-dark flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-3">
       <NavLinks sections={sections} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
 
       <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
         <LanguageToggle lang={lang} />
+      </div>
       </div>
     </div>
   );
@@ -427,7 +430,7 @@ function LanguageToggle({ lang }: { lang: Lang }) {
             className={cn(
               "flex items-center justify-center gap-1.5 rounded-lg py-2 transition-all",
               active
-                ? "bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] text-white shadow-sm"
+                ? "bg-gradient-to-r from-[#1f5bff] to-[#9b1cff] text-white shadow-sm"
                 : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
             )}
           >
@@ -463,19 +466,19 @@ function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lan
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 p-2">
-        <div className="rounded-lg bg-gradient-to-br from-[#1a7bff]/20 via-[#8b5cff]/15 to-[#ff4f8b]/15 p-3">
+        <div className="rounded-lg bg-gradient-to-br from-[#1f5bff]/20 via-[#9b1cff]/15 to-[#ff4f8b]/15 p-3">
           <p className="text-xs text-slate-300">{t.bar.creditsLeft}</p>
           <p className={cn("text-3xl font-semibold tabular-nums text-white", total === 0 && "text-rose-400")}>{fmt(total)}</p>
           <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/10">
             <div className="h-full bg-[#22d3a6]" style={{ width: `${freePct}%` }} />
-            <div className="h-full flex-1 bg-[#8b5cff]" />
+            <div className="h-full flex-1 bg-[#9b1cff]" />
           </div>
           <div className="mt-2 flex justify-between text-xs text-slate-300">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[#22d3a6]" /> {fmt(workspace.freeCredits)} {t.bar.free}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#8b5cff]" /> {fmt(workspace.paidCredits)} {t.bar.paid}
+              <span className="h-2 w-2 rounded-full bg-[#9b1cff]" /> {fmt(workspace.paidCredits)} {t.bar.paid}
             </span>
           </div>
         </div>
@@ -498,7 +501,7 @@ function AccountMenu({ user, variant, lang }: { user: ShellUser; variant: "merch
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-0.5 pr-2 transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="rounded-full bg-gradient-to-br from-[#1a7bff] via-[#8b5cff] to-[#ff4f8b] p-[1.5px]">
+          <span className="rounded-full bg-gradient-to-br from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b] p-[1.5px]">
             <Avatar className="h-7 w-7 border-2 border-[#0b0d14]">
               {user.image && <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />}
               <AvatarFallback className="bg-[#151826] text-[11px] text-white">{initials(user.name)}</AvatarFallback>

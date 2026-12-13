@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "Terms of Service for OmniChat AI — omnichannel Messenger, Instagram, and web chat automation.",
+  description: "Terms of Service for Aialap — omnichannel Messenger, Instagram, and web chat automation.",
 };
 
 export default function TermsOfServicePage() {
@@ -12,7 +12,7 @@ export default function TermsOfServicePage() {
       <div className="mx-auto max-w-3xl space-y-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6 sm:p-10">
         <div className="space-y-2 border-b border-white/10 pb-6">
           <Link href="/" className="text-sm font-medium text-indigo-400 hover:underline">
-            ← Back to OmniChat AI
+            ← Back to Aialap
           </Link>
           <h1 className="text-3xl font-bold tracking-tight text-white">Terms of Service</h1>
           <p className="text-sm text-slate-400">Last updated: December 11, 2026</p>
@@ -22,7 +22,7 @@ export default function TermsOfServicePage() {
           <h2 className="text-lg font-semibold text-white">1. Acceptance of Terms</h2>
           <p>
             By creating an account or connecting a Facebook Page, Instagram Business Account, or website chat widget to
-            OmniChat AI (&ldquo;the Service&rdquo;), you agree to these Terms of Service and our{" "}
+            Aialap (&ldquo;the Service&rdquo;), you agree to these Terms of Service and our{" "}
             <Link href="/privacy" className="text-indigo-400 hover:underline">
               Privacy Policy
             </Link>
@@ -67,8 +67,8 @@ export default function TermsOfServicePage() {
         <section className="space-y-3 text-sm leading-relaxed text-slate-300">
           <h2 className="text-lg font-semibold text-white">5. Service Availability &amp; Liability</h2>
           <p>
-            We strive to keep OmniChat AI available 24/7, but uninterrupted operation depends on third-party APIs
-            including Meta Graph API and AI providers. To the maximum extent permitted by law, OmniChat AI is provided
+            We strive to keep Aialap available 24/7, but uninterrupted operation depends on third-party APIs
+            including Meta Graph API and AI providers. To the maximum extent permitted by law, Aialap is provided
             &ldquo;as is&rdquo; without warranties of any kind.
           </p>
         </section>

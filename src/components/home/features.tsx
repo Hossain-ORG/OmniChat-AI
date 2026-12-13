@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Brain, Coins, Hand, Inbox, Languages, MessageSquareText, Package, PenLine, Power, ReceiptText, Truck, UserRound } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
@@ -14,9 +15,17 @@ import { Glow, In, Out, PhoneShell, SectionHead, toBn } from "./ui";
 export function Stats({ freeCredits }: { freeCredits: number }) {
   const items: { node: ReactNode; label: string }[] = [
     { node: "২৪/৭", label: "আপনি ঘুমালেও ইনবক্স আর কমেন্টের উত্তর যায়" },
-    { node: <span data-count="3" data-suffix="-এ-১">৩-এ-১</span>, label: "Messenger, Instagram DM আর পোস্টের কমেন্ট" },
-    { node: <span data-count="0" data-prefix="৳">৳০</span>, label: "মাসিক সাবস্ক্রিপশন, খরচ শুধু পাঠানো উত্তরে" },
-    { node: <span data-count={freeCredits}>{toBn(freeCredits)}</span>, label: "ফ্রি ক্রেডিট দিয়ে শুরু, কার্ড লাগবে না" },
+    {
+      node: (
+        <span className="flex items-baseline gap-2">
+          <span data-count="3">৩</span>
+          <span className="hm-grad text-xl font-bold sm:text-3xl">চ্যানেল</span>
+        </span>
+      ),
+      label: "Messenger, Instagram আর পোস্টের কমেন্ট, সব এক জায়গায়",
+    },
+    { node: <span data-count="0" data-prefix="৳">৳০</span>, label: "মাসিক সাবস্ক্রিপশন সম্পূর্ণ ফ্রি, খরচ শুধু পাঠানো উত্তরে" },
+    { node: <span data-count={freeCredits}>{toBn(freeCredits)}</span>, label: "ফ্রি ক্রেডিট দিয়ে এখনই শুরু করুন, কোনো পেমেন্ট সেটআপের ঝামেলা নেই" },
   ];
   return (
     <section className="container relative">
@@ -46,6 +55,17 @@ const STEPS = [
 
 const IG = "NB";
 const MESSAGES: { step: number; node: ReactNode }[] = [
+  {
+    step: 0,
+    node: (
+      // Customer sends a photo of the kurti first, like they do from a post or screenshot.
+      <div className="flex justify-end">
+        <div className="relative h-[190px] w-[136px] overflow-hidden rounded-[18px] border border-black/[0.06]">
+          <Image src="/home/kurti.jpg" alt="গ্রাহকের পাঠানো কুর্তির ছবি" fill sizes="136px" className="object-cover object-[center_15%]" />
+        </div>
+      </div>
+    ),
+  },
   { step: 0, node: <Out ig>apu ei kurti ta koto? L size ase?</Out> },
   { step: 0, node: <In ig initials={IG}>{"Embroidered Cotton Kurti ৳১,৪৫০ 🌸\nM, L আর XL সাইজ স্টকে আছে।"}</In> },
   { step: 1, node: <Out ig>L ta nibo. color ki ki ase?</Out> },
@@ -93,7 +113,7 @@ export function ChatToOrder() {
   }, [active]);
 
   return (
-    <section id="how" ref={root} className="relative scroll-mt-20 py-24 sm:py-32">
+    <section id="how" ref={root} className="relative scroll-mt-28 py-16 sm:py-20">
       <div className="container">
         <SectionHead
           kicker="ইনবক্স থেকে অর্ডার"
@@ -102,16 +122,16 @@ export function ChatToOrder() {
           description="পাশের ফোনে Nadia’s Boutique-এর একটা Instagram চ্যাট। প্রতিটা ধাপে AI কী করছে, বাঁ দিকে লেখা আছে।"
         />
         <div className="mt-14 grid gap-12 lg:mt-4 lg:grid-cols-[1fr_380px] lg:gap-16">
-          <div data-o-steps className="relative lg:pb-[20vh] lg:pt-[18vh]">
-            <div aria-hidden className="absolute bottom-[20vh] left-[19px] top-[18vh] hidden w-px bg-white/[0.08] lg:block">
-              <div data-o-rail className="h-full w-full origin-top bg-gradient-to-b from-[#0A7CFF] via-[#8B5CFF] to-[#FF4F8B]" />
+          <div data-o-steps className="relative lg:pb-[10vh] lg:pt-[8vh]">
+            <div aria-hidden className="absolute bottom-[10vh] left-[19px] top-[8vh] hidden w-px bg-white/[0.08] lg:block">
+              <div data-o-rail className="h-full w-full origin-top bg-gradient-to-b from-[#0A7CFF] via-[#9b1cff] to-[#FF4F8B]" />
             </div>
             <ol className="space-y-10 lg:space-y-0">
               {STEPS.map((s, i) => (
                 <li
                   key={s.title}
                   data-o-step
-                  className={cn("relative transition-opacity duration-500 lg:flex lg:min-h-[60vh] lg:items-center lg:pl-16", step !== null && i !== step && "lg:opacity-30")}
+                  className={cn("relative transition-opacity duration-500 lg:flex lg:min-h-[40vh] lg:items-center lg:pl-16", step !== null && i !== step && "lg:opacity-30")}
                 >
                   <span
                     aria-hidden
@@ -165,7 +185,7 @@ export function ChatToOrder() {
                   )}
                 >
                   <p className="flex items-center gap-2 text-[11px] text-slate-400">
-                    <Package className="h-3.5 w-3.5 text-[#8B5CFF]" /> ড্যাশবোর্ড · Orders
+                    <Package className="h-3.5 w-3.5 text-[#9b1cff]" /> ড্যাশবোর্ড · Orders
                   </p>
                   <p className="mt-1.5 text-sm font-semibold text-white">নতুন অর্ডার #১০৫৭</p>
                   <div className="mt-1 flex items-center justify-between text-xs">
@@ -208,7 +228,7 @@ function Tile({ icon: Icon, title, body, className, children }: { icon: typeof I
 
 export function Features() {
   return (
-    <section id="features" className="relative scroll-mt-20 py-24 sm:py-32">
+    <section id="features" className="relative scroll-mt-28 py-16 sm:py-20">
       <Glow className="right-0 top-1/3 h-[500px] w-[500px] bg-[#0A7CFF]/15" />
       <div className="container relative">
         <SectionHead
@@ -283,7 +303,7 @@ function DarkBubble({ from, children }: { from: "me" | "ai" | "team"; children: 
       >
         {from !== "me" ? (
           <span className={cn("mb-0.5 block text-[10px] font-semibold uppercase tracking-wider", from === "ai" ? "text-[#8cc4ff]" : "text-amber-300")}>
-            {from === "ai" ? "✦ OmniChat AI" : "নুসরাত · টিম"}
+            {from === "ai" ? "✦ Aialap" : "নুসরাত · টিম"}
           </span>
         ) : null}
         {children}
@@ -294,7 +314,7 @@ function DarkBubble({ from, children }: { from: "me" | "ai" | "team"; children: 
 
 export function HandoffAndTeach() {
   return (
-    <section className="relative py-24 sm:py-32">
+    <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
           kicker="মানুষ আর AI, একসাথে"
@@ -329,13 +349,13 @@ export function HandoffAndTeach() {
 
           <div data-reveal className="hm-card rounded-3xl p-6 sm:p-7">
             <p className="flex items-center gap-2 text-sm font-semibold text-white">
-              <PenLine className="h-5 w-5 text-[#8B5CFF]" /> AI-কে শেখান
+              <PenLine className="h-5 w-5 text-[#9b1cff]" /> AI-কে শেখান
             </p>
             <div className="mt-5 rounded-2xl border border-dashed border-white/15 bg-black/30 p-4">
               <p className="text-[11px] font-medium text-slate-500">AI-এর জন্য বিশেষ নির্দেশনা</p>
               <p className="mt-2 text-[14px] leading-relaxed text-slate-200">
                 গ্রাহককে ‘ভাইয়া/আপু’ বলে সম্বোধন করবে। ঈদ উপলক্ষে সব নেকব্যান্ডে ১০% ছাড়ের কথা জানাবে। অর্ডারের পর ধন্যবাদ দেবে।
-                <span className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 animate-blink bg-[#8B5CFF]" />
+                <span className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 animate-blink bg-[#9b1cff]" />
               </p>
             </div>
             <div className="mt-3 space-y-2.5">
@@ -345,7 +365,7 @@ export function HandoffAndTeach() {
             <ul className="mt-6 space-y-3 text-sm leading-relaxed text-slate-300">
               {["নিজের ভাষায় লিখুন, কোনো কোড বা ফরম্যাট লাগে না", "ব্যবসার বর্ণনা, অফার, কথার ধরন: যা লিখবেন, AI সেটাই মানবে", "সেভ করলেই পরের মেসেজ থেকে নতুন নিয়ম চালু"].map((t) => (
                 <li key={t} className="flex gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CFF]" />
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#9b1cff]" />
                   {t}
                 </li>
               ))}

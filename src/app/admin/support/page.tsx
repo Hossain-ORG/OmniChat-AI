@@ -132,7 +132,7 @@ export default async function AdminSupportPage({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all",
                   active
-                    ? "bg-gradient-to-r from-[#1a7bff] to-[#8b5cff] text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#1f5bff] to-[#9b1cff] text-white shadow-sm"
                     : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
                 )}
               >

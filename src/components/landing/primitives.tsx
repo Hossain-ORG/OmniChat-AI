@@ -172,7 +172,7 @@ export function Bubble({
       >
         {from !== "customer" ? (
           <span className={cn("mb-0.5 block text-[9.5px] font-semibold uppercase tracking-wider", from === "ai" ? "text-brand-300" : "text-amber-300")}>
-            {from === "ai" ? "✦ OmniChat AI" : "নুসরাত · টিম"}
+            {from === "ai" ? "✦ Aialap" : "নুসরাত · টিম"}
           </span>
         ) : null}
         {children}

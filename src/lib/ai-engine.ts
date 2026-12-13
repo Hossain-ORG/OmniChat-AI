@@ -380,9 +380,9 @@ export function currentDateLine(now: Date): string {
   return `## Current date & time\nToday is ${date}, ${time} (Bangladesh time). Use this for 'aj/kal/porshu', weekdays, delivery estimates and weekly off days.`;
 }
 
-function formatOrder(order: Order & { items: OrderItem[] }, currency: string, workspaceName: string): string {
+function formatOrder(order: Order & { items: OrderItem[] }, currency: string): string {
   const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
-  return `- Order ${formatOrderCode(order.orderNumber, workspaceName)} (${order.status}) on ${order.createdAt.toISOString().slice(0, 10)}: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
+  return `- Order ${formatOrderCode(order.orderNumber)} (${order.status}) on ${order.createdAt.toISOString().slice(0, 10)}: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
 }
 
 const FEMALE_NAME_HINTS = new Set([
@@ -691,7 +691,7 @@ export function buildSystemPrompt(params: {
       : []),
 
     !isCreator && recentOrders.length > 0
-      ? `\n## This customer's recent orders\n${recentOrders.map((o) => formatOrder(o, ws.currency, ws.name)).join("\n")}`
+      ? `\n## This customer's recent orders\n${recentOrders.map((o) => formatOrder(o, ws.currency)).join("\n")}`
       : "",
     hasServices && recentBookings.length > 0
       ? `\n## This customer's recent bookings\n${recentBookings.map(formatBooking).join("\n")}`

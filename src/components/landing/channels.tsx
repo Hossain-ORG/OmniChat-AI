@@ -112,7 +112,7 @@ export function Channels() {
           <div data-conv-core className="ring-gradient glass rounded-3xl p-6 sm:p-8">
             <div className="flex items-center gap-4">
               <div className="relative flex h-14 w-14 items-center justify-center">
-                <div data-orb className="absolute inset-0 rounded-2xl bg-[conic-gradient(from_0deg,#6366f1,#c084fc,#f0abfc,#38bdf8,#6366f1)] opacity-90 blur-[2px]" />
+                <div data-orb className="absolute inset-0 rounded-2xl bg-[conic-gradient(from_0deg,#4f80ff,#c084fc,#f0abfc,#38bdf8,#4f80ff)] opacity-90 blur-[2px]" />
                 <div className="relative flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#0b0c20]">
                   <Sparkles className="h-5 w-5 text-brand-200" />
                 </div>

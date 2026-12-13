@@ -188,7 +188,7 @@ export function ProfileAvatarEditor({
           disabled={saving}
           onClick={() => fileInputRef.current?.click()}
           title={bn ? "প্রোফাইল ছবি পরিবর্তন করুন" : "Change profile photo"}
-          className="relative block rounded-full bg-gradient-to-br from-[#1a7bff] via-[#8b5cff] to-[#ff4f8b] p-[2px] transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          className="relative block rounded-full bg-gradient-to-br from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b] p-[2px] transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <Avatar className="h-16 w-16 border-4 border-[#0b0d14]">
             {image && <AvatarImage src={image} alt={name} referrerPolicy="no-referrer" />}

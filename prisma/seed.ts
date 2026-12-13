@@ -1,5 +1,5 @@
 /**
- * Realistic demo data for OmniChat AI.
+ * Realistic demo data for Aialap.
  *  - 1 Super Admin (platform-level, no workspace)
  *  - 4 merchant workspaces with products, Messenger/Instagram/Web channels, Bangla/Banglish/English
  *    conversations, AI-booked orders, human takeovers and a consistent credit ledger.
@@ -570,7 +570,7 @@ async function seedWorkspace(spec: WorkspaceSpec, passwordHash: string, adminId:
 }
 
 async function main() {
-  console.log("🌱 Seeding OmniChat AI demo data…");
+  console.log("🌱 Seeding Aialap demo data…");
 
   const emails = [SUPER_ADMIN.email, ...WORKSPACES.map((w) => w.owner.email)];
   await prisma.workspace.deleteMany({ where: { slug: { in: WORKSPACES.map((w) => w.slug) } } });

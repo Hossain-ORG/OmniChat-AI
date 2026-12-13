@@ -111,6 +111,8 @@ export function makeSupportSettingsSchema(lang: Lang = "en") {
       .refine((v) => v === "" || z.string().email().safeParse(v).success, {
         message: bn ? "সঠিক ইমেইল দিন" : "Enter a valid email",
       }),
+    facebookUrl: socialUrl(bn, ["facebook.com", "fb.com", "fb.me"], "Facebook"),
+    youtubeUrl: socialUrl(bn, ["youtube.com", "youtu.be"], "YouTube"),
     supportNote: z
       .string()
       .trim()
@@ -131,6 +133,27 @@ export function makeSupportSettingsSchema(lang: Lang = "en") {
         message: bn ? "সঠিক USD পরিমাণ দিন (যেমন: 10 বা 300)" : "Enter a valid USD amount (e.g. 10 or 300)",
       }),
   });
+}
+
+/** Optional https link that must point at one of the given hosts (or their subdomains). */
+function socialUrl(bn: boolean, hosts: string[], label: string) {
+  return z
+    .string()
+    .trim()
+    .max(300, bn ? "সর্বোচ্চ ৩০০ অক্ষর" : "Max 300 characters")
+    .refine(
+      (v) => {
+        if (v === "") return true;
+        try {
+          const u = new URL(v);
+          const host = u.hostname.replace(/^www\./, "").toLowerCase();
+          return u.protocol === "https:" && hosts.some((h) => host === h || host.endsWith(`.${h}`));
+        } catch {
+          return false;
+        }
+      },
+      { message: bn ? `সঠিক ${label} লিংক দিন (https:// দিয়ে শুরু)` : `Enter a valid ${label} link (starting with https://)` },
+    );
 }
 
 export const supportSettingsSchema = makeSupportSettingsSchema("en");

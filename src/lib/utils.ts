@@ -96,8 +96,10 @@ export function initials(name: string | null | undefined): string {
   return Array.from(cleaned)[0]?.toUpperCase() ?? "?";
 }
 
-export function formatOrderCode(orderNumber: number, workspaceName?: string | null): string {
-  const ascii = (workspaceName ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-  const prefix = ascii.length >= 2 ? ascii.slice(0, 3) : "ORD";
-  return `${prefix}_${String(Math.max(0, orderNumber)).padStart(6, "0")}`;
+/**
+ * Customer-facing order code, e.g. ORD_000042. The prefix is fixed on purpose: deriving it from the
+ * business name made every existing order code change whenever the merchant renamed the business.
+ */
+export function formatOrderCode(orderNumber: number): string {
+  return `ORD_${String(Math.max(0, orderNumber)).padStart(6, "0")}`;
 }

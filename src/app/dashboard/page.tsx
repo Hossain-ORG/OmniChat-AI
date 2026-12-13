@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const CHANNEL_STYLE: Partial<Record<ChannelType, { bar: string; icon: ReactNode }>> = {
-  MESSENGER: { bar: "from-[#0a7cff] to-[#8b5cff]", icon: <FacebookIcon className="h-4 w-4 text-[#4c9dff]" /> },
+  MESSENGER: { bar: "from-[#0a7cff] to-[#9b1cff]", icon: <FacebookIcon className="h-4 w-4 text-[#4c9dff]" /> },
   INSTAGRAM: { bar: "from-[#ff4f8b] to-[#ffb547]", icon: <InstagramIcon className="h-4 w-4 text-[#ff7aa8]" /> },
 };
 
@@ -261,8 +261,8 @@ export default async function OverviewPage() {
                 </div>
               );
             })}
-            <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#8b5cff]/15 to-[#ff4f8b]/10 p-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#8b5cff] to-[#d946ef] text-white">
+            <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#9b1cff]/15 to-[#ff4f8b]/10 p-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#9b1cff] to-[#d946ef] text-white">
                 <MessageSquareText className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
@@ -441,7 +441,7 @@ export default async function OverviewPage() {
                       <TableRow key={order.id}>
                         <TableCell>
                           <p className="font-medium text-white">
-                            {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
+                            {formatOrderCode(order.orderNumber)} · {order.customerName}
                           </p>
                           <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
                         </TableCell>

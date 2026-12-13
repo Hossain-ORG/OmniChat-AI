@@ -1,16 +1,38 @@
+import Image from "next/image";
 import Link from "next/link";
-import { MessagesSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function Logo({ href = "/", className, dark = false }: { href?: string; className?: string; dark?: boolean }) {
+export function Logo({
+  href = "/",
+  className,
+  full = false,
+}: {
+  href?: string;
+  className?: string;
+  dark?: boolean;
+  /** Full wordmark logo (icon + "Aialap" + tagline), white text for dark backgrounds. */
+  full?: boolean;
+}) {
+  if (full) {
+    return (
+      <Link href={href} className={cn("inline-flex items-center", className)}>
+        <Image
+          src="/main-logo-light.png"
+          alt="Aialap — Auto Reply. More Sales."
+          width={1801}
+          height={596}
+          priority
+          className="h-9 w-auto object-contain"
+        />
+      </Link>
+    );
+  }
   return (
-    <Link href={href} className={cn("group inline-flex items-center gap-2.5", className)}>
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-600 text-white shadow-glow transition-transform group-hover:scale-105">
-        <MessagesSquare className="h-4 w-4" />
+    <Link href={href} className={cn("group inline-flex items-center gap-2", className)}>
+      <span className="flex h-8 w-8 items-center justify-center transition-transform group-hover:scale-105">
+        <Image src="/mini-logo.png" alt="Aialap" width={32} height={32} priority className="h-8 w-8 object-contain" />
       </span>
-      <span className={cn("text-[15px] font-semibold tracking-tight", dark ? "text-white" : "text-white")}>
-        OmniChat<span className="text-brand-500"> AI</span>
-      </span>
+      <span className="text-[17px] font-bold tracking-tight text-white">Aialap</span>
     </Link>
   );
 }

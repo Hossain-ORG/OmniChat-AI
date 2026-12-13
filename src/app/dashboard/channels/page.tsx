@@ -115,8 +115,8 @@ export default async function ChannelsPage() {
           </CardTitle>
           <CardDescription>
             {bn
-              ? "Facebook দিয়ে লগইন করে আপনার পেজ সিলেক্ট করুন—OmniChat AI নিজেই ওয়েবহুক চালু করে উত্তর দেওয়া শুরু করবে।"
-              : "Log in with Facebook, pick the Page(s) you manage, and OmniChat AI will automatically subscribe webhooks and start replying."}
+              ? "Facebook দিয়ে লগইন করে আপনার পেজ সিলেক্ট করুন—Aialap নিজেই ওয়েবহুক চালু করে উত্তর দেওয়া শুরু করবে।"
+              : "Log in with Facebook, pick the Page(s) you manage, and Aialap will automatically subscribe webhooks and start replying."}
           </CardDescription>
           <p className="mt-2 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
             {bn

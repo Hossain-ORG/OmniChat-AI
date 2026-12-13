@@ -15,11 +15,11 @@ export const WIDGET_SCRIPT = String.raw`(function () {
   var script = document.currentScript || document.querySelector('script[src*="widget.js"][data-key]');
   if (!script) return;
   var key = script.getAttribute("data-key");
-  if (!key) { console.warn("[OmniChat] Missing data-key attribute on widget script."); return; }
+  if (!key) { console.warn("[Aialap] Missing data-key attribute on widget script."); return; }
 
   var apiBase = (script.getAttribute("data-api") || new URL(script.src, window.location.href).origin).replace(/\/+$/, "");
   var colorAttr = script.getAttribute("data-color") || "";
-  var color = /^#[0-9a-fA-F]{3,8}$/.test(colorAttr) ? colorAttr : "#4f46e5";
+  var color = /^#[0-9a-fA-F]{3,8}$/.test(colorAttr) ? colorAttr : "#1f5bff";
   var title = script.getAttribute("data-title") || "Chat with us";
   var greeting = script.getAttribute("data-greeting") || "Hi! 👋 How can we help you today?";
   var position = script.getAttribute("data-position") === "left" ? "left" : "right";
@@ -124,7 +124,7 @@ export const WIDGET_SCRIPT = String.raw`(function () {
   panel.appendChild(header);
   panel.appendChild(list);
   panel.appendChild(form);
-  panel.appendChild(el("div", "oc-brand", "Powered by OmniChat AI"));
+  panel.appendChild(el("div", "oc-brand", "Powered by Aialap"));
   root.appendChild(bubble);
   root.appendChild(panel);
 

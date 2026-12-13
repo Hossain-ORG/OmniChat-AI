@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "Privacy Policy for OmniChat AI (ChatFlow AI) — omnichannel Messenger, Instagram, and web chat automation.",
+  description: "Privacy Policy for Aialap — omnichannel Messenger, Instagram, and web chat automation.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-3xl space-y-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6 sm:p-10">
         <div className="space-y-2 border-b border-white/10 pb-6">
           <Link href="/" className="text-sm font-medium text-indigo-400 hover:underline">
-            ← Back to OmniChat AI
+            ← Back to Aialap
           </Link>
           <h1 className="text-3xl font-bold tracking-tight text-white">Privacy Policy</h1>
           <p className="text-sm text-slate-400">Last updated: December 9, 2026</p>
@@ -21,7 +21,7 @@ export default function PrivacyPolicyPage() {
         <section className="space-y-3 text-sm leading-relaxed text-slate-300">
           <h2 className="text-lg font-semibold text-white">1. Overview</h2>
           <p>
-            OmniChat AI (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;the Service&rdquo;) helps e-commerce merchants
+            Aialap (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;the Service&rdquo;) helps e-commerce merchants
             automate customer support and order booking across Facebook Messenger, Instagram Direct Messages, post
             comments, and website chat widgets.
           </p>

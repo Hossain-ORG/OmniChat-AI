@@ -230,7 +230,7 @@ export function InboxThread({
               className={cn(
                 "min-w-0 max-w-[78%] overflow-hidden rounded-2xl p-3 text-sm shadow-soft",
                 m.role === "CUSTOMER" && "rounded-bl-md bg-[#161b2c] text-slate-100 ring-1 ring-white/10",
-                m.role === "AI" && "rounded-br-md bg-gradient-to-br from-[#4f46e5] to-[#6366f1] text-white",
+                m.role === "AI" && "rounded-br-md bg-gradient-to-br from-[#1f5bff] to-[#4f80ff] text-white",
                 m.role === "AGENT" && "rounded-br-md bg-emerald-600 text-white",
               )}
             >

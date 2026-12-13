@@ -131,7 +131,7 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
           </h1>
 
           <p data-hero-fade className="mt-6 max-w-xl text-pretty text-base leading-relaxed text-slate-400 sm:text-lg">
-            OmniChat AI আপনার Facebook পেজ, Instagram আর ওয়েবসাইটের চ্যাটে বাংলা, Banglish বা English-এ উত্তর দেয় — ক্যাটালগ থেকে দাম-স্টক বলে, ডেলিভারি
+            Aialap আপনার Facebook পেজ, Instagram আর ওয়েবসাইটের চ্যাটে বাংলা, Banglish বা English-এ উত্তর দেয় — ক্যাটালগ থেকে দাম-স্টক বলে, ডেলিভারি
             চার্জ হিসাব করে, নাম-ফোন-ঠিকানা নিয়ে অর্ডার কনফার্ম করে — মাঝরাতেও, ছুটির দিনেও।
           </p>
 
@@ -165,7 +165,7 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
           </div>
 
           <div data-hero-fade className="mt-10">
-            <p className="text-xs text-slate-500">গ্রাহক যেখানে, OmniChat সেখানে</p>
+            <p className="text-xs text-slate-500">গ্রাহক যেখানে, Aialap সেখানে</p>
             <div className="mt-3 flex flex-wrap items-center gap-5 text-sm text-slate-400">
               <span className="flex items-center gap-2">
                 <FacebookIcon className="h-4 w-4 text-[#1877F2]" /> Messenger

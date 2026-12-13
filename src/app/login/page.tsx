@@ -26,7 +26,7 @@ export default async function LoginPage() {
       subtitle="Sign in to your merchant dashboard."
       footer={
         <>
-          New to OmniChat?{" "}
+          New to Aialap?{" "}
           <Link href="/register" className="font-medium text-primary hover:underline">
             Create a free workspace
           </Link>

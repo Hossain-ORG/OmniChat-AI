@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { BellRing, Check, Coins, FileCheck2, Gift, ImageIcon, KeyRound, LockKeyhole, MessageSquareText, Mic, Plus, ReceiptText, RotateCcw, ShieldCheck, UserRound, X } from "lucide-react";
-import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
+import { FaqList } from "./faq-list";
+import type { HomeViewer } from "./user-menu";
+import type { ReactNode } from "react";
+import { BellRing, Check, Coins, FileCheck2, Gift, ImageIcon, KeyRound, LockKeyhole, Mail, MessageSquareText, Mic, Phone, ReceiptText, RotateCcw, Send, ShieldCheck, UserRound, X } from "lucide-react";
+import { FacebookIcon, InstagramIcon, WhatsappIcon, YoutubeIcon } from "@/components/shared/brand-icons";
 import { cn } from "@/lib/utils";
 import { Glow, HomeLogo, PrimaryCta, SectionHead, toBn, Words } from "./ui";
 
@@ -21,20 +24,19 @@ const ROWS = [
 
 export function Compare() {
   return (
-    <section className="relative py-24 sm:py-32">
+    <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
           kicker="পার্থক্যটা কোথায়"
-          title="মেনু-বাটনের বট নয়,"
-          accent="অর্ডার নেওয়া সেলস এজেন্ট"
+          title="সাধারণ বট আটকে যায়,"
+          accent="Aialap অর্ডার শেষ করে"
           align="center"
-          description="কিওয়ার্ড-নির্ভর বট প্রশ্ন একটু ঘুরলেই আটকে যায়। OmniChat প্রশ্ন বোঝে, ক্যাটালগ দেখে হিসাব করে, তারপর অর্ডারটা শেষ করে।"
         />
         <div data-reveal className="hm-card mx-auto mt-14 max-w-5xl overflow-hidden rounded-3xl">
           <div className="grid grid-cols-2 border-b border-white/[0.07] text-sm font-semibold">
             <p className="px-5 py-4 text-slate-500 sm:px-7">সাধারণ বট</p>
             <p className="flex items-center gap-2 border-l border-white/[0.07] bg-[#0A7CFF]/[0.07] px-5 py-4 text-white sm:px-7">
-              <span className="hm-grad-bg h-2 w-2 rounded-full" /> OmniChat AI
+              <span className="hm-grad-bg h-2 w-2 rounded-full" /> Aialap
             </p>
           </div>
           {ROWS.map(([bad, good]) => (
@@ -75,7 +77,7 @@ export function Pricing({
 }) {
   const ledger = [
     { icon: <MessageSquareText className="h-4 w-4 text-[#0A7CFF]" />, label: "টেক্সট ও কমেন্ট রিপ্লাই", amount: "−১ ক্রেডিট" },
-    { icon: <ImageIcon className="h-4 w-4 text-[#8B5CFF]" />, label: "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর", amount: "−২ ক্রেডিট" },
+    { icon: <ImageIcon className="h-4 w-4 text-[#9b1cff]" />, label: "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর", amount: "−২ ক্রেডিট" },
     { icon: <Mic className="h-4 w-4 text-[#FF4F8B]" />, label: "ভয়েস মেসেজ শুনে উত্তর", amount: "−৩ ক্রেডিট" },
     { icon: <UserRound className="h-4 w-4 text-emerald-300" />, label: "টিমের ম্যানুয়াল উত্তর", amount: "ফ্রি" },
   ];
@@ -86,7 +88,7 @@ export function Pricing({
     { icon: BellRing, title: "সহজ বিকাশ টপ-আপ", body: "বিকাশ Send Money করে ট্রানজেকশন আইডি দিলেই দ্রুত পেইড ক্রেডিট যোগ হয়ে যায়।" },
   ];
   return (
-    <section id="pricing" className="relative scroll-mt-20 py-24 sm:py-32">
+    <section id="pricing" className="relative scroll-mt-28 py-16 sm:py-20">
       <Glow className="left-0 top-1/4 h-[500px] w-[500px] bg-[#7B3CFF]/15" />
       <div className="container relative">
         <SectionHead
@@ -154,7 +156,7 @@ export function Pricing({
                     className={cn(
                       "mt-5 inline-flex h-9 items-center justify-center rounded-xl text-xs font-semibold transition-colors",
                       popular
-                        ? "bg-gradient-to-r from-[#0A7CFF] to-[#8B5CFF] text-white"
+                        ? "bg-gradient-to-r from-[#0A7CFF] to-[#9b1cff] text-white"
                         : "border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]",
                     )}
                   >
@@ -184,7 +186,7 @@ const SETUP = [
 
 export function Setup() {
   return (
-    <section className="relative py-24 sm:py-32">
+    <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
           kicker="সেটআপ"
@@ -194,7 +196,7 @@ export function Setup() {
         />
         <div className="relative mt-14">
           <div aria-hidden className="absolute left-0 right-0 top-6 hidden h-px bg-white/[0.08] lg:block">
-            <div data-line className="h-full origin-left bg-gradient-to-r from-[#0A7CFF] via-[#8B5CFF] to-[#FF4F8B]" />
+            <div data-line className="h-full origin-left bg-gradient-to-r from-[#0A7CFF] via-[#9b1cff] to-[#FF4F8B]" />
           </div>
           <ol className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5 lg:gap-6">
             {SETUP.map((s, i) => (
@@ -227,7 +229,7 @@ const TRUST = [
 
 export function Security() {
   return (
-    <section className="relative py-24 sm:py-32">
+    <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead kicker="নিরাপত্তা" title="আপনার দোকানের তথ্য" accent="থাকে তালাবদ্ধ" description="কোথায় কী থাকে, কে দেখতে পায়: কোনো লুকোছাপা ছাড়া।" />
         <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -265,24 +267,12 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
     { q: "মাঝে মাঝে নিজে উত্তর দিতে চাই, সম্ভব?", a: "অবশ্যই। যেকোনো চ্যাটে ‘Human takeover’ চালু করলে সেই চ্যাটে AI থেমে যায়, আপনি ইনবক্স থেকে উত্তর দেন। কাজ শেষে বন্ধ করলেই AI আবার দায়িত্ব নেয়।" },
   ];
   return (
-    <section id="faq" className="relative scroll-mt-20 py-24 sm:py-32">
+    <section id="faq" className="relative scroll-mt-28 py-16 sm:py-20">
       <div className="container grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <SectionHead kicker="প্রশ্ন-উত্তর" title="প্রশ্ন" accent="আছে?" description="এখানে না পেলে অ্যাকাউন্ট খুলে ড্যাশবোর্ড ঘুরে দেখুন। ফ্রি ক্রেডিটেই সব ফিচার চালিয়ে দেখা যায়।" />
         </div>
-        <div className="space-y-3">
-          {items.map((f) => (
-            <details key={f.q} data-reveal className="hm-card group rounded-2xl transition-colors open:border-white/15 open:bg-white/[0.06]">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-[15.5px] font-semibold text-white [&::-webkit-details-marker]:hidden">
-                {f.q}
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 transition-all duration-300 group-open:rotate-45 group-open:border-transparent group-open:bg-[#0A7CFF]">
-                  <Plus className="h-4 w-4" />
-                </span>
-              </summary>
-              <p className="px-5 pb-5 text-[14.5px] leading-relaxed text-slate-400">{f.a}</p>
-            </details>
-          ))}
-        </div>
+        <FaqList items={items} />
       </div>
     </section>
   );
@@ -294,7 +284,7 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
 
 export function FinalCta({ freeCredits, home }: { freeCredits: number; home: string | null }) {
   return (
-    <section className="px-3 py-16 sm:px-5 sm:py-24">
+    <section className="px-3 py-12 sm:px-5 sm:py-16">
       <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.25rem] border border-white/10 px-6 py-16 text-center sm:px-12 sm:py-24">
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_50%_0%,rgb(10_124_255/0.45),transparent_70%)]" />
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_85%_100%,rgb(255_79_139/0.25),transparent_70%)]" />
@@ -322,29 +312,166 @@ export function FinalCta({ freeCredits, home }: { freeCredits: number; home: str
   );
 }
 
-export function HomeFooter() {
+type FooterCol = { title: string; links: { label: string; href: string; page?: boolean }[] };
+
+const FOOTER_COLS: FooterCol[] = [
+  {
+    title: "প্রোডাক্ট",
+    links: [
+      { label: "কীভাবে কাজ করে", href: "#how" },
+      { label: "ফিচার", href: "#features" },
+      { label: "খরচ", href: "#pricing" },
+    ],
+  },
+  {
+    title: "শুরু করুন",
+    links: [
+      { label: "ফ্রি অ্যাকাউন্ট খুলুন", href: "/register", page: true },
+      { label: "লগইন", href: "/login", page: true },
+      { label: "প্রশ্ন-উত্তর", href: "#faq" },
+    ],
+  },
+  {
+    title: "নীতিমালা",
+    links: [
+      { label: "প্রাইভেসি পলিসি", href: "/privacy", page: true },
+      { label: "শর্তাবলি", href: "/terms", page: true },
+    ],
+  },
+];
+
+export type FooterContact = {
+  supportPhone: string | null;
+  whatsappNumber: string | null;
+  telegramHandle: string | null;
+  supportEmail: string | null;
+  facebookUrl: string | null;
+  youtubeUrl: string | null;
+} | null;
+
+/** wa.me wants digits only, with the country code (01XXXXXXXXX → 8801XXXXXXXXX). */
+function waLink(n: string) {
+  const d = n.replace(/\D/g, "");
+  return `https://wa.me/${d.startsWith("0") ? `88${d}` : d}`;
+}
+
+export function HomeFooter({ viewer, contact }: { viewer: HomeViewer | null; contact: FooterContact }) {
+  const support = [
+    contact?.supportPhone && { icon: <Phone className="h-4 w-4 text-sky-400" />, label: contact.supportPhone, href: `tel:${contact.supportPhone}` },
+    contact?.whatsappNumber && {
+      icon: <WhatsappIcon className="h-4 w-4 text-emerald-400" />,
+      label: `WhatsApp: ${contact.whatsappNumber}`,
+      href: waLink(contact.whatsappNumber),
+      external: true,
+    },
+    contact?.telegramHandle && {
+      icon: <Send className="h-4 w-4 text-sky-400" />,
+      label: `Telegram: @${contact.telegramHandle.replace(/^@/, "")}`,
+      href: `https://t.me/${contact.telegramHandle.replace(/^@/, "")}`,
+      external: true,
+    },
+    contact?.supportEmail && { icon: <Mail className="h-4 w-4 text-violet-400" />, label: contact.supportEmail, href: `mailto:${contact.supportEmail}` },
+  ].filter(Boolean) as { icon: ReactNode; label: string; href: string; external?: boolean }[];
+  const socials = [
+    contact?.facebookUrl && { icon: <FacebookIcon className="h-4 w-4" />, label: "Facebook", href: contact.facebookUrl, hover: "hover:bg-[#1877F2]" },
+    contact?.youtubeUrl && { icon: <YoutubeIcon className="h-4 w-4" />, label: "YouTube", href: contact.youtubeUrl, hover: "hover:bg-[#FF0000]" },
+  ].filter(Boolean) as { icon: ReactNode; label: string; href: string; hover: string }[];
+
+  // Logged-in visitors get their dashboard/account instead of sign-up/login links.
+  const cols = FOOTER_COLS.map((col) =>
+    col.title === "শুরু করুন" && viewer
+      ? {
+          title: "আপনার অ্যাকাউন্ট",
+          links: [
+            { label: "ড্যাশবোর্ড", href: viewer.dashboardHref, page: true },
+            ...(viewer.accountHref ? [{ label: "অ্যাকাউন্ট", href: viewer.accountHref, page: true }] : []),
+            { label: "প্রশ্ন-উত্তর", href: "#faq" },
+          ],
+        }
+      : col,
+  );
   return (
-    <footer className="border-t border-white/[0.06] py-12">
-      <div className="container flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
+    <footer className="relative overflow-hidden border-t border-white/[0.06]">
+      {/* Brand-gradient hairline + soft glow */}
+      <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#1f5bff]/60 to-transparent" />
+      <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-72 w-[700px] -translate-x-1/2 rounded-full bg-[#1f5bff]/10 blur-[120px]" />
+
+      <div className="container relative grid gap-12 py-14 lg:grid-cols-[1.3fr_2fr]">
         <div className="max-w-sm">
           <HomeLogo />
-          <p className="mt-4 text-sm leading-relaxed text-slate-500">
+          <p className="mt-5 text-sm leading-relaxed text-slate-400">
             Messenger, Instagram আর পোস্টের কমেন্টে উত্তর দেয়, অর্ডার নেয়। বাংলাদেশের অনলাইন ব্যবসার জন্য তৈরি AI সেলস এজেন্ট।
           </p>
+          {support.length > 0 ? (
+            <div className="mt-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-white">সাপোর্ট ও যোগাযোগ</p>
+              <ul className="mt-3 space-y-2.5 text-sm">
+                {support.map((c) => (
+                  <li key={c.href}>
+                    <a
+                      href={c.href}
+                      {...(c.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                      className="inline-flex items-center gap-2.5 text-slate-400 transition-colors hover:text-white"
+                    >
+                      {c.icon}
+                      <span className="break-all">{c.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {socials.length > 0 ? (
+            <div className="mt-6 flex items-center gap-2.5">
+              {socials.map((sl) => (
+                <a
+                  key={sl.label}
+                  href={sl.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={sl.label}
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:border-transparent hover:text-white ${sl.hover}`}
+                >
+                  {sl.icon}
+                </a>
+              ))}
+            </div>
+          ) : null}
         </div>
-        <nav className="grid grid-cols-2 gap-x-12 gap-y-2.5 text-sm">
-          <a href="#comments" className="text-slate-400 hover:text-white">কমেন্ট রিপ্লাই</a>
-          <Link href="/register" className="text-slate-400 hover:text-white">ফ্রি অ্যাকাউন্ট</Link>
-          <a href="#how" className="text-slate-400 hover:text-white">কীভাবে কাজ করে</a>
-          <Link href="/login" className="text-slate-400 hover:text-white">লগইন</Link>
-          <a href="#features" className="text-slate-400 hover:text-white">ফিচার</a>
-          <a href="#pricing" className="text-slate-400 hover:text-white">খরচ</a>
-          <a href="#faq" className="text-slate-400 hover:text-white">প্রশ্ন-উত্তর</a>
-        </nav>
+
+        <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
+          {cols.map((col) => (
+            <div key={col.title}>
+              <p className="text-xs font-semibold uppercase tracking-wider text-white">{col.title}</p>
+              <ul className="mt-4 space-y-3 text-sm">
+                {col.links.map((l) => (
+                  <li key={l.href}>
+                    {l.page ? (
+                      <Link href={l.href} className="text-slate-400 transition-colors hover:text-white">
+                        {l.label}
+                      </Link>
+                    ) : (
+                      <a href={l.href} className="text-slate-400 transition-colors hover:text-white">
+                        {l.label}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="container mt-10 flex flex-col gap-2 border-t border-white/[0.06] pt-6 text-xs text-slate-600 sm:flex-row sm:justify-between">
-        <p>© {toBn(new Date().getFullYear())} OmniChat AI</p>
-        <p>বাংলা · Banglish · English</p>
+
+      <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+        <p>© {toBn(new Date().getFullYear())} Aialap · সর্বস্বত্ব সংরক্ষিত</p>
+        <p className="inline-flex items-center gap-2">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          </span>
+          বাংলাদেশে তৈরি, ২৪/৭ আপনার ইনবক্সে
+        </p>
       </div>
     </footer>
   );

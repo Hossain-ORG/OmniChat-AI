@@ -1,6 +1,20 @@
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
 
+const BRAND = {
+  50: "#EBF2FF",
+  100: "#D6E4FF",
+  200: "#ADC8FF",
+  300: "#7FA6FF",
+  400: "#4F80FF",
+  500: "#1F5BFF",
+  600: "#0A3FF0",
+  700: "#0832C4",
+  800: "#0B2A99",
+  900: "#0E2577",
+  950: "#0A1A52",
+};
+
 const config: Config = {
   darkMode: ["class"],
   content: ["./src/**/*.{ts,tsx}"],
@@ -44,18 +58,12 @@ const config: Config = {
           accent: "hsl(var(--sidebar-accent))",
           border: "hsl(var(--sidebar-border))",
         },
-        brand: {
-          50: "#EEF2FF",
-          100: "#E0E7FF",
-          200: "#C7D2FE",
-          300: "#A5B4FC",
-          400: "#818CF8",
-          500: "#6366F1",
-          600: "#4F46E5",
-          700: "#4338CA",
-          800: "#3730A3",
-          900: "#312E81",
-        },
+        // Aialap logo palette: cyan #00A3FF → blue #1F5BFF → purple #9B1CFF
+        brand: BRAND,
+        // Legacy `indigo-*` classes follow the logo blue.
+        indigo: BRAND,
+        "brand-cyan": "#00A3FF",
+        "brand-purple": "#9B1CFF",
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -65,7 +73,7 @@ const config: Config = {
       boxShadow: {
         soft: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)",
         elevated: "0 10px 30px -12px rgb(15 23 42 / 0.18), 0 4px 10px -6px rgb(15 23 42 / 0.08)",
-        glow: "0 0 0 1px rgb(79 70 229 / 0.12), 0 8px 24px -8px rgb(79 70 229 / 0.45)",
+        glow: "0 0 0 1px rgb(31 91 255 / 0.12), 0 8px 24px -8px rgb(31 91 255 / 0.45)",
       },
       keyframes: {
         "fade-up": { from: { opacity: "0", transform: "translateY(6px)" }, to: { opacity: "1", transform: "translateY(0)" } },

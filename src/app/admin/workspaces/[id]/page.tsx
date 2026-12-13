@@ -209,7 +209,7 @@ export default async function AdminWorkspaceDetailPage({
             <CardContent className="space-y-4">
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#1a7bff] via-[#8b5cff] to-[#22d3a6] transition-all"
+                  className="h-full rounded-full bg-gradient-to-r from-[#1f5bff] via-[#9b1cff] to-[#22d3a6] transition-all"
                   style={{ width: `${health.percent}%` }}
                 />
               </div>

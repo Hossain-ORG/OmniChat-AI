@@ -309,7 +309,7 @@ function buildSuccess(
     alreadyExisted,
     orderId,
     orderNumber,
-    orderCode: formatOrderCode(orderNumber, workspace.name),
+    orderCode: formatOrderCode(orderNumber),
     status: "PENDING",
     customerName: data.customerName,
     phone: data.phone,
@@ -448,6 +448,6 @@ export async function createManualOrder(
   return {
     orderId: order.id,
     orderNumber: order.orderNumber,
-    orderCode: formatOrderCode(order.orderNumber, workspace.name),
+    orderCode: formatOrderCode(order.orderNumber),
   };
 }

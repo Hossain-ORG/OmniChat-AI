@@ -17,7 +17,7 @@ export default async function AccountPage() {
     <div className="animate-fade-up">
       <PageHeader eyebrow={a.eyebrow} title={a.title} description={a.sub} />
 
-      <div className="mb-6 flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-gradient-to-r from-[#1a7bff]/15 via-[#8b5cff]/10 to-[#ff4f8b]/10 p-5">
+      <div className="mb-6 flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-gradient-to-r from-[#1f5bff]/15 via-[#9b1cff]/10 to-[#ff4f8b]/10 p-5">
         <ProfileAvatarEditor name={user.name} image={user.image} orgName={workspace.name} lang={lang} />
         <div className="min-w-0">
           <p className="truncate text-xl font-semibold text-white">{user.name}</p>

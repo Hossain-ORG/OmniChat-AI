@@ -45,6 +45,8 @@ export default async function AdminSettingsPage() {
           whatsappNumber: setting?.whatsappNumber ?? "",
           telegramHandle: setting?.telegramHandle ?? "",
           supportEmail: setting?.supportEmail ?? "",
+          facebookUrl: setting?.facebookUrl ?? "",
+          youtubeUrl: setting?.youtubeUrl ?? "",
           supportNote: setting?.supportNote ?? "",
           supportAiPrompt: setting?.supportAiPrompt ?? "",
           announcementText: setting?.announcementText ?? "",

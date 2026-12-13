@@ -1,6 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { ArrowRight, Camera, ChevronLeft, Image as ImageIcon, Info, MessagesSquare, Mic, Phone, PlusCircle, Smile, ThumbsUp, Video } from "lucide-react";
+import { ArrowRight, Camera, ChevronLeft, Image as ImageIcon, Info, Mic, Phone, PlusCircle, Smile, ThumbsUp, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
@@ -12,13 +13,15 @@ export const MESSENGER_BLUE = "#0A7CFF";
 
 export function HomeLogo() {
   return (
-    <Link href="/" className="group inline-flex items-center gap-2.5">
-      <span className="hm-grad-bg flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-[0_8px_24px_-6px_rgb(123_60_255/0.8)] transition-transform group-hover:scale-105">
-        <MessagesSquare className="h-[18px] w-[18px]" />
-      </span>
-      <span className="text-[16px] font-semibold tracking-tight text-white">
-        OmniChat<span className="hm-grad"> AI</span>
-      </span>
+    <Link href="/" className="inline-flex items-center" aria-label="Aialap হোম">
+      <Image
+        src="/main-logo-light.png"
+        alt="Aialap — Auto Reply. More Sales."
+        width={1801}
+        height={596}
+        priority
+        className="h-10 w-auto object-contain"
+      />
     </Link>
   );
 }
@@ -257,6 +260,41 @@ export function TypingBubble({ initials, ...rest }: { initials: string } & Recor
       <div className="flex items-center gap-1 rounded-[20px] bg-[#F0F0F0] px-4 py-3">
         {[0, 1, 2].map((i) => (
           <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-black/35" style={{ animationDelay: `${i * 150}ms` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export type MockProduct = { title: string; price: string; note?: string; image: ReactNode; tint: string };
+
+/** Messenger Generic Template carousel, the product cards the AI sends in chat. */
+export function ProductCards({ initials, products, ...rest }: { initials: string; products: MockProduct[] } & Record<`data-${string}`, string>) {
+  return (
+    <div className="flex items-end gap-2" {...rest}>
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111] text-[9px] font-bold text-white">{initials}</span>
+      <div className="-mr-3 flex min-w-0 flex-1 gap-2 overflow-hidden">
+        {products.map((p, i) => (
+          <div key={p.title} className="w-[196px] shrink-0 overflow-hidden rounded-[18px] border border-black/[0.08] bg-white">
+            <div className={cn("relative flex h-[104px] items-center justify-center", p.tint)}>
+              {p.image}
+              {p.note ? (
+                <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{p.note}</span>
+              ) : null}
+            </div>
+            <div className="px-3 pb-2 pt-2">
+              <p className="truncate text-[13.5px] font-semibold leading-tight text-black">{p.title}</p>
+              <p className="mt-0.5 text-[12px] text-black/55">{p.price}</p>
+            </div>
+            <div
+              {...(i === 0 ? { "data-chat-tap": "" } : {})}
+              className="relative overflow-hidden border-t border-black/[0.08] py-1.5 text-center text-[13px] font-semibold text-[#0A7CFF]"
+            >
+              {i === 0 ? <span data-chat-ripple aria-hidden className="absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-[#0A7CFF]/20" /> : null}
+              <span className="relative">এটি নিতে চাই</span>
+            </div>
+            <div className="border-t border-black/[0.08] py-1.5 text-center text-[13px] font-semibold text-[#0A7CFF]">বিস্তারিত</div>
+          </div>
         ))}
       </div>
     </div>

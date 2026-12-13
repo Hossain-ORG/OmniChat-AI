@@ -1,4 +1,4 @@
-# OmniChat AI — Multi-tenant omnichannel AI chatbot & order automation
+# Aialap — Multi-tenant omnichannel AI chatbot & order automation
 
 Next.js 15 (App Router) · TypeScript · Tailwind CSS · Prisma (PostgreSQL) · OpenAI / Gemini tool calling
 

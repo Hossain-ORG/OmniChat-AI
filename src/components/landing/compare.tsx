@@ -20,14 +20,14 @@ export function Compare() {
           eyebrow="The difference"
           title="মেনু-বাটনের বট নয় —"
           accent="অর্ডার নেওয়া সেলস এজেন্ট"
-          description="কিওয়ার্ড-নির্ভর বট প্রশ্ন একটু ঘুরলেই আটকে যায়। OmniChat প্রশ্ন বোঝে, ক্যাটালগ দেখে হিসাব করে, তারপর অর্ডারটা শেষ করে।"
+          description="কিওয়ার্ড-নির্ভর বট প্রশ্ন একটু ঘুরলেই আটকে যায়। Aialap প্রশ্ন বোঝে, ক্যাটালগ দেখে হিসাব করে, তারপর অর্ডারটা শেষ করে।"
         />
 
         <div data-reveal className="mt-14 overflow-hidden rounded-3xl border border-white/[0.07]">
           <div className="grid grid-cols-2 border-b border-white/[0.07] bg-white/[0.02] text-sm">
             <div className="px-4 py-4 text-slate-400 sm:px-6">কিওয়ার্ড-নির্ভর বট</div>
             <div className="relative border-l border-white/[0.07] bg-gradient-to-r from-brand-500/15 to-fuchsia-500/10 px-4 py-4 sm:px-6">
-              <span className="inline-flex items-center gap-2 rounded-lg bg-white px-2.5 py-1 text-[13px] font-bold text-slate-900">OmniChat AI</span>
+              <span className="inline-flex items-center gap-2 rounded-lg bg-white px-2.5 py-1 text-[13px] font-bold text-slate-900">Aialap</span>
             </div>
           </div>
           {ROWS.map(([bad, good]) => (

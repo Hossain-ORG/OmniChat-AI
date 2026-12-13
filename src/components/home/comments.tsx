@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
 import { AtSign, Ban, BadgeCheck, Coins, Globe2, History, ListChecks, MessageCircle, MoreHorizontal, PenLine, Send, Share2, ThumbsUp } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
@@ -65,17 +66,17 @@ export function CommentsFeature() {
   );
 
   return (
-    <section id="comments" ref={root} className="relative scroll-mt-20 py-24 sm:py-32">
+    <section id="comments" ref={root} className="relative scroll-mt-28 py-16 sm:py-20">
       <Glow className="left-1/2 top-40 h-[500px] w-[700px] -translate-x-1/2 bg-[#7B3CFF]/15" />
       <div className="container relative">
         <SectionHead
           kicker="কমেন্ট অটো-রিপ্লাই"
           title="পোস্টের প্রতিটা কমেন্ট"
           accent="এখন সম্ভাব্য অর্ডার"
-          description="বুস্ট করা পোস্টে শত শত “দাম কত?” আসে, উত্তর না পেলে গ্রাহক চলে যায়। OmniChat প্রতিটা কমেন্টে সাথে সাথে নাম ধরে উত্তর দেয়, আর পুরো তথ্য পাঠায় ইনবক্সে, যেখানে অর্ডার হয়।"
+          description="বুস্ট করা পোস্টে শত শত “দাম কত?” আসে, উত্তর না পেলে গ্রাহক চলে যায়। Aialap প্রতিটা কমেন্টে সাথে সাথে নাম ধরে উত্তর দেয়, আর পুরো তথ্য পাঠায় ইনবক্সে, যেখানে অর্ডার হয়।"
         />
 
-        <div data-c-stage className="mt-16 grid items-center gap-14 lg:grid-cols-[1fr_1.05fr]">
+        <div data-c-stage className="mt-12 grid items-center gap-14 lg:grid-cols-[1fr_1.05fr]">
           {/* Steps, synced with the animation */}
           <ol className="space-y-3">
             {STEPS.map((s, i) => {
@@ -123,8 +124,16 @@ export function CommentsFeature() {
                 <MoreHorizontal className="h-5 w-5 text-[#B0B3B8]" />
               </div>
               <p className="px-4 pt-3 text-[15px] text-[#E4E6EB]">ঈদ কালেকশন এসে গেছে 🌸 Embroidered Cotton Kurti, M · L · XL সাইজে।</p>
-              <div className="relative mt-3 h-44 overflow-hidden bg-[linear-gradient(135deg,#3b1d4a,#7a2e5f_45%,#c2577a)]">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgb(255_255_255/0.25),transparent_55%)]" />
+              <div className="relative mt-3 h-64 overflow-hidden bg-[#2a2420]">
+                {/* Photo: Zayed Ahmed Zadu on Unsplash (unsplash.com/photos/e_Ha_TxDlG0), Unsplash License */}
+                <Image
+                  src="/home/kurti.jpg"
+                  alt="হলুদ এমব্রয়ডারি করা কটন কুর্তি"
+                  fill
+                  sizes="(min-width: 1024px) 560px, 100vw"
+                  className="object-cover object-[center_8%]"
+                />
+                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
                 <div className="absolute bottom-4 left-4 rounded-lg bg-black/40 px-3 py-1.5 text-[13px] font-semibold text-white backdrop-blur">Cotton Kurti · নতুন</div>
               </div>
               <div className="flex items-center justify-between px-4 py-2.5 text-[13px] text-[#B0B3B8]">
@@ -148,7 +157,7 @@ export function CommentsFeature() {
                 </span>
               </div>
 
-              <div className="min-h-[190px] space-y-3 px-4 py-4">
+              <div className="space-y-2 px-4 pb-4 pt-3">
                 <div data-c-comment className="flex gap-2">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f0b6a0] text-[11px] font-bold text-black">SI</span>
                   <div>
@@ -160,7 +169,8 @@ export function CommentsFeature() {
                   </div>
                 </div>
 
-                <div data-c-typing className="ml-10 flex items-center gap-2 text-[12px] text-[#B0B3B8]">
+                <div className="relative">
+                <div data-c-typing className="invisible absolute left-10 top-0 flex items-center gap-2 text-[12px] text-[#B0B3B8]">
                   <span className="flex gap-1 rounded-full bg-[#3A3B3C] px-3 py-2">
                     {[0, 1, 2].map((i) => (
                       <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#B0B3B8]" style={{ animationDelay: `${i * 150}ms` }} />
@@ -191,11 +201,12 @@ export function CommentsFeature() {
                     <p className="mt-1 pl-3 text-[12px] font-semibold text-[#B0B3B8]">এইমাত্র · Like · Reply</p>
                   </div>
                 </div>
+                </div>
               </div>
             </div>
 
             {/* Messenger notification */}
-            <div data-c-dm className="absolute -bottom-2 right-2 w-[300px] sm:-right-8 lg:-right-10">
+            <div data-c-dm className="absolute right-2 top-[170px] w-[300px] sm:-right-8 lg:-right-10">
               <div className="rounded-2xl border border-white/15 bg-[#1c1d22]/95 p-3.5 shadow-[0_30px_80px_-20px_rgb(10_124_255/0.6)] backdrop-blur-xl">
                 <div className="flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#0A7CFF] to-[#A033FF]">
@@ -214,11 +225,11 @@ export function CommentsFeature() {
         </div>
 
         {/* Extra points + comments log */}
-        <div className="mt-20 grid gap-6 lg:grid-cols-[1fr_1fr]">
+        <div className="mt-14 grid gap-6 lg:grid-cols-[1fr_1fr]">
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             {POINTS.map((p) => (
               <li key={p.text} data-reveal className="flex gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-[14.5px] leading-relaxed text-slate-300">
-                <p.icon className="mt-0.5 h-5 w-5 shrink-0 text-[#8B5CFF]" />
+                <p.icon className="mt-0.5 h-5 w-5 shrink-0 text-[#9b1cff]" />
                 {p.text}
               </li>
             ))}

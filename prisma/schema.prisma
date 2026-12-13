@@ -487,6 +487,9 @@ model PlatformBillingSetting {
   whatsappNumber     String?
   telegramHandle     String?
   supportEmail       String?
+  /// Public social links shown in the landing page footer
+  facebookUrl        String?
+  youtubeUrl         String?
   supportNote        String?
   supportAiPrompt    String?
   announcementText   String?

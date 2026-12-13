@@ -87,7 +87,7 @@ export async function runSupportAi(params: {
     .filter(Boolean)
     .join(" | ");
 
-  const systemPrompt = `You are the helpful Platform Support AI for OmniChat AI (a multi-channel AI sales & inbox automation SaaS for e-commerce/f-commerce merchants in Bangladesh).
+  const systemPrompt = `You are the helpful Platform Support AI for Aialap (a multi-channel AI sales & inbox automation SaaS for e-commerce/f-commerce merchants in Bangladesh).
 You are chatting with merchant "${params.userName}" from workspace "${params.workspaceName}".
 
 Language & brevity rule:

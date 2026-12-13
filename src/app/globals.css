@@ -16,8 +16,8 @@
     --card-foreground: 220 25% 94%;
     --popover: 230 24% 8%;
     --popover-foreground: 220 25% 94%;
-    /* Indigo #4F46E5 */
-    --primary: 243 75% 59%;
+    /* Aialap logo blue #1F5BFF */
+    --primary: 224 100% 56%;
     --primary-foreground: 0 0% 100%;
     --secondary: 230 20% 13%;
     --secondary-foreground: 220 20% 90%;
@@ -33,7 +33,7 @@
     --warning-foreground: 26 83% 10%;
     --border: 230 18% 15%;
     --input: 230 18% 17%;
-    --ring: 243 75% 65%;
+    --ring: 224 100% 62%;
     --radius: 0.75rem;
 
     --sidebar: 232 30% 5%;
@@ -64,7 +64,7 @@
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgb(129 140 248 / 0.55);
+    background: rgb(31 91 255 / 0.55);
   }
 
   *::-webkit-scrollbar-corner {
@@ -86,7 +86,7 @@
   }
 
   ::selection {
-    background: rgb(26 123 255 / 0.4);
+    background: rgb(31 91 255 / 0.4);
     color: #fff;
   }
 }
@@ -110,7 +110,7 @@
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgb(129 140 248 / 0.3) transparent;
+    scrollbar-color: rgb(31 91 255 / 0.3) transparent;
   }
 
   .scrollbar-thin::-webkit-scrollbar {
@@ -214,13 +214,21 @@
 /* ------------------------------------------------------------------ */
 @layer components {
   .hm-grad {
-    background-image: linear-gradient(100deg, #4aa3ff 0%, #8b5cff 45%, #ff6aa2 100%);
+    background-image: linear-gradient(100deg, #00a3ff 0%, #1f5bff 45%, #9b1cff 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
+  /* background-clip:text only paints inside the element's box; pad it so Bangla vowel signs above/below
+     the line (উ, ু, ি, ঁ) get the gradient too instead of turning transparent. */
+  .hm-mask .hm-grad,
+  h1 .hm-grad,
+  h2 .hm-grad {
+    padding: 0.28em 0.06em 0.3em;
+    margin: -0.28em -0.06em -0.3em;
+  }
   .hm-grad-bg {
-    background-image: linear-gradient(120deg, #0a7cff 0%, #7b3cff 55%, #ff4f8b 100%);
+    background-image: linear-gradient(120deg, #00a3ff 0%, #1f5bff 50%, #9b1cff 100%);
   }
   .hm-grid {
     background-image: linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
@@ -252,8 +260,11 @@
     display: inline-block;
     overflow: hidden;
     vertical-align: bottom;
-    padding-bottom: 0.08em;
-    margin-bottom: -0.08em;
+    /* Room for Bangla vowel signs above (ু ি ঁ) and below (ু ূ ৃ) the line, so the reveal mask doesn't clip them. */
+    padding-top: 0.28em;
+    margin-top: -0.28em;
+    padding-bottom: 0.3em;
+    margin-bottom: -0.3em;
   }
   /* Before GSAP runs, hide elements it will animate in (removed if JS never runs). */
   .hm-js [data-hm-hide] {
@@ -272,7 +283,7 @@
   }
   .app-backdrop {
     background:
-      radial-gradient(900px 500px at 15% -10%, rgb(26 123 255 / 0.12), transparent 60%),
+      radial-gradient(900px 500px at 15% -10%, rgb(31 91 255 / 0.12), transparent 60%),
       radial-gradient(800px 500px at 100% 0%, rgb(139 92 255 / 0.1), transparent 60%),
       radial-gradient(700px 400px at 50% 110%, rgb(255 79 139 / 0.06), transparent 60%);
   }
@@ -288,7 +299,7 @@
     z-index: -1;
     border-radius: inherit;
     padding: 1px;
-    background: conic-gradient(from var(--rgb-angle, 0deg), #1a7bff, #8b5cff, #ff4f8b, #ffb547, #22d3a6, #1a7bff);
+    background: conic-gradient(from var(--rgb-angle, 0deg), #1f5bff, #9b1cff, #ff4f8b, #ffb547, #22d3a6, #1f5bff);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;

@@ -61,7 +61,7 @@ export function AdminSupportThread({
                 m.role === "ADMIN"
                   ? "rounded-br-md bg-emerald-600 text-white"
                   : m.role === "AI"
-                    ? "rounded-br-md bg-gradient-to-r from-[#5b5bff] to-[#8b5cff] text-white"
+                    ? "rounded-br-md bg-gradient-to-r from-[#0a3ff0] to-[#9b1cff] text-white"
                     : "rounded-bl-md border border-white/[0.08] bg-white/[0.05] text-slate-100",
               )}
             >

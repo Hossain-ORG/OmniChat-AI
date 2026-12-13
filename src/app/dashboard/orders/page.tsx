@@ -182,7 +182,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 return (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <p className="font-semibold">{formatOrderCode(o.orderNumber, workspace.name)}</p>
+                    <p className="font-semibold">{formatOrderCode(o.orderNumber)}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
                   </TableCell>
                   <TableCell>
@@ -215,7 +215,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       order={{
                         id: o.id,
                         orderNumber: o.orderNumber,
-                        orderCode: formatOrderCode(o.orderNumber, workspace.name),
+                        orderCode: formatOrderCode(o.orderNumber),
                         createdAtText: formatDateTime(o.createdAt),
                         customerName: o.customerName,
                         phone: o.phone,

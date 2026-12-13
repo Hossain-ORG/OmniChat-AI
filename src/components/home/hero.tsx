@@ -1,59 +1,105 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Menu, MessageCircle, X } from "lucide-react";
-import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, Check, Clock3, Headphones, MessageCircle, Menu, ShoppingBag, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HomeUserMenu, type HomeViewer } from "./user-menu";
 import { gsap, MOTION_OK, useGSAP } from "./gsap";
-import { GhostCta, Glow, HomeLogo, In, Out, PhoneShell, PrimaryCta, toBn, TypingBubble } from "./ui";
+import { GhostCta, Glow, HomeLogo, In, Out, PhoneShell, PrimaryCta, ProductCards, toBn, TypingBubble } from "./ui";
 
 const LINKS = [
-  { href: "#comments", label: "কমেন্ট রিপ্লাই" },
   { href: "#how", label: "কীভাবে কাজ করে" },
   { href: "#features", label: "ফিচার" },
   { href: "#pricing", label: "খরচ" },
   { href: "#faq", label: "প্রশ্ন-উত্তর" },
 ];
 
-export function HomeNav({ home }: { home: string | null }) {
+export function HomeNav({ viewer }: { viewer: HomeViewer | null }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState<string | null>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 16);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 16);
+      // Highlight the menu item whose section is under the header.
+      const line = 140;
+      let found: string | null = null;
+      for (const l of LINKS) {
+        const el = document.querySelector<HTMLElement>(l.href);
+        if (el && el.getBoundingClientRect().top <= line && el.getBoundingClientRect().bottom > line) found = l.href;
+      }
+      setCurrent(found);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Smooth-scroll every in-page "#section" link on the landing page, leaving room for the fixed header.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
+      const hash = a?.getAttribute("href");
+      if (!hash || hash === "#") return;
+      const target = document.querySelector<HTMLElement>(hash);
+      if (!target) return;
+      e.preventDefault();
+      setOpen(false);
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const top = target.getBoundingClientRect().top + window.scrollY - 96;
+      window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+      history.replaceState(null, "", hash);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
   }, []);
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-5">
       <div
         className={cn(
-          "mx-auto flex h-16 max-w-6xl items-center justify-between rounded-2xl px-4 transition-all duration-500",
-          scrolled ? "border border-white/10 bg-[#0b0c10]/80 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl" : "border border-transparent",
+          "relative mx-auto grid h-16 max-w-[79rem] grid-cols-[1fr_auto] items-center gap-4 rounded-2xl px-4 transition-all duration-500 lg:grid-cols-[1fr_auto_1fr]",
+          scrolled
+            ? "border border-white/10 bg-[#0b0c10]/75 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl"
+            : "border border-white/[0.04] bg-white/[0.02] backdrop-blur-md",
         )}
       >
+        {/* Brand-gradient hairline under the bar */}
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-x-8 -bottom-px h-px bg-gradient-to-r from-transparent via-[#1f5bff]/70 to-transparent transition-opacity duration-500",
+            scrolled ? "opacity-100" : "opacity-0",
+          )}
+        />
         <HomeLogo />
-        <nav className="hidden items-center gap-1 lg:flex">
+        <nav className="hidden items-center gap-0.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-1 lg:flex">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="rounded-full px-3.5 py-2 text-sm text-slate-400 transition-colors hover:bg-white/5 hover:text-white">
+            <a
+              key={l.href}
+              href={l.href}
+              aria-current={current === l.href ? "true" : undefined}
+              className={cn(
+                "whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition-colors",
+                current === l.href ? "bg-white/[0.1] text-white" : "text-slate-400 hover:bg-white/[0.07] hover:text-white",
+              )}
+            >
               {l.label}
             </a>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
-          {home ? (
-            <Link href={home} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-slate-200">
-              ড্যাশবোর্ড
-            </Link>
+        <div className="flex items-center justify-end gap-2">
+          {viewer ? (
+            <HomeUserMenu viewer={viewer} />
           ) : (
             <>
               <Link href="/login" className="hidden rounded-full px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white sm:inline-flex">
                 লগইন
               </Link>
-              <Link href="/register" className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-slate-200">
+              <Link href="/register" className="hm-grad-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_24px_-8px_rgb(31_91_255/0.9)] transition hover:brightness-110">
                 ফ্রি শুরু করুন <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </>
@@ -70,13 +116,13 @@ export function HomeNav({ home }: { home: string | null }) {
         </div>
       </div>
       {open ? (
-        <nav className="mx-auto mt-2 flex max-w-6xl flex-col rounded-2xl border border-white/10 bg-[#0b0c10]/95 p-2 backdrop-blur-xl lg:hidden">
+        <nav className="mx-auto mt-2 flex max-w-[79rem] flex-col rounded-2xl border border-white/10 bg-[#0b0c10]/95 p-2 backdrop-blur-xl lg:hidden">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3 text-[15px] text-slate-300 hover:bg-white/5 hover:text-white">
+            <a key={l.href} href={l.href} className="rounded-xl px-4 py-3 text-[15px] text-slate-300 hover:bg-white/5 hover:text-white">
               {l.label}
             </a>
           ))}
-          {!home ? (
+          {!viewer ? (
             <Link href="/login" className="rounded-xl px-4 py-3 text-[15px] text-slate-300 hover:bg-white/5 hover:text-white">
               লগইন
             </Link>
@@ -101,10 +147,8 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
           .timeline({ defaults: { ease: "expo.out" } })
           .fromTo("[data-h-word]", { yPercent: 120 }, { yPercent: 0, duration: 1.3, stagger: 0.07 }, 0.15)
           .fromTo("[data-h-fade]", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 1.1, stagger: 0.09 }, 0.4)
-          .fromTo("[data-h-phone]", { autoAlpha: 0, y: 120, rotateX: 22, scale: 0.9 }, { autoAlpha: 1, y: 0, rotateX: 0, scale: 1, duration: 1.8 }, 0.3)
-          .fromTo("[data-h-chip]", { autoAlpha: 0, scale: 0.7, y: 24 }, { autoAlpha: 1, scale: 1, y: 0, duration: 1, stagger: 0.14, ease: "back.out(1.7)" }, 1.1);
+          .fromTo("[data-h-phone]", { autoAlpha: 0, y: 120, rotateX: 22, scale: 0.9 }, { autoAlpha: 1, y: 0, rotateX: 0, scale: 1, duration: 1.8 }, 0.3);
 
-        gsap.to("[data-h-chip]", { y: "+=12", duration: 3, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: { each: 0.6, from: "random" }, delay: 2.4 });
         gsap.to("[data-h-orb='a']", { xPercent: 20, yPercent: 14, scale: 1.15, duration: 10, ease: "sine.inOut", yoyo: true, repeat: -1 });
         gsap.to("[data-h-orb='b']", { xPercent: -16, yPercent: -12, duration: 12, ease: "sine.inOut", yoyo: true, repeat: -1 });
 
@@ -119,8 +163,16 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
           gsap.set(items, { autoAlpha: 0, y: 16, scale: 0.96, transformOrigin: "bottom center" });
           gsap.set(typing, { autoAlpha: 0 });
           const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.4, delay: 1.6 });
+          const tapBtn = scope.querySelector<HTMLElement>("[data-chat-tap]");
+          const ripple = scope.querySelector<HTMLElement>("[data-chat-ripple]");
           items.forEach((el) => {
             const ai = el.dataset.chat === "ai";
+            if (el.dataset.tapped !== undefined && tapBtn && ripple) {
+              // Customer taps the card's "এটি নিতে চাই" button; Messenger then posts it as their message.
+              tl.fromTo(ripple, { scale: 0, autoAlpha: 1 }, { scale: 1.6, autoAlpha: 0, duration: 0.6, ease: "power2.out" })
+                .to(tapBtn, { backgroundColor: "rgba(10,124,255,0.12)", duration: 0.12 }, "<")
+                .to(tapBtn, { backgroundColor: "rgba(10,124,255,0)", duration: 0.4 }, "<0.2");
+            }
             if (ai) {
               tl.to(track, { y: () => offset(items[Math.max(0, items.indexOf(el) - 1)], 64), duration: 0.4, ease: "power2.out" })
                 .to(typing, { autoAlpha: 1, duration: 0.2 }, "<")
@@ -158,8 +210,8 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
     { scope: root },
   );
 
-  const line1 = "আপনার পেজের সেলসম্যান,".split(" ");
-  const line2 = "যে কখনো ঘুমায় না".split(" ");
+  const line1 = "আপনি সেল বাড়ান,".split(" ");
+  const line2 = "ইনবক্স সামলাবে AI".split(" ");
 
   return (
     <section ref={root} className="relative overflow-hidden pb-16 pt-32 sm:pt-36">
@@ -171,20 +223,23 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#050608]" />
       </div>
 
-      <div className="container relative grid items-center gap-16 lg:grid-cols-[1.1fr_1fr] lg:gap-8">
+      <div className="container relative grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16 xl:gap-24">
         {/* Copy */}
         <div>
           <a
             data-h-fade
-            href="#comments"
+            href="#how"
             className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3.5 text-[13px] text-slate-300 backdrop-blur transition-colors hover:border-white/20 hover:text-white"
           >
-            <span className="hm-grad-bg rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white">নতুন</span>
-            পোস্টের কমেন্টেও এখন নাম ধরে উত্তর
+            <span className="hm-grad-bg inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <Sparkles className="h-3 w-3" /> Aialap
+            </span>
+            <span className="font-medium text-white">Auto Reply.</span>
+            <span className="hm-grad font-semibold">More Sales.</span>
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </a>
 
-          <h1 className="mt-7 font-display text-[2.6rem] font-extrabold leading-[1.12] tracking-tight text-white sm:text-6xl lg:text-[4.1rem]">
+          <h1 className="mt-7 font-display text-[2.5rem] font-extrabold leading-[1.2] tracking-tight text-white sm:text-6xl lg:text-[4rem]">
             <span className="block">
               {line1.map((w, i) => (
                 <span key={i} className="hm-mask mr-[0.22em]">
@@ -206,9 +261,28 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
           </h1>
 
           <p data-h-fade className="mt-6 max-w-xl text-pretty text-base leading-relaxed text-slate-400 sm:text-lg">
-            Messenger আর Instagram-এর ইনবক্সে বাংলা, Banglish বা English-এ উত্তর দেয়। ক্যাটালগ থেকে দাম-স্টক বলে, ডেলিভারি চার্জ হিসাব করে, নাম-ফোন-ঠিকানা
-            নিয়ে অর্ডার কনফার্ম করে। পোস্টে কেউ “দাম কত?” লিখলে কমেন্টে নাম ধরে উত্তর দিয়ে বাকিটা পাঠায় ইনবক্সে।
+            Messenger, Instagram আর ওয়েবসাইটের চ্যাটে কাস্টমার যা-ই জিজ্ঞেস করুক, Aialap <Hl>সাথে সাথে উত্তর</Hl> দেয়। আপনার ক্যাটালগ থেকে{" "}
+            <Hl>দাম আর স্টক</Hl> বলে, ডেলিভারি চার্জ হিসাব করে, তারপর <Hl>চ্যাটেই অর্ডার কনফার্ম</Hl> করে। পোস্টের <Hl>কমেন্টেও নাম ধরে রিপ্লাই</Hl> দেয়।
           </p>
+
+          {/* Highlights */}
+          <div data-h-fade className="mt-7 grid max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {[
+              { icon: Clock3, title: "২৪/৭ চালু", sub: "রাত ৩টাতেও উত্তর" },
+              { icon: MessageCircle, title: "কমেন্ট রিপ্লাই", sub: "পোস্টে নাম ধরে উত্তর" },
+              { icon: ShoppingBag, title: "অটো অর্ডার", sub: "চ্যাট থেকেই বুকিং" },
+            ].map(({ icon: Icon, title, sub }) => (
+              <div key={title} className="hm-card flex items-center gap-3 rounded-2xl px-3.5 py-3">
+                <span className="hm-grad-bg flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-[0_6px_18px_-6px_rgb(31_91_255/0.9)]">
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-white">{title}</span>
+                  <span className="block truncate text-[11.5px] text-slate-400">{sub}</span>
+                </span>
+              </div>
+            ))}
+          </div>
 
           <ul data-h-fade className="mt-6 flex flex-wrap gap-x-5 gap-y-2.5 text-sm text-slate-300">
             {["মাসিক চার্জ নেই", `${toBn(freeCredits)} ফ্রি ক্রেডিট`, "কোডিং লাগে না", "কোনো চুক্তি নেই"].map((t) => (
@@ -226,24 +300,14 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
             <GhostCta href="#how">কীভাবে অর্ডার নেয় দেখুন</GhostCta>
           </div>
 
-          <div data-h-fade className="mt-10 flex flex-wrap items-center gap-6 text-sm text-slate-400">
-            <span className="flex items-center gap-2">
-              <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" /> Messenger
-            </span>
-            <span className="flex items-center gap-2">
-              <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" /> Instagram
-            </span>
-            <span className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4 text-[#8B5CFF]" /> পোস্টের কমেন্ট
-            </span>
-          </div>
         </div>
 
         {/* Phone */}
-        <div className="relative mx-auto flex h-[700px] w-full max-w-[600px] items-center justify-center [perspective:1600px]">
-          <div aria-hidden className="absolute h-[460px] w-[460px] rounded-full border border-white/[0.06]" />
-          <div aria-hidden className="absolute h-[620px] w-[620px] animate-spin-slow rounded-full border border-dashed border-white/[0.06]" />
-          <div aria-hidden className="absolute h-[360px] w-[360px] rounded-full bg-[#0A7CFF]/25 blur-[90px]" />
+        <div className="relative mx-auto flex h-[700px] w-full max-w-[380px] items-center justify-center [perspective:1600px] lg:mr-0 lg:w-[360px]">
+          <div aria-hidden className="absolute h-[440px] w-[440px] rounded-full border border-white/[0.07]" />
+          <div aria-hidden className="absolute h-[580px] w-[580px] animate-spin-slow rounded-full border border-dashed border-white/[0.06]" />
+          <div aria-hidden className="absolute h-[380px] w-[300px] -translate-x-10 -translate-y-16 rounded-full bg-[#00a3ff]/25 blur-[90px]" />
+          <div aria-hidden className="absolute h-[380px] w-[300px] translate-x-12 translate-y-20 rounded-full bg-[#9b1cff]/25 blur-[100px]" />
 
           <div data-depth="12" className="relative">
             <div data-h-phone>
@@ -251,20 +315,39 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
                 <div data-chat-viewport className="absolute inset-0 overflow-hidden px-3">
                   <div data-chat-track className="space-y-2 pt-3">
                     <p className="pb-1 text-center text-[11px] font-medium text-black/40">11:42 PM</p>
-                    <Out data-chat="me">vai neckband ta koto? stock e ase?</Out>
+                    <Out data-chat="me">vai neckband ache? dam koto?</Out>
                     <In data-chat="ai" initials={PAGE}>
-                      {"জি ভাইয়া, আছে! 🎧\nWireless Neckband Pro ৳১,৮৫০\n৬ মাস ওয়ারেন্টি, স্টকে আছে ১২টা।"}
+                      {"জি ভাইয়া, আছে! 🎧 নিচের প্রোডাক্টগুলো দেখুন 👇"}
                     </In>
-                    <Out data-chat="me">Mirpur e delivery charge koto?</Out>
+                    <ProductCards
+                      data-chat="ai"
+                      initials={PAGE}
+                      products={[
+                        {
+                          title: "Wireless Neckband Pro",
+                          price: "৳১,৮৫০ · ৬ মাস ওয়ারেন্টি",
+                          note: "স্টকে আছে",
+                          tint: "bg-gradient-to-br from-[#dbeafe] to-[#ede9fe]",
+                          image: <Headphones className="h-12 w-12 text-[#1f5bff]" strokeWidth={1.5} />,
+                        },
+                        {
+                          title: "Neckband Lite",
+                          price: "৳১,১৫০",
+                          tint: "bg-gradient-to-br from-[#e0f2fe] to-[#dbeafe]",
+                          image: <Headphones className="h-12 w-12 text-[#00a3ff]" strokeWidth={1.5} />,
+                        },
+                      ]}
+                    />
+                    <Out data-chat="me" data-tapped="">এটি নিতে চাই</Out>
                     <In data-chat="ai" initials={PAGE}>
-                      {"ঢাকার ভিতরে ডেলিভারি ৳৬০, ক্যাশ অন ডেলিভারি ✅\nঅর্ডার করতে নাম, ফোন আর ঠিকানা দিন।"}
+                      {"দারুণ পছন্দ! Wireless Neckband Pro · ৳১,৮৫০\nঅর্ডার করতে আপনার নাম, মোবাইল নম্বর আর পুরো ঠিকানা দিন।"}
                     </In>
-                    <Out data-chat="me">Tanvir Ahmed, 01812345678, House 7, Road 3, Mirpur 10</Out>
+                    <Out data-chat="me">Tanvir Ahmed, 01812345678, House 7, Road 3, Mirpur 10, Dhaka</Out>
                     <In data-chat="ai" initials={PAGE}>
-                      {"✅ অর্ডার #১০৪২ কনফার্ম!\nNeckband Pro × ১ · ৳১,৮৫০\nডেলিভারি · ৳৬০\nমোট ৳১,৯১০ (ক্যাশ অন ডেলিভারি)"}
+                      {"✅ অর্ডার কনফার্ম! ORD_001042\nNeckband Pro × ১ · ৳১,৮৫০\nডেলিভারি (ঢাকার ভিতরে) · ৳৬০\nমোট ৳১,৯১০ · ক্যাশ অন ডেলিভারি"}
                     </In>
                   </div>
-                  <div data-chat-typing="" className="absolute bottom-3 left-3">
+                  <div data-chat-typing="" className="invisible absolute bottom-3 left-3">
                     <TypingBubble initials={PAGE} />
                   </div>
                 </div>
@@ -272,49 +355,18 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
             </div>
           </div>
 
-          {/* Floating cards */}
-          <div data-depth="36" className="absolute left-0 top-[40px] max-sm:hidden lg:-left-20 lg:top-[70px]">
-            <div data-h-chip className="hm-card w-[200px] rounded-2xl p-3 backdrop-blur-xl">
-              <p className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-wider text-slate-500">
-                <MessageCircle className="h-3 w-3 text-[#8B5CFF]" /> নতুন কমেন্ট
-              </p>
-              <p className="mt-1.5 text-[12.5px] text-slate-300">
-                <b className="text-white">Sadia:</b> apu dam koto?
-              </p>
-              <p className="mt-1.5 rounded-lg bg-white/[0.06] px-2 py-1.5 text-[12px] text-slate-200">
-                <span className="hm-grad font-semibold">Sadia আপু,</span> ইনবক্সে সব জানিয়েছি ✅
-              </p>
-            </div>
-          </div>
-          <div data-depth="48" className="absolute right-0 top-[220px] max-sm:hidden lg:-right-14">
-            <div data-h-chip className="hm-card flex items-center gap-2.5 rounded-2xl px-3.5 py-3 backdrop-blur-xl">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
-                <Check className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-[12.5px] font-semibold text-white">অর্ডার #১০৪২</p>
-                <p className="text-[11px] text-slate-400">৳১,৯১০ · ক্যাশ অন ডেলিভারি</p>
-              </div>
-            </div>
-          </div>
-          <div data-depth="28" className="absolute left-0 bottom-[150px] max-sm:hidden lg:-left-16">
-            <div data-h-chip className="hm-card flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[12px] backdrop-blur-xl">
-              <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300">Banglish</span>
-              <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-              <span className="rounded-md bg-[#0A7CFF]/20 px-1.5 py-0.5 text-[11px] text-[#8cc4ff]">বাংলা উত্তর</span>
-            </div>
-          </div>
-          <div data-depth="40" className="absolute right-0 bottom-[60px] max-sm:hidden lg:-right-14">
-            <div data-h-chip className="hm-card flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[12px] text-slate-300 backdrop-blur-xl">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-              </span>
-              রাত ৩টাতেও অটো রিপ্লাই
-            </div>
-          </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Highlighted phrase inside hero copy: white text with a soft brand-gradient underline. */
+function Hl({ children }: { children: ReactNode }) {
+  return (
+    <span className="relative whitespace-nowrap font-semibold text-white">
+      <span aria-hidden className="absolute inset-x-0 bottom-0.5 -z-0 h-2 rounded-sm bg-gradient-to-r from-[#00a3ff]/35 via-[#1f5bff]/35 to-[#9b1cff]/35" />
+      <span className="relative">{children}</span>
+    </span>
   );
 }

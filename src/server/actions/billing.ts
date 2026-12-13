@@ -63,6 +63,8 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
   const whatsappNumber = v.data.whatsappNumber ? normalizeBdPhone(v.data.whatsappNumber) : null;
   const telegramHandle = v.data.telegramHandle ? v.data.telegramHandle.replace(/^@/, "") : null;
   const supportEmail = v.data.supportEmail || null;
+  const facebookUrl = v.data.facebookUrl || null;
+  const youtubeUrl = v.data.youtubeUrl || null;
   const supportNote = v.data.supportNote || null;
   const supportAiPrompt = v.data.supportAiPrompt || null;
   const announcementText = v.data.announcementText || null;
@@ -78,6 +80,8 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
       whatsappNumber,
       telegramHandle,
       supportEmail,
+      facebookUrl,
+      youtubeUrl,
       supportNote,
       supportAiPrompt,
       announcementText,
@@ -89,6 +93,8 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
       whatsappNumber,
       telegramHandle,
       supportEmail,
+      facebookUrl,
+      youtubeUrl,
       supportNote,
       supportAiPrompt,
       announcementText,
@@ -97,6 +103,7 @@ export async function saveSupportSettingsAction(input: unknown): Promise<ActionR
     },
   });
 
+  revalidatePath("/");
   revalidatePath("/admin");
   revalidatePath("/admin/settings");
   revalidatePath("/dashboard", "layout");

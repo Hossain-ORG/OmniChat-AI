@@ -30,7 +30,7 @@ export async function withTopLoader<T>(fn: () => Promise<T>): Promise<T> {
 export function TopLoader() {
   return (
     <NextTopLoader
-      color="#4F46E5"
+      color="#1f5bff"
       initialPosition={0.12}
       crawlSpeed={180}
       height={3}
@@ -38,7 +38,7 @@ export function TopLoader() {
       showSpinner={false}
       easing="ease"
       speed={220}
-      shadow="0 0 10px #4F46E5, 0 0 5px #818CF8"
+      shadow="0 0 10px #1f5bff, 0 0 5px #00a3ff"
       zIndex={1600}
     />
   );

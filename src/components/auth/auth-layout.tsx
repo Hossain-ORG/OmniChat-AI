@@ -13,12 +13,12 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
   return (
     <main className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
       <section className="relative hidden overflow-hidden bg-[#050608] p-10 text-white lg:flex lg:flex-col">
-        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_15%_10%,rgb(26_123_255/0.35),transparent),radial-gradient(50%_45%_at_95%_85%,rgb(255_79_139/0.22),transparent),radial-gradient(40%_40%_at_60%_40%,rgb(139_92_255/0.18),transparent)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_15%_10%,rgb(31_91_255/0.35),transparent),radial-gradient(50%_45%_at_95%_85%,rgb(0_163_255/0.22),transparent),radial-gradient(40%_40%_at_60%_40%,rgb(155_28_255/0.18),transparent)]" />
         <div className="relative">
           <Logo dark />
         </div>
         <div className="relative mt-auto max-w-md">
-          <p className="text-4xl font-semibold leading-tight tracking-tight">Your AI sales assistant that <span className="bg-gradient-to-r from-[#5ea2ff] via-[#a78bff] to-[#ff7aa8] bg-clip-text text-transparent">never sleeps.</span></p>
+          <p className="text-4xl font-semibold leading-tight tracking-tight">Your AI sales assistant that <span className="bg-gradient-to-r from-[#00a3ff] via-[#4f80ff] to-[#b45cff] bg-clip-text text-transparent">never sleeps.</span></p>
           <p lang="bn" className="mt-3 text-lg text-slate-300">
             কাস্টমারের প্রশ্নের উত্তর, অর্ডার বুকিং — সব অটোমেটিক। ২৪/৭।
           </p>
@@ -30,7 +30,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
             ))}
           </ul>
         </div>
-        <p className="relative mt-12 text-xs text-slate-500">© {new Date().getFullYear()} OmniChat AI · Built for Bangladeshi f-commerce</p>
+        <p className="relative mt-12 text-xs text-slate-500">© {new Date().getFullYear()} Aialap · Built for Bangladeshi f-commerce</p>
       </section>
       <section className="app-backdrop flex items-center justify-center bg-background px-4 py-10 sm:px-8">
         <div className="w-full max-w-md animate-fade-up">

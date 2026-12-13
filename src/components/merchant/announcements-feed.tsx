@@ -133,7 +133,7 @@ export function AnnouncementsFeed({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition",
                 active
-                  ? "border-[#5ea2ff]/60 bg-gradient-to-r from-[#1a7bff]/20 to-[#8b5cff]/20 text-white shadow-sm"
+                  ? "border-[#5ea2ff]/60 bg-gradient-to-r from-[#1f5bff]/20 to-[#9b1cff]/20 text-white shadow-sm"
                   : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] hover:text-white",
               )}
             >
@@ -174,7 +174,7 @@ export function AnnouncementsFeed({
                 key={item.id}
                 className={cn(
                   "overflow-hidden transition-colors",
-                  item.isPinned && "border-[#7db4ff]/40 bg-gradient-to-br from-[#1a7bff]/[0.08] via-[#8b5cff]/[0.04] to-transparent",
+                  item.isPinned && "border-[#7db4ff]/40 bg-gradient-to-br from-[#1f5bff]/[0.08] via-[#9b1cff]/[0.04] to-transparent",
                   item.isUnread && !item.isPinned && "border-emerald-500/35 bg-emerald-500/[0.03]",
                 )}
               >

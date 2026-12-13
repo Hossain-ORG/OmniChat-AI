@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Bot, Headset, Loader2, Mail, MessageCircle, Phone, Save, Send } from "lucide-react";
+import { FacebookIcon, YoutubeIcon } from "@/components/shared/brand-icons";
 import type { Lang } from "@/lib/i18n";
 import { handleActionResult } from "@/lib/form-feedback";
 import { makeSupportSettingsSchema, type SupportSettingsInput } from "@/lib/validations/billing";
@@ -101,7 +102,7 @@ export function SupportSettingsForm({
                       <Input placeholder="your_username বা +88017XXXXXXXX" {...field} />
                     </FormControl>
                     <FormDescription>
-                      {bn ? "@ ছাড়া ইউজারনেম লিখুন (যেমন: omnichat_support)" : "Enter username without @ (e.g. omnichat_support)"}
+                      {bn ? "@ ছাড়া ইউজারনেম লিখুন (যেমন: aialap_support)" : "Enter username without @ (e.g. omnichat_support)"}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -120,6 +121,42 @@ export function SupportSettingsForm({
                     <FormControl>
                       <Input type="email" placeholder="support@yourdomain.com" {...field} />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="facebookUrl"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-1.5">
+                      <FacebookIcon className="h-3.5 w-3.5 text-[#1877F2]" />
+                      {bn ? "Facebook পেজ লিংক" : "Facebook page link"}
+                    </FormLabel>
+                    <FormControl>
+                      <Input type="url" inputMode="url" placeholder="https://facebook.com/aialap" {...field} />
+                    </FormControl>
+                    <FormDescription>{bn ? "ল্যান্ডিং পেজের ফুটারে দেখাবে।" : "Shown in the landing page footer."}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="youtubeUrl"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="flex items-center gap-1.5">
+                      <YoutubeIcon className="h-3.5 w-3.5 text-[#FF0000]" />
+                      {bn ? "YouTube চ্যানেল লিংক" : "YouTube channel link"}
+                    </FormLabel>
+                    <FormControl>
+                      <Input type="url" inputMode="url" placeholder="https://youtube.com/@aialap" {...field} />
+                    </FormControl>
+                    <FormDescription>{bn ? "ল্যান্ডিং পেজের ফুটারে দেখাবে।" : "Shown in the landing page footer."}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

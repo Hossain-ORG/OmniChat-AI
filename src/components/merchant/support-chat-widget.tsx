@@ -227,9 +227,9 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
     <div className="fixed bottom-5 right-5 z-40">
       {open && (
         <div className="mb-3 flex h-[480px] max-h-[calc(100vh-6rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0e18] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-white/[0.08] bg-gradient-to-r from-[#1a7bff]/20 via-[#8b5cff]/20 to-[#ff4f8b]/15 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-white/[0.08] bg-gradient-to-r from-[#1f5bff]/20 via-[#9b1cff]/20 to-[#ff4f8b]/15 px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#1a7bff] to-[#8b5cff] text-white shadow">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#1f5bff] to-[#9b1cff] text-white shadow">
                 {needsAdmin ? <Headset className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
               </span>
               <div>
@@ -287,7 +287,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
                       className={cn(
                         "max-w-[84%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed",
                         isUser
-                          ? "rounded-br-sm bg-gradient-to-r from-[#1a7bff] to-[#6366f1] text-white"
+                          ? "rounded-br-sm bg-gradient-to-r from-[#1f5bff] to-[#4f80ff] text-white"
                           : m.role === "ADMIN"
                             ? "rounded-bl-sm border border-emerald-500/30 bg-emerald-500/15 text-emerald-50"
                             : "rounded-bl-sm border border-white/[0.08] bg-white/[0.05] text-slate-100",
@@ -348,7 +348,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={bn ? "সাপোর্ট চ্যাট খুলুন" : "Open support chat"}
-        className="relative ml-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#1a7bff] via-[#7c3aed] to-[#ec4899] text-white shadow-[0_12px_32px_rgba(79,70,229,0.5)] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative ml-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#1f5bff] via-[#9b1cff] to-[#ec4899] text-white shadow-[0_12px_32px_rgba(79,70,229,0.5)] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-7 w-7" />}
         {!open && unreadCount > 0 && (

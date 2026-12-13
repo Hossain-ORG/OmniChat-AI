@@ -13,9 +13,9 @@ const TONES: Record<Tone, { surface: string; chip: string; glow: string; line: s
   },
   violet: {
     surface: "border-violet-500/25 bg-gradient-to-br from-violet-500/15 via-fuchsia-500/5 to-[#0b0d14]",
-    chip: "from-[#8b5cff] to-[#d946ef]",
+    chip: "from-[#9b1cff] to-[#d946ef]",
     glow: "rgb(139 92 255 / 0.28)",
-    line: "from-[#8b5cff] via-[#d946ef] to-transparent",
+    line: "from-[#9b1cff] via-[#d946ef] to-transparent",
   },
   emerald: {
     surface: "border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-teal-500/5 to-[#0b0d14]",

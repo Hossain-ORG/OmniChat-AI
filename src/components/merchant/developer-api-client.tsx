@@ -193,7 +193,7 @@ export function DeveloperApiClient({
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "Authorization": \`Bearer \${process.env.OMNICHAT_API_KEY}\`,
+    "Authorization": \`Bearer \${process.env.AIALAP_API_KEY}\`,
   },
   body: JSON.stringify(${samplePayload}),
 });
@@ -209,7 +209,7 @@ curl_setopt_array($ch, [
   CURLOPT_RETURNTRANSFER => true,
   CURLOPT_HTTPHEADER => [
     "Content-Type: application/json",
-    "Authorization: Bearer " . getenv("OMNICHAT_API_KEY"),
+    "Authorization: Bearer " . getenv("AIALAP_API_KEY"),
   ],
   CURLOPT_POSTFIELDS => json_encode($payload),
 ]);
@@ -223,7 +223,7 @@ curl_close($ch);`;
 
   return (
     <div className="space-y-6">
-      <Card className="border-indigo-500/30 bg-gradient-to-br from-[#1a7bff]/10 via-[#8b5cff]/5 to-transparent">
+      <Card className="border-indigo-500/30 bg-gradient-to-br from-[#1f5bff]/10 via-[#9b1cff]/5 to-transparent">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <MessagesSquare className="h-4 w-4 text-[#7db4ff]" />
@@ -253,8 +253,8 @@ curl_close($ch);`;
           </div>
           <p className="text-xs text-muted-foreground">
             {bn
-              ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#8b5cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন।"
-              : "Optional attributes: add data-greeting=\"Hi! How can we help?\" or data-color=\"#8b5cff\" to customize the greeting and accent color."}
+              ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#9b1cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন।"
+              : "Optional attributes: add data-greeting=\"Hi! How can we help?\" or data-color=\"#9b1cff\" to customize the greeting and accent color."}
           </p>
         </CardContent>
       </Card>
@@ -414,7 +414,7 @@ curl_close($ch);`;
           <CardDescription>
             {bn
               ? "আপনার ওয়েবসাইটের ডেভেলপার এই ৩টি সহজ ধাপ অনুসরণ করলেই ওয়েবসাইটের সব ডেটা আমাদের AI-তে চলে আসবে।"
-              : "Share these 3 simple steps with your developer to sync your website catalog with OmniChat AI."}
+              : "Share these 3 simple steps with your developer to sync your website catalog with Aialap."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">

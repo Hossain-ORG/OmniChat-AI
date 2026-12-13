@@ -4,13 +4,13 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data.json();
   } catch {
-    data = { title: "OmniChat AI", body: event.data.text() };
+    data = { title: "Aialap", body: event.data.text() };
   }
 
-  const title = data.title || "OmniChat AI — Human Attention Needed";
+  const title = data.title || "Aialap — Human Attention Needed";
   const options = {
     body: data.body || "A customer needs your reply.",
-    tag: data.tag || "omnichat-human-alert",
+    tag: data.tag || "aialap-human-alert",
     renotify: true,
     requireInteraction: false,
     data: { url: data.url || "/dashboard/inbox" },
