@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser, homePathFor } from "@/lib/auth";
+import { getLang } from "@/lib/i18n-server";
 import { env } from "@/lib/env";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { LoginForm } from "@/components/auth/login-form";
@@ -13,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
-  const user = await getCurrentUser();
+  const [user, lang] = await Promise.all([getCurrentUser(), getLang()]);
   if (user) {
     const home = await homePathFor(user);
     if (home) redirect(home);
@@ -33,7 +34,7 @@ export default async function LoginPage() {
       }
     >
       <Suspense>
-        <AuthErrorToast />
+        <AuthErrorToast lang={lang} />
       </Suspense>
       <GoogleButton enabled={env.googleOAuthEnabled} />
       <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">

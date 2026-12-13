@@ -57,14 +57,15 @@ export async function adjustCreditsAction(input: unknown): Promise<ActionResult>
 }
 
 export async function setWorkspaceStatusAction(input: unknown): Promise<ActionResult> {
-  const admin = await getSuperAdminOrNull();
-  if (!admin) return fail(FORBIDDEN);
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
   const v = validate(workspaceStatusSchema, input);
   if (!v.success) return v.result;
   const { workspaceId, status, reason } = v.data;
 
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
-  if (!workspace) return fail("Workspace not found");
+  if (!workspace) return fail(bn ? "ওয়ার্কস্পেস পাওয়া যায়নি" : "Workspace not found");
 
   await prisma.workspace.update({
     where: { id: workspaceId },
@@ -75,5 +76,10 @@ export async function setWorkspaceStatusAction(input: unknown): Promise<ActionRe
   });
   console.info(`[admin] ${admin.email} set workspace ${workspaceId} → ${status}${reason ? ` (${reason})` : ""}`);
   revalidatePath("/admin", "layout");
-  return { ok: true, message: `${workspace.name} ${status === "SUSPENDED" ? "suspended" : "re-activated"}` };
+  return {
+    ok: true,
+    message: bn
+      ? `${workspace.name} ${status === "SUSPENDED" ? "সাসপেন্ড করা হয়েছে" : "পুনরায় সক্রিয় করা হয়েছে"}`
+      : `${workspace.name} ${status === "SUSPENDED" ? "suspended" : "re-activated"}`,
+  };
 }

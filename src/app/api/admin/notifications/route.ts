@@ -1,24 +1,28 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getSuperAdminOrNull } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const admin = await getSuperAdminOrNull();
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [pendingTopups, recentPending, pendingSupport, supportThreads] = await Promise.all([
+  const offset = Math.max(0, Number.parseInt(req.nextUrl.searchParams.get("offset") ?? "0", 10) || 0);
+  const limit = Math.min(20, Math.max(1, Number.parseInt(req.nextUrl.searchParams.get("limit") ?? "8", 10) || 8));
+  const fetchTake = offset + limit + 1;
+
+  const [pendingTopups, recentTopups, pendingSupport, supportThreads] = await Promise.all([
     prisma.creditTopupRequest.count({ where: { status: "PENDING" } }),
     prisma.creditTopupRequest.findMany({
-      where: { status: "PENDING" },
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: fetchTake,
       select: {
         id: true,
+        status: true,
         packageName: true,
         amountBdt: true,
         credits: true,
@@ -30,9 +34,8 @@ export async function GET() {
     }),
     prisma.supportThread.count({ where: { unreadByAdmin: { gt: 0 } } }),
     prisma.supportThread.findMany({
-      where: { unreadByAdmin: { gt: 0 } },
       orderBy: { lastMessageAt: "desc" },
-      take: 10,
+      take: fetchTake,
       select: {
         id: true,
         handoverReason: true,
@@ -50,27 +53,61 @@ export async function GET() {
     }),
   ]);
 
+  const topupItems = recentTopups.map((r) => ({
+    kind: "topup" as const,
+    id: `top-${r.id}`,
+    rawId: r.id,
+    href: "/admin/topups",
+    workspaceName: r.workspace.name,
+    requesterName: r.user.name,
+    packageName: r.packageName,
+    amountBdt: r.amountBdt,
+    credits: r.credits,
+    transactionId: r.transactionId,
+    status: r.status,
+    unread: r.status === "PENDING",
+    sortAt: r.createdAt.toISOString(),
+  }));
+
+  const supportItems = supportThreads.map((s) => ({
+    kind: "support" as const,
+    id: `sup-${s.id}`,
+    rawId: s.id,
+    href: `/admin/support?t=${s.id}`,
+    workspaceName: s.workspace.name,
+    userName: s.user.name,
+    reason: s.handoverReason ?? s.messages[0]?.content ?? "Needs admin reply",
+    unreadByAdmin: s.unreadByAdmin,
+    unread: s.unreadByAdmin > 0,
+    sortAt: s.lastMessageAt.toISOString(),
+  }));
+
+  const merged = [...topupItems, ...supportItems].sort(
+    (a, b) => new Date(b.sortAt).getTime() - new Date(a.sortAt).getTime(),
+  );
+  const items = merged.slice(offset, offset + limit);
+  const hasMore = merged.length > offset + limit;
+
   return NextResponse.json({
     pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
     pendingTopups,
     pendingSupport,
-    alerts: recentPending.map((r) => ({
-      id: r.id,
-      workspaceName: r.workspace.name,
-      requesterName: r.user.name,
-      packageName: r.packageName,
-      amountBdt: r.amountBdt,
-      credits: r.credits,
-      transactionId: r.transactionId,
-      createdAt: r.createdAt.toISOString(),
-    })),
-    supportAlerts: supportThreads.map((s) => ({
-      id: s.id,
-      workspaceName: s.workspace.name,
-      userName: s.user.name,
-      reason: s.handoverReason ?? s.messages[0]?.content ?? "Needs admin reply",
-      unreadByAdmin: s.unreadByAdmin,
-      lastMessageAt: s.lastMessageAt.toISOString(),
-    })),
+    bellCount: pendingTopups + pendingSupport,
+    hasMore,
+    items,
   });
+}
+
+export async function POST() {
+  const admin = await getSuperAdminOrNull();
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  await prisma.supportThread.updateMany({
+    where: { unreadByAdmin: { gt: 0 } },
+    data: { unreadByAdmin: 0 },
+  });
+
+  return NextResponse.json({ ok: true, pendingSupport: 0 });
 }
