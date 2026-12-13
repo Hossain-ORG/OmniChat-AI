@@ -32,7 +32,8 @@ export async function signInWithGoogleProfile(profile: GoogleUserInfo): Promise<
   if (byEmail) {
     const user = await prisma.user.update({
       where: { id: byEmail.id },
-      data: { googleId: profile.sub, image: byEmail.image ?? profile.picture ?? null },
+      // Google has verified this address, which also confirms an unconfirmed email sign-up.
+      data: { googleId: profile.sub, image: byEmail.image ?? profile.picture ?? null, emailVerified: true },
     });
     return { user, isNew: false };
   }

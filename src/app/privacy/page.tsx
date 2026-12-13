@@ -1,88 +1,146 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LegalList, LegalSection, LegalShell } from "@/components/legal/legal-shell";
+import { APP_NAME, getLegalContactEmail } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "Privacy Policy for Aialap — omnichannel Messenger, Instagram, and web chat automation.",
+  description: `Privacy Policy for ${APP_NAME}: AI auto-replies and order booking for Messenger, Instagram, comments and web chat.`,
 };
+export const dynamic = "force-dynamic";
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
+  const { lang } = await searchParams;
+  const email = await getLegalContactEmail();
+  const Mail = () =>
+    email ? (
+      <a href={`mailto:${email}`} className="font-medium text-primary hover:underline">
+        {email}
+      </a>
+    ) : null;
+
+  const en = (
+    <>
+      <LegalSection title="1. Overview">
+        <p>
+          {APP_NAME} (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;the Service&rdquo;) helps e-commerce merchants automate customer support and order
+          booking across Facebook Messenger, Instagram Direct Messages, post comments, and website chat widgets.
+        </p>
+      </LegalSection>
+      <LegalSection title="2. Information We Collect">
+        <LegalList>
+          <li>
+            <strong>Merchant Account Data:</strong> Name, email address, and profile image when you sign up or sign in with Google.
+          </li>
+          <li>
+            <strong>Connected Meta Pages &amp; Instagram Accounts:</strong> Page ID, Page name, Instagram Business Account ID/username, and Page access
+            tokens granted by you via Facebook Login.
+          </li>
+          <li>
+            <strong>Customer Messages &amp; Comments:</strong> Messages, post comments, sender names, and platform user IDs (PSID/IGSID) received via Meta
+            Webhooks so our AI or your team can reply.
+          </li>
+          <li>
+            <strong>Order Details:</strong> Customer name, phone number, delivery address, and ordered items when an order is placed through chat.
+          </li>
+        </LegalList>
+      </LegalSection>
+      <LegalSection title="3. How We Use Information">
+        <LegalList>
+          <li>To generate automated AI replies and manage conversations in your merchant inbox.</li>
+          <li>To record and manage customer orders for your store.</li>
+          <li>To authenticate your workspace and keep your account secure.</li>
+        </LegalList>
+        <p>We do not sell, rent, or trade merchant or customer data to third parties.</p>
+      </LegalSection>
+      <LegalSection title="4. Data Retention & Deletion">
+        <p>
+          Merchants can disconnect any Facebook Page or Instagram account at any time from <strong>Dashboard → Channels</strong>, which immediately removes
+          the stored access token and associated channel conversations. To request full account or data deletion,{" "}
+          {email ? (
+            <>
+              contact us at <Mail />.
+            </>
+          ) : (
+            <>contact us through the support options in your dashboard.</>
+          )}
+        </p>
+      </LegalSection>
+      <LegalSection title="5. Contact">
+        <p>
+          If you have questions about this Privacy Policy, please reach out to{" "}
+          {email ? <Mail /> : <>us through the support options in your dashboard</>}.
+        </p>
+      </LegalSection>
+    </>
+  );
+
+  const bn = (
+    <>
+      <LegalSection title="১. সংক্ষেপে">
+        <p>
+          {APP_NAME} (&ldquo;আমরা&rdquo; বা &ldquo;সার্ভিস&rdquo;) অনলাইন ব্যবসায়ীদের Facebook Messenger, Instagram মেসেজ, পোস্টের কমেন্ট আর ওয়েবসাইট
+          চ্যাটে কাস্টমার সাপোর্ট ও অর্ডার নেওয়ার কাজ অটোমেটিক করতে সাহায্য করে।
+        </p>
+      </LegalSection>
+      <LegalSection title="২. আমরা যে তথ্য সংগ্রহ করি">
+        <LegalList>
+          <li>
+            <strong>মার্চেন্ট অ্যাকাউন্টের তথ্য:</strong> সাইনআপ বা Google দিয়ে লগইন করার সময় আপনার নাম, ইমেইল ঠিকানা আর প্রোফাইল ছবি।
+          </li>
+          <li>
+            <strong>কানেক্ট করা Facebook পেজ ও Instagram অ্যাকাউন্ট:</strong> পেজ আইডি, পেজের নাম, Instagram Business অ্যাকাউন্টের আইডি/ইউজারনেম, আর Facebook
+            Login-এর মাধ্যমে আপনার দেওয়া পেজ অ্যাক্সেস টোকেন।
+          </li>
+          <li>
+            <strong>কাস্টমারের মেসেজ ও কমেন্ট:</strong> Meta Webhook-এর মাধ্যমে আসা মেসেজ, পোস্টের কমেন্ট, প্রেরকের নাম আর প্ল্যাটফর্ম ইউজার আইডি
+            (PSID/IGSID), যাতে আমাদের AI বা আপনার টিম উত্তর দিতে পারে।
+          </li>
+          <li>
+            <strong>অর্ডারের তথ্য:</strong> চ্যাটে অর্ডার হলে কাস্টমারের নাম, ফোন নম্বর, ডেলিভারি ঠিকানা আর অর্ডার করা পণ্য।
+          </li>
+        </LegalList>
+      </LegalSection>
+      <LegalSection title="৩. তথ্য যেভাবে ব্যবহার করি">
+        <LegalList>
+          <li>AI দিয়ে অটোমেটিক উত্তর তৈরি করতে আর আপনার ইনবক্সের কথোপকথন সামলাতে।</li>
+          <li>আপনার দোকানের কাস্টমার অর্ডার রেকর্ড ও ম্যানেজ করতে।</li>
+          <li>আপনার ওয়ার্কস্পেস যাচাই করতে আর অ্যাকাউন্ট নিরাপদ রাখতে।</li>
+        </LegalList>
+        <p>আমরা মার্চেন্ট বা কাস্টমারের কোনো তথ্য তৃতীয় পক্ষের কাছে বিক্রি, ভাড়া বা বিনিময় করি না।</p>
+      </LegalSection>
+      <LegalSection title="৪. তথ্য সংরক্ষণ ও মুছে ফেলা">
+        <p>
+          মার্চেন্টরা যেকোনো সময় <strong>ড্যাশবোর্ড → চ্যানেল</strong> থেকে Facebook পেজ বা Instagram অ্যাকাউন্ট ডিসকানেক্ট করতে পারেন। এতে সংরক্ষিত অ্যাক্সেস
+          টোকেন আর সেই চ্যানেলের কথোপকথন সঙ্গে সঙ্গে মুছে যায়। পুরো অ্যাকাউন্ট বা সব তথ্য মুছে ফেলতে চাইলে{" "}
+          {email ? (
+            <>
+              <Mail /> ঠিকানায় যোগাযোগ করুন।
+            </>
+          ) : (
+            <>ড্যাশবোর্ডের সাপোর্ট অপশন থেকে আমাদের সাথে যোগাযোগ করুন।</>
+          )}
+        </p>
+      </LegalSection>
+      <LegalSection title="৫. যোগাযোগ">
+        <p>
+          এই প্রাইভেসি পলিসি নিয়ে কোনো প্রশ্ন থাকলে{" "}
+          {email ? (
+            <>
+              <Mail /> ঠিকানায় ইমেইল করুন।
+            </>
+          ) : (
+            <>ড্যাশবোর্ডের সাপোর্ট অপশন থেকে আমাদের জানান।</>
+          )}
+        </p>
+      </LegalSection>
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-[#050608] px-4 py-12 text-slate-200 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl space-y-8 rounded-2xl border border-white/10 bg-white/[0.02] p-6 sm:p-10">
-        <div className="space-y-2 border-b border-white/10 pb-6">
-          <Link href="/" className="text-sm font-medium text-indigo-400 hover:underline">
-            ← Back to Aialap
-          </Link>
-          <h1 className="text-3xl font-bold tracking-tight text-white">Privacy Policy</h1>
-          <p className="text-sm text-slate-400">Last updated: December 9, 2026</p>
-        </div>
-
-        <section className="space-y-3 text-sm leading-relaxed text-slate-300">
-          <h2 className="text-lg font-semibold text-white">1. Overview</h2>
-          <p>
-            Aialap (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;the Service&rdquo;) helps e-commerce merchants
-            automate customer support and order booking across Facebook Messenger, Instagram Direct Messages, post
-            comments, and website chat widgets.
-          </p>
-        </section>
-
-        <section className="space-y-3 text-sm leading-relaxed text-slate-300">
-          <h2 className="text-lg font-semibold text-white">2. Information We Collect</h2>
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li>
-              <strong>Merchant Account Data:</strong> Name, email address, and profile image when you sign up or sign
-              in with Google.
-            </li>
-            <li>
-              <strong>Connected Meta Pages &amp; Instagram Accounts:</strong> Page ID, Page name, Instagram Business
-              Account ID/username, and Page access tokens granted by you via Facebook Login.
-            </li>
-            <li>
-              <strong>Customer Messages &amp; Comments:</strong> Messages, post comments, sender names, and platform user
-              IDs (PSID/IGSID) received via Meta Webhooks so our AI or your team can reply.
-            </li>
-            <li>
-              <strong>Order Details:</strong> Customer name, phone number, delivery address, and ordered items when an
-              order is placed through chat.
-            </li>
-          </ul>
-        </section>
-
-        <section className="space-y-3 text-sm leading-relaxed text-slate-300">
-          <h2 className="text-lg font-semibold text-white">3. How We Use Information</h2>
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li>To generate automated AI replies and manage conversations in your merchant inbox.</li>
-            <li>To record and manage customer orders for your store.</li>
-            <li>To authenticate your workspace and keep your account secure.</li>
-          </ul>
-          <p>We do not sell, rent, or trade merchant or customer data to third parties.</p>
-        </section>
-
-        <section className="space-y-3 text-sm leading-relaxed text-slate-300">
-          <h2 className="text-lg font-semibold text-white">4. Data Retention &amp; Deletion</h2>
-          <p>
-            Merchants can disconnect any Facebook Page or Instagram account at any time from{" "}
-            <strong>Dashboard → Channels</strong>, which immediately removes the stored access token and associated
-            channel conversations. To request full account or data deletion, contact us at{" "}
-            <a href="mailto:support@omnichat.ai" className="text-indigo-400 hover:underline">
-              support@omnichat.ai
-            </a>
-            .
-          </p>
-        </section>
-
-        <section className="space-y-3 text-sm leading-relaxed text-slate-300">
-          <h2 className="text-lg font-semibold text-white">5. Contact</h2>
-          <p>
-            If you have questions about this Privacy Policy, please reach out to{" "}
-            <a href="mailto:support@omnichat.ai" className="text-indigo-400 hover:underline">
-              support@omnichat.ai
-            </a>
-            .
-          </p>
-        </section>
-      </div>
-    </div>
+    <LegalShell
+      initialLang={lang === "bn" ? "bn" : "en"}
+      en={{ title: "Privacy Policy", updated: "Last updated: December 9, 2026", back: `Back to ${APP_NAME}`, body: en }}
+      bn={{ title: "প্রাইভেসি পলিসি", updated: "সর্বশেষ আপডেট: ৯ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
+    />
   );
 }

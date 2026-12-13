@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,12 +11,12 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/auth/password-input";
 import { handleActionResult } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
-import { loginSchema, type LoginInput } from "@/lib/validations/auth";
+import { loginSchemaBn, type LoginInput } from "@/lib/validations/auth";
 import { loginAction } from "@/server/actions/auth";
 
 export function LoginForm() {
   const router = useRouter();
-  const form = useForm<LoginInput>({ resolver: zodResolver(loginSchema), mode: "onChange", defaultValues: { email: "", password: "" } });
+  const form = useForm<LoginInput>({ resolver: zodResolver(loginSchemaBn), mode: "onChange", defaultValues: { email: "", password: "" } });
 
   const onSubmit = form.handleSubmit(async (values) => {
     const result = await withTopLoader(() => loginAction(values));
@@ -33,9 +34,9 @@ export function LoginForm() {
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Email</FormLabel>
+              <FormLabel>ইমেইল</FormLabel>
               <FormControl>
-                <Input type="email" autoComplete="email" placeholder="e.g. rakib@gadgethub.com.bd" {...field} />
+                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -46,17 +47,22 @@ export function LoginForm() {
           name="password"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Password</FormLabel>
+              <div className="flex items-center justify-between">
+                <FormLabel>পাসওয়ার্ড</FormLabel>
+                <Link href="/forgot-password" className="text-[13px] font-medium text-primary hover:underline">
+                  পাসওয়ার্ড ভুলে গেছেন?
+                </Link>
+              </div>
               <FormControl>
-                <PasswordInput autoComplete="current-password" placeholder="Enter your password" {...field} />
+                <PasswordInput autoComplete="current-password" placeholder="আপনার পাসওয়ার্ড লিখুন" className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className="h-10 w-full" disabled={form.formState.isSubmitting}>
+        <Button type="submit" className="h-11 w-full text-[15px]" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-          Sign in
+          লগইন করুন
         </Button>
       </form>
     </Form>

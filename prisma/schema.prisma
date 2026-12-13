@@ -120,8 +120,15 @@ model User {
   image        String?
   platformRole PlatformRole @default(USER)
   lastLoginAt  DateTime?
+  /// Set when the password changes; sessions issued before this are rejected
+  passwordChangedAt DateTime?
+  /// False only for new email/password sign-ups until they click the confirmation link.
+  /// Defaults to true so existing and Google accounts are treated as verified.
+  emailVerified Boolean @default(true)
   createdAt    DateTime     @default(now())
 
+  passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   memberships       Membership[]
   creditAdjustments CreditTransaction[]
   pushSubscriptions PushSubscription[]
@@ -475,6 +482,32 @@ model PushSubscription {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
+  @@index([userId])
+}
+
+/// One-time "forgot password" link. Only the SHA-256 hash of the token is stored.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// One-time "confirm your email" link for email/password sign-ups. Only the SHA-256 hash is stored.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
   @@index([userId])
 }
 

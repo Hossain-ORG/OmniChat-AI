@@ -7,6 +7,7 @@ import { ChatToOrder, Features, HandoffAndTeach, Stats } from "@/components/home
 import { Hero, HomeNav } from "@/components/home/hero";
 import type { HomeViewer } from "@/components/home/user-menu";
 import { Compare, Faq, FinalCta, HomeFooter, Pricing, Security, Setup } from "@/components/home/info";
+import { BackToTop } from "@/components/home/back-to-top";
 import { HomeMotion } from "@/components/home/motion";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +63,7 @@ export default async function LandingPage() {
         </main>
         <HomeFooter viewer={viewer} contact={contactSetting} />
       </HomeMotion>
+      <BackToTop />
     </div>
   );
 }

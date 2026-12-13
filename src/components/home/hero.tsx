@@ -41,9 +41,18 @@ export function HomeNav({ viewer }: { viewer: HomeViewer | null }) {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
+      const a = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href^="#"], a[href="/"]');
       const hash = a?.getAttribute("href");
       if (!hash || hash === "#") return;
+      if (hash === "/") {
+        // Logo (or any home link) on the landing page: glide back to the top instead of reloading.
+        e.preventDefault();
+        setOpen(false);
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+        history.replaceState(null, "", "/");
+        return;
+      }
       const target = document.querySelector<HTMLElement>(hash);
       if (!target) return;
       e.preventDefault();

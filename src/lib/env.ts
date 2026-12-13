@@ -21,6 +21,18 @@ export const env = {
   get appUrl(): string {
     return (optional("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
   },
+  /** Resend API key (https://resend.com). Without it, emails are only logged to the server console. */
+  get resendApiKey(): string | undefined {
+    return optional("RESEND_API_KEY");
+  },
+  /** From address, e.g. "Aialap <no-reply@mail.yourdomain.com>". Must be on a domain verified in Resend. */
+  get emailFrom(): string {
+    return optional("EMAIL_FROM") ?? "Aialap <onboarding@resend.dev>";
+  },
+  /** Where replies to system emails go (your support inbox). */
+  get emailReplyTo(): string | undefined {
+    return optional("EMAIL_REPLY_TO");
+  },
   get aiProvider(): AiProvider {
     const provider = (optional("AI_PROVIDER") ?? "openai").toLowerCase();
     if (provider !== "openai" && provider !== "gemini") {

@@ -55,6 +55,8 @@ function decodeSigned<T extends { exp: number }>(token: string | undefined): T |
 interface SessionPayload {
   uid: string;
   exp: number;
+  /** Issued-at (ms). Older cookies don't have it; their issue time is derived from exp. */
+  iat?: number;
 }
 
 interface OAuthPayload {
@@ -84,7 +86,8 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 
 export async function createSession(userId: string): Promise<void> {
   const store = await cookies();
-  store.set(SESSION_COOKIE, encodeSigned({ uid: userId, exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 }), {
+  const now = Date.now();
+  store.set(SESSION_COOKIE, encodeSigned({ uid: userId, iat: now, exp: now + SESSION_MAX_AGE_SECONDS * 1000 }), {
     ...cookieBase,
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
@@ -194,7 +197,12 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   const store = await cookies();
   const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
   if (!session || typeof session.uid !== "string") return null;
-  return prisma.user.findUnique({ where: { id: session.uid } });
+  const user = await prisma.user.findUnique({ where: { id: session.uid } });
+  if (!user) return null;
+  // A password reset logs out every session that was issued before it.
+  const issuedAt = session.iat ?? session.exp - SESSION_MAX_AGE_SECONDS * 1000;
+  if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return null;
+  return user;
 });
 
 export async function requireUser(): Promise<User> {

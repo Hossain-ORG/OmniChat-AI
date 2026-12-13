@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PasswordInput } from "@/components/auth/password-input";
 import { handleActionResult } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
@@ -18,7 +20,7 @@ export function RegisterForm() {
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
     mode: "onChange",
-    defaultValues: { name: "", businessName: "", email: "", password: "" },
+    defaultValues: { name: "", businessName: "", email: "", password: "", acceptTerms: false },
   });
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -38,9 +40,9 @@ export function RegisterForm() {
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Your name</FormLabel>
+                <FormLabel>আপনার নাম</FormLabel>
                 <FormControl>
-                  <Input autoComplete="name" placeholder="e.g. Rakib Hasan" {...field} />
+                  <Input autoComplete="name" placeholder="যেমন: রাকিব হাসান" className="h-11" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -51,9 +53,9 @@ export function RegisterForm() {
             name="businessName"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Business name</FormLabel>
+                <FormLabel>ব্যবসার নাম</FormLabel>
                 <FormControl>
-                  <Input autoComplete="organization" placeholder="e.g. Rakib's Gadget Hub" {...field} />
+                  <Input autoComplete="organization" placeholder="যেমন: রাকিব গ্যাজেট হাব" className="h-11" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -65,9 +67,9 @@ export function RegisterForm() {
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Work email</FormLabel>
+              <FormLabel>ইমেইল</FormLabel>
               <FormControl>
-                <Input type="email" autoComplete="email" placeholder="e.g. hello@yourshop.com.bd" {...field} />
+                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -78,18 +80,50 @@ export function RegisterForm() {
           name="password"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Password</FormLabel>
+              <FormLabel>পাসওয়ার্ড</FormLabel>
               <FormControl>
-                <PasswordInput autoComplete="new-password" placeholder="At least 8 characters, with a number" {...field} />
+                <PasswordInput autoComplete="new-password" placeholder="কমপক্ষে ৮ অক্ষর, একটি সংখ্যাসহ" className="h-11" {...field} />
               </FormControl>
-              <FormDescription>Use 8+ characters with at least one letter and one number.</FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className="h-10 w-full" disabled={form.formState.isSubmitting}>
+        <FormField
+          control={form.control}
+          name="acceptTerms"
+          render={({ field }) => (
+            <FormItem>
+              <div className="flex items-start gap-2.5">
+                <FormControl>
+                  <Checkbox
+                    id="accept-terms"
+                    checked={field.value}
+                    onCheckedChange={(v) => field.onChange(v === true)}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    ref={field.ref}
+                    className="mt-[3px]"
+                  />
+                </FormControl>
+                <label htmlFor="accept-terms" className="cursor-pointer text-sm leading-relaxed text-slate-300">
+                  আমি Aialap-এর{" "}
+                  <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+                    শর্তাবলী
+                  </Link>{" "}
+                  ও{" "}
+                  <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
+                    প্রাইভেসি পলিসি
+                  </Link>{" "}
+                  পড়েছি এবং মেনে নিচ্ছি।
+                </label>
+              </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <Button type="submit" className="h-11 w-full text-[15px]" disabled={form.formState.isSubmitting || !form.watch("acceptTerms")}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-          Create workspace
+          অ্যাকাউন্ট খুলুন
         </Button>
       </form>
     </Form>
