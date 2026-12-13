@@ -15,6 +15,8 @@ export const widgetPostSchema = z.object({
   message: z.string().trim().min(1, "Message is empty").max(2000, "Message is too long"),
   visitorName: z.string().trim().max(80).optional(),
   pageUrl: z.string().max(500).optional(),
+  pageTitle: z.string().trim().max(200).optional(),
+  pageProductId: z.string().trim().max(120).optional(),
 });
 
 export const widgetGetSchema = z.object({

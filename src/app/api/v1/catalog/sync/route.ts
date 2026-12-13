@@ -7,14 +7,22 @@ import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const safeImageUrl = z
+const safeImageUrlString = z
   .string()
   .trim()
   .url()
   .max(1000)
-  .refine((u) => /^https?:\/\//i.test(u), "Image URL must start with http:// or https://")
-  .optional()
-  .nullable();
+  .refine((u) => /^https?:\/\//i.test(u), "Image URL must start with http:// or https://");
+
+const safeImageUrl = safeImageUrlString.optional().nullable();
+
+const safeImageEntry = z.union([
+  safeImageUrlString,
+  z.object({
+    url: safeImageUrlString,
+    variant: z.string().trim().max(80).optional(),
+  }),
+]);
 
 const productItemSchema = z.object({
   externalId: z.string().trim().min(1).max(120),
@@ -25,6 +33,8 @@ const productItemSchema = z.object({
   description: z.string().trim().max(2000).optional().nullable(),
   variants: z.string().trim().max(1000).optional().nullable(),
   imageUrl: safeImageUrl,
+  imageUrls: z.array(safeImageUrlString).max(10).optional().nullable(),
+  images: z.array(safeImageEntry).max(10).optional().nullable(),
   isActive: z.boolean().default(true),
 });
 
@@ -37,8 +47,47 @@ const serviceItemSchema = z.object({
   description: z.string().trim().max(2000).optional().nullable(),
   packages: z.string().trim().max(1000).optional().nullable(),
   imageUrl: safeImageUrl,
+  imageUrls: z.array(safeImageUrlString).max(10).optional().nullable(),
+  images: z.array(safeImageEntry).max(10).optional().nullable(),
   isActive: z.boolean().default(true),
 });
+
+function resolveSyncImages(item: {
+  imageUrl?: string | null;
+  imageUrls?: string[] | null;
+  images?: Array<string | { url: string; variant?: string }> | null;
+}) {
+  if (item.images === undefined && item.imageUrls === undefined && item.imageUrl === undefined) {
+    return undefined;
+  }
+
+  const list: Array<{ url: string; variant?: string }> = [];
+  const pushUrl = (url: string, variant?: string) => {
+    const clean = url.trim();
+    if (!clean || list.some((x) => x.url === clean)) return;
+    list.push({ url: clean, ...(variant?.trim() ? { variant: variant.trim() } : {}) });
+  };
+
+  if (Array.isArray(item.images)) {
+    for (const entry of item.images) {
+      if (typeof entry === "string") pushUrl(entry);
+      else pushUrl(entry.url, entry.variant);
+    }
+  }
+  if (Array.isArray(item.imageUrls)) {
+    for (const url of item.imageUrls) {
+      pushUrl(url);
+    }
+  }
+  if (typeof item.imageUrl === "string" && item.imageUrl.trim()) {
+    pushUrl(item.imageUrl);
+  }
+
+  return {
+    imageUrl: list[0]?.url ?? null,
+    images: list,
+  };
+}
 
 const syncPayloadSchema = z
   .object({
@@ -143,73 +192,91 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  await prisma.$transaction(async (tx) => {
-    for (const p of products) {
-      const images = p.imageUrl ? [{ url: p.imageUrl }] : undefined;
-      await tx.product.upsert({
-        where: { workspaceId_externalId: { workspaceId, externalId: p.externalId } },
-        create: {
-          workspaceId,
-          externalId: p.externalId,
-          title: p.title,
-          price: p.price,
-          stock: p.stock,
-          category: p.category ?? null,
-          description: p.description ?? null,
-          variants: p.variants ?? null,
-          imageUrl: p.imageUrl ?? null,
-          ...(images ? { images } : {}),
-          isActive: p.isActive,
-        },
-        update: {
-          title: p.title,
-          price: p.price,
-          stock: p.stock,
-          ...(p.category !== undefined ? { category: p.category } : {}),
-          ...(p.description !== undefined ? { description: p.description } : {}),
-          ...(p.variants !== undefined ? { variants: p.variants } : {}),
-          ...(p.imageUrl !== undefined ? { imageUrl: p.imageUrl, images: p.imageUrl ? [{ url: p.imageUrl }] : [] } : {}),
-          isActive: p.isActive,
-        },
-      });
-    }
+  // Deduplicate within the batch by externalId (last item wins) so parallel upserts never collide.
+  const uniqueProducts = Array.from(new Map(products.map((p) => [p.externalId, p])).values());
+  const uniqueServices = Array.from(new Map(services.map((s) => [s.externalId, s])).values());
 
-    for (const s of services) {
-      const images = s.imageUrl ? [{ url: s.imageUrl }] : undefined;
-      await tx.service.upsert({
-        where: { workspaceId_externalId: { workspaceId, externalId: s.externalId } },
-        create: {
-          workspaceId,
-          externalId: s.externalId,
-          title: s.title,
-          price: s.price,
-          duration: s.duration ?? null,
-          category: s.category ?? null,
-          description: s.description ?? null,
-          packages: s.packages ?? null,
-          imageUrl: s.imageUrl ?? null,
-          ...(images ? { images } : {}),
-          isActive: s.isActive,
-        },
-        update: {
-          title: s.title,
-          price: s.price,
-          ...(s.duration !== undefined ? { duration: s.duration } : {}),
-          ...(s.category !== undefined ? { category: s.category } : {}),
-          ...(s.description !== undefined ? { description: s.description } : {}),
-          ...(s.packages !== undefined ? { packages: s.packages } : {}),
-          ...(s.imageUrl !== undefined ? { imageUrl: s.imageUrl, images: s.imageUrl ? [{ url: s.imageUrl }] : [] } : {}),
-          isActive: s.isActive,
-        },
-      });
-    }
-  });
+  const CHUNK_SIZE = 25;
+  await prisma.$transaction(
+    async (tx) => {
+      for (let i = 0; i < uniqueProducts.length; i += CHUNK_SIZE) {
+        const chunk = uniqueProducts.slice(i, i + CHUNK_SIZE);
+        await Promise.all(
+          chunk.map((p) => {
+            const resolved = resolveSyncImages(p);
+            return tx.product.upsert({
+              where: { workspaceId_externalId: { workspaceId, externalId: p.externalId } },
+              create: {
+                workspaceId,
+                externalId: p.externalId,
+                title: p.title,
+                price: p.price,
+                stock: p.stock,
+                category: p.category ?? null,
+                description: p.description ?? null,
+                variants: p.variants ?? null,
+                imageUrl: resolved?.imageUrl ?? null,
+                ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+                isActive: p.isActive,
+              },
+              update: {
+                title: p.title,
+                price: p.price,
+                stock: p.stock,
+                ...(p.category !== undefined ? { category: p.category } : {}),
+                ...(p.description !== undefined ? { description: p.description } : {}),
+                ...(p.variants !== undefined ? { variants: p.variants } : {}),
+                ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+                isActive: p.isActive,
+              },
+            });
+          }),
+        );
+      }
+
+      for (let i = 0; i < uniqueServices.length; i += CHUNK_SIZE) {
+        const chunk = uniqueServices.slice(i, i + CHUNK_SIZE);
+        await Promise.all(
+          chunk.map((s) => {
+            const resolved = resolveSyncImages(s);
+            return tx.service.upsert({
+              where: { workspaceId_externalId: { workspaceId, externalId: s.externalId } },
+              create: {
+                workspaceId,
+                externalId: s.externalId,
+                title: s.title,
+                price: s.price,
+                duration: s.duration ?? null,
+                category: s.category ?? null,
+                description: s.description ?? null,
+                packages: s.packages ?? null,
+                imageUrl: resolved?.imageUrl ?? null,
+                ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+                isActive: s.isActive,
+              },
+              update: {
+                title: s.title,
+                price: s.price,
+                ...(s.duration !== undefined ? { duration: s.duration } : {}),
+                ...(s.category !== undefined ? { category: s.category } : {}),
+                ...(s.description !== undefined ? { description: s.description } : {}),
+                ...(s.packages !== undefined ? { packages: s.packages } : {}),
+                ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+                isActive: s.isActive,
+              },
+            });
+          }),
+        );
+      }
+    },
+    { maxWait: 10_000, timeout: 25_000 },
+  );
 
   return NextResponse.json({
     ok: true,
     synced: {
-      products: products.length,
-      services: services.length,
+      products: uniqueProducts.length,
+      services: uniqueServices.length,
     },
   });
 }

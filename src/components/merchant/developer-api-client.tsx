@@ -73,6 +73,9 @@ export function DeveloperApiClient({
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyItem | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exampleScope, setExampleScope] = useState<"products" | "services" | "both">(
+    businessType === "BOTH" ? "both" : businessType === "SERVICE_BUSINESS" ? "services" : "products",
+  );
 
   const activeKeys = keys.filter((k) => !k.revokedAt);
   const cleanBase = baseUrl.replace(/\/$/, "");
@@ -131,9 +134,12 @@ export function DeveloperApiClient({
     }
   };
 
+  const includeExampleProducts = exampleScope === "products" || exampleScope === "both";
+  const includeExampleServices = exampleScope === "services" || exampleScope === "both";
+
   const samplePayload = JSON.stringify(
     {
-      ...(showProducts
+      ...(includeExampleProducts
         ? {
             products: [
               {
@@ -144,13 +150,16 @@ export function DeveloperApiClient({
                 category: "Winter",
                 description: "100% cotton fleece hoodie, soft & warm.",
                 variants: "Sizes: M, L, XL | Colors: Black, Navy",
-                imageUrl: "https://yourstore.com/images/hoodie.jpg",
+                imageUrls: [
+                  "https://yourstore.com/images/hoodie-1.jpg",
+                  "https://yourstore.com/images/hoodie-2.jpg",
+                ],
                 isActive: true,
               },
             ],
           }
         : {}),
-      ...(showServices
+      ...(includeExampleServices
         ? {
             services: [
               {
@@ -161,7 +170,10 @@ export function DeveloperApiClient({
                 category: "Home Service",
                 description: "Complete split AC cleaning and gas pressure check.",
                 packages: "Basic: 800 | Deep Clean: 1200",
-                imageUrl: "https://yourstore.com/images/ac-service.jpg",
+                imageUrls: [
+                  "https://yourstore.com/images/ac-service-1.jpg",
+                  "https://yourstore.com/images/ac-service-2.jpg",
+                ],
                 isActive: true,
               },
             ],
@@ -207,7 +219,7 @@ curl_close($ch);`;
   const deleteSnippet = `curl -X DELETE "${syncEndpoint}" \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
-  -d '{"type": "${showProducts ? "product" : "service"}", "externalIds": ["${showProducts ? "prod-101" : "srv-201"}"]}'`;
+  -d '{"type": "${exampleScope === "services" ? "service" : "product"}", "externalIds": ["${exampleScope === "services" ? "srv-201" : "prod-101"}"]}'`;
 
   return (
     <div className="space-y-6">
@@ -450,10 +462,42 @@ curl_close($ch);`;
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-              {bn ? "কোড উদাহরণ (Code Examples)" : "Code Examples"}
-            </Label>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs uppercase tracking-wide text-muted-foreground">
+                {bn ? "কোড উদাহরণ (Code Examples)" : "Code Examples"}
+              </Label>
+              <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0b0d14] p-0.5 text-xs">
+                {(
+                  [
+                    { id: "products", label: bn ? "প্রোডাক্ট" : "Products" },
+                    { id: "services", label: bn ? "সার্ভিস" : "Services" },
+                    { id: "both", label: bn ? "প্রোডাক্ট + সার্ভিস" : "Both" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setExampleScope(opt.id)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      exampleScope === opt.id
+                        ? "bg-white/10 text-white"
+                        : "text-muted-foreground hover:text-slate-200"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {((businessType === "PRODUCT_STORE" && exampleScope !== "products") ||
+              (businessType === "SERVICE_BUSINESS" && exampleScope !== "services")) && (
+              <p className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                {bn
+                  ? "টিপস: আপনার বিজনেস সেটিংস থেকে Business Type পরিবর্তন করে 'Service Business' বা 'Both (Product + Service)' সিলেক্ট করলে এই পেলোড সিঙ্ক করতে পারবেন।"
+                  : "Tip: Switch Business Type in Business Settings to 'Service Business' or 'Both (Product + Service)' to sync this payload."}
+              </p>
+            )}
             <Tabs defaultValue="node">
               <TabsList>
                 <TabsTrigger value="node">Node.js / Next.js</TabsTrigger>
@@ -509,6 +553,21 @@ curl_close($ch);`;
                 {bn
                   ? "দাম (price) ও স্টক (stock) পূর্ণসংখ্যায় (integer) পাঠাতে হবে।"
                   : "Price and stock must be non-negative integers."}
+              </li>
+              <li>
+                {bn
+                  ? "একটি ছবির জন্য imageUrl এবং একাধিক ছবির জন্য imageUrls (সর্বোচ্চ ১০টি URL অ্যারে) অথবা variant-সহ images: [{ url, variant }] ব্যবহার করা যাবে।"
+                  : "Use imageUrl for a single image, imageUrls (up to 10 URLs) for multiple images, or images: [{ url, variant }] for variant-tagged images."}
+              </li>
+              <li>
+                {bn
+                  ? "শুধু প্রোডাক্ট, শুধু সার্ভিস, অথবা Business Type 'Both' হলে একই রিকোয়েস্টে products ও services দুটোই পাঠানো যাবে।"
+                  : "Send products, services, or both in the same request when your workspace Business Type is set to Both."}
+              </li>
+              <li>
+                {bn
+                  ? "ওয়েবসাইটে কোনো ১টি প্রোডাক্ট বা সার্ভিস এডিট করলে সব ডেটা না পাঠিয়ে শুধু সেই ১টি আইটেমই background/async-এ পাঠান — এতে ওয়েবসাইটের সেভ স্পিড একদমই ধীর হবে না।"
+                  : "When editing a single product or service on your website, send only that edited item asynchronously in the background rather than re-sending the entire catalog."}
               </li>
               <li>
                 {bn

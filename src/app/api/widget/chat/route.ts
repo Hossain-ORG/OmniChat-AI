@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   }
   const parsed = widgetPostSchema.safeParse(body);
   if (!parsed.success) return validationError(parsed.error.issues);
-  const { workspacePublicKey, visitorId, message, visitorName } = parsed.data;
+  const { workspacePublicKey, visitorId, message, visitorName, pageUrl, pageTitle, pageProductId } = parsed.data;
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const limit = rateLimit(`widget:${workspacePublicKey}:${visitorId}:${ip}`, 12, 60_000);
@@ -71,6 +71,9 @@ export async function POST(req: NextRequest) {
     externalUserId: visitorId,
     text: message,
     customerName: visitorName ?? null,
+    pageUrl,
+    pageTitle,
+    pageProductId,
     isSandbox,
     creditNote: isSandbox ? "AI test chat (Sandbox)" : "AI reply",
   });

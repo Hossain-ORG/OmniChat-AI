@@ -24,6 +24,9 @@ export interface InboundMessageInput {
   stickerUrls?: string[];
   audioUrls?: string[];
   postbackProductId?: string;
+  pageUrl?: string;
+  pageTitle?: string;
+  pageProductId?: string;
   externalMessageId?: string | null;
   customerName?: string | null;
   customerAvatar?: string | null;
@@ -165,6 +168,9 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       conversationId: conversation.id,
       imageUrls: input.imageUrls,
       postbackProductId: input.postbackProductId,
+      pageUrl: input.pageUrl,
+      pageTitle: input.pageTitle,
+      pageProductId: input.pageProductId,
     });
 
     let externalId: string | null = null;

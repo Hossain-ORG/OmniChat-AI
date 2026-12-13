@@ -185,10 +185,18 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     typing.style.display = "block";
     scrollToBottom();
 
+    var pageProductId = (script.getAttribute("data-product-id") || window.OmniChatPageProductId || "").toString().trim().slice(0, 120);
     fetch(apiBase + "/api/widget/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspacePublicKey: key, visitorId: visitorId, message: text, pageUrl: window.location.href })
+      body: JSON.stringify({
+        workspacePublicKey: key,
+        visitorId: visitorId,
+        message: text,
+        pageUrl: window.location.href,
+        pageTitle: (document.title || "").slice(0, 200),
+        pageProductId: pageProductId || undefined
+      })
     })
       .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
       .then(function (result) {

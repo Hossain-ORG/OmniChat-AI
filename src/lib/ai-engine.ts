@@ -23,6 +23,9 @@ export interface AiEngineInput {
   conversationId: string;
   imageUrls?: string[];
   postbackProductId?: string;
+  pageUrl?: string;
+  pageTitle?: string;
+  pageProductId?: string;
 }
 
 export interface AiEngineResult {
@@ -239,6 +242,29 @@ export const AI_TOOLS: ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "searchCatalog",
+      description:
+        "Search all active products and services in the store database by keyword, title, category, variant, or externalId. Always call this when a customer asks about an item not visible in the preloaded catalog list.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "Search keyword, product/service name, category, or externalId",
+          },
+          type: {
+            type: "string",
+            enum: ["all", "product", "service"],
+            description: "Filter by product, service, or all (default: all)",
+          },
+        },
+        required: ["query"],
+      },
+    },
+  },
 ];
 
 function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
@@ -248,6 +274,7 @@ function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
     const name = tool.type === "function" ? tool.function.name : "";
     if (name === "createOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
     if (name === "createBooking" || name === "showServiceCards" || name === "sendServicePhotos") return hasServices;
+    if (name === "searchCatalog") return hasProducts || hasServices;
     return true;
   });
 }
@@ -387,8 +414,14 @@ export function buildSystemPrompt(params: {
   customerName: string | null;
   recentOrders: Array<Order & { items: OrderItem[] }>;
   shouldWelcome?: boolean;
+  pageContext?: {
+    pageUrl?: string;
+    pageTitle?: string;
+    matchedProducts: Product[];
+    matchedServices: Service[];
+  };
 }): string {
-  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, shouldWelcome = true } = params;
+  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, shouldWelcome = true, pageContext } = params;
   const isCreator = ws.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH");
   const hasServices = !isCreator && (ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH");
@@ -447,6 +480,11 @@ export function buildSystemPrompt(params: {
           "",
           "## Product catalog (the ONLY physical products you can sell; prices are fixed)",
           catalog,
+          ...(products.length >= MAX_PRODUCTS_IN_PROMPT
+            ? [
+                "NOTE: Only the top 150 products are preloaded above. If a customer asks about any product not listed above, ALWAYS call `searchCatalog` before saying it is unavailable.",
+              ]
+            : []),
         ]
       : []),
     ...(hasServices
@@ -454,6 +492,32 @@ export function buildSystemPrompt(params: {
           "",
           "## Service catalog (the ONLY services you can offer & book; fees are fixed)",
           serviceCatalog,
+          ...(services.length >= MAX_PRODUCTS_IN_PROMPT
+            ? [
+                "NOTE: Only the top 150 services are preloaded above. If a customer asks about any service not listed above, ALWAYS call `searchCatalog` before saying it is unavailable.",
+              ]
+            : []),
+        ]
+      : []),
+    ...(pageContext && (pageContext.pageUrl || pageContext.pageTitle || pageContext.matchedProducts.length > 0 || pageContext.matchedServices.length > 0)
+      ? [
+          "",
+          "## CURRENT WEBSITE PAGE CONTEXT",
+          ...(pageContext.pageUrl ? [`- Customer is currently viewing URL: ${pageContext.pageUrl}`] : []),
+          ...(pageContext.pageTitle ? [`- Page Title: ${pageContext.pageTitle}`] : []),
+          ...(pageContext.matchedProducts.length > 0
+            ? [
+                "- Matched product(s) on this page:",
+                ...pageContext.matchedProducts.map((p) => formatProduct(p, ws.currency)),
+              ]
+            : []),
+          ...(pageContext.matchedServices.length > 0
+            ? [
+                "- Matched service(s) on this page:",
+                ...pageContext.matchedServices.map((s) => formatService(s, ws.currency)),
+              ]
+            : []),
+          "- IMPORTANT: If the customer asks a context-dependent question like 'price koto?', 'eta ache?', 'details den', 'how much is this?' without naming a product/service, answer specifically about the matched item on this page (or call `searchCatalog` with the page title/URL keywords if no item is matched yet).",
         ]
       : []),
     ...(isCreator && creatorResources.length > 0
@@ -647,6 +711,112 @@ async function createCompletionWithRetry(
   }
 }
 
+const GENERIC_URL_SEGMENTS = new Set([
+  "product",
+  "products",
+  "service",
+  "services",
+  "item",
+  "items",
+  "shop",
+  "store",
+  "category",
+  "categories",
+  "detail",
+  "details",
+  "p",
+  "s",
+  "en",
+  "bn",
+  "www",
+]);
+
+function extractPageSearchHints(pageUrl?: string, pageTitle?: string, pageProductId?: string) {
+  const exactIds: string[] = [];
+  const phrases: string[] = [];
+
+  if (pageProductId?.trim()) exactIds.push(pageProductId.trim());
+
+  if (pageUrl) {
+    try {
+      const parsed = new URL(pageUrl);
+      for (const param of ["id", "product", "productId", "service", "serviceId", "sku", "slug"]) {
+        const val = parsed.searchParams.get(param)?.trim();
+        if (val) {
+          exactIds.push(val);
+          phrases.push(val.replace(/[-_]+/g, " ").trim());
+        }
+      }
+      const segments = parsed.pathname
+        .split("/")
+        .map((s) => decodeURIComponent(s).trim())
+        .filter((s) => s.length >= 2 && !GENERIC_URL_SEGMENTS.has(s.toLowerCase()));
+      const last = segments[segments.length - 1];
+      if (last) {
+        const cleanSlug = last.replace(/\.[a-z0-9]+$/i, "");
+        exactIds.push(cleanSlug);
+        const spaced = cleanSlug.replace(/[-_]+/g, " ").trim();
+        if (spaced.length >= 3) phrases.push(spaced);
+      }
+    } catch {
+      // Ignore malformed URL
+    }
+  }
+
+  if (pageTitle?.trim()) {
+    const primaryTitle = pageTitle.split(/\s+[|\-–—:]\s+/)[0]?.trim();
+    if (primaryTitle && primaryTitle.length >= 3) {
+      phrases.push(primaryTitle);
+    }
+  }
+
+  return {
+    exactIds: [...new Set(exactIds)].slice(0, 4),
+    phrases: [...new Set(phrases)].slice(0, 4),
+  };
+}
+
+async function findPageContextItems(params: {
+  workspaceId: string;
+  pageUrl?: string;
+  pageTitle?: string;
+  pageProductId?: string;
+  hasProducts: boolean;
+  hasServices: boolean;
+}): Promise<{ matchedProducts: Product[]; matchedServices: Service[] }> {
+  const { workspaceId, pageUrl, pageTitle, pageProductId, hasProducts, hasServices } = params;
+  if (!pageUrl && !pageTitle && !pageProductId) {
+    return { matchedProducts: [], matchedServices: [] };
+  }
+  const { exactIds, phrases } = extractPageSearchHints(pageUrl, pageTitle, pageProductId);
+  if (exactIds.length === 0 && phrases.length === 0) {
+    return { matchedProducts: [], matchedServices: [] };
+  }
+
+  const orConditions = [
+    ...exactIds.map((id) => ({ externalId: { equals: id, mode: "insensitive" as const } })),
+    ...exactIds.map((id) => ({ id })),
+    ...phrases.map((q) => ({ title: { contains: q, mode: "insensitive" as const } })),
+  ];
+
+  const [matchedProducts, matchedServices] = await Promise.all([
+    hasProducts
+      ? prisma.product.findMany({
+          where: { workspaceId, isActive: true, OR: orConditions },
+          take: 3,
+        })
+      : Promise.resolve([]),
+    hasServices
+      ? prisma.service.findMany({
+          where: { workspaceId, isActive: true, OR: orConditions },
+          take: 3,
+        })
+      : Promise.resolve([]),
+  ]);
+
+  return { matchedProducts, matchedServices };
+}
+
 export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult> {
   const conversation = await prisma.conversation.findFirstOrThrow({
     where: { id: input.conversationId, workspaceId: input.workspaceId },
@@ -657,7 +827,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
   const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
 
-  const [products, services, creatorResources, recentMessagesDesc, recentOrders] = await Promise.all([
+  const [preloadedProducts, preloadedServices, pageMatches, creatorResources, recentMessagesDesc, recentOrders] = await Promise.all([
     hasProducts
       ? prisma.product.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -672,6 +842,14 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           take: MAX_PRODUCTS_IN_PROMPT,
         })
       : Promise.resolve([]),
+    findPageContextItems({
+      workspaceId: workspace.id,
+      pageUrl: input.pageUrl,
+      pageTitle: input.pageTitle,
+      pageProductId: input.pageProductId,
+      hasProducts,
+      hasServices,
+    }),
     isCreator
       ? prisma.creatorPostResource.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -692,6 +870,15 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       include: { items: true },
     }),
   ]);
+
+  const products: Product[] = [
+    ...pageMatches.matchedProducts,
+    ...preloadedProducts.filter((p) => !pageMatches.matchedProducts.some((m) => m.id === p.id)),
+  ];
+  const services: Service[] = [
+    ...pageMatches.matchedServices,
+    ...preloadedServices.filter((s) => !pageMatches.matchedServices.some((m) => m.id === s.id)),
+  ];
 
   const lastReplyMsg = recentMessagesDesc.find((m) => m.role === "AI" || m.role === "AGENT");
   const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
@@ -729,6 +916,15 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         customerName: conversation.customerName,
         recentOrders: isCreator ? [] : recentOrders,
         shouldWelcome,
+        pageContext:
+          input.pageUrl || input.pageTitle || pageMatches.matchedProducts.length > 0 || pageMatches.matchedServices.length > 0
+            ? {
+                pageUrl: input.pageUrl,
+                pageTitle: input.pageTitle,
+                matchedProducts: pageMatches.matchedProducts,
+                matchedServices: pageMatches.matchedServices,
+              }
+            : undefined,
       }),
     },
     ...toChatHistory(filteredRecentMessages.reverse(), input.imageUrls, input.postbackProductId, products, services),
@@ -1000,6 +1196,90 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
               : [];
           quickReplies = rawOpts.map((o) => o.trim().slice(0, 20)).filter(Boolean).slice(0, 5);
           result = { ok: true, count: quickReplies.length };
+          break;
+        }
+        case "searchCatalog": {
+          const q =
+            args && typeof args === "object" && "query" in args && typeof (args as { query?: unknown }).query === "string"
+              ? (args as { query: string }).query.trim()
+              : "";
+          const searchType =
+            args && typeof args === "object" && "type" in args && typeof (args as { type?: unknown }).type === "string"
+              ? (args as { type: string }).type
+              : "all";
+
+          if (!q) {
+            result = { ok: false, error: "Provide a non-empty search query." };
+            break;
+          }
+
+          const [foundProducts, foundServices] = await Promise.all([
+            hasProducts && searchType !== "service"
+              ? prisma.product.findMany({
+                  where: {
+                    workspaceId: workspace.id,
+                    isActive: true,
+                    OR: [
+                      { title: { contains: q, mode: "insensitive" } },
+                      { category: { contains: q, mode: "insensitive" } },
+                      { variants: { contains: q, mode: "insensitive" } },
+                      { description: { contains: q, mode: "insensitive" } },
+                      { externalId: { contains: q, mode: "insensitive" } },
+                    ],
+                  },
+                  take: 12,
+                })
+              : Promise.resolve([]),
+            hasServices && searchType !== "product"
+              ? prisma.service.findMany({
+                  where: {
+                    workspaceId: workspace.id,
+                    isActive: true,
+                    OR: [
+                      { title: { contains: q, mode: "insensitive" } },
+                      { category: { contains: q, mode: "insensitive" } },
+                      { packages: { contains: q, mode: "insensitive" } },
+                      { description: { contains: q, mode: "insensitive" } },
+                      { externalId: { contains: q, mode: "insensitive" } },
+                    ],
+                  },
+                  take: 12,
+                })
+              : Promise.resolve([]),
+          ]);
+
+          for (const p of foundProducts) {
+            if (!products.some((existing) => existing.id === p.id)) products.push(p);
+          }
+          for (const s of foundServices) {
+            if (!services.some((existing) => existing.id === s.id)) services.push(s);
+          }
+
+          result = {
+            ok: true,
+            products: foundProducts.map((p) => ({
+              id: p.id,
+              externalId: p.externalId,
+              title: p.title,
+              price: p.price,
+              stock: p.stock,
+              category: p.category,
+              variants: p.variants,
+              description: p.description,
+              imageUrl: p.imageUrl,
+            })),
+            services: foundServices.map((s) => ({
+              id: s.id,
+              externalId: s.externalId,
+              title: s.title,
+              price: s.price,
+              duration: s.duration,
+              category: s.category,
+              packages: s.packages,
+              description: s.description,
+              imageUrl: s.imageUrl,
+            })),
+          };
           break;
         }
         default:
