@@ -520,6 +520,7 @@ model CreditTopupRequest {
   adminNote     String?
   reviewedById  String?
   reviewedAt    DateTime?
+  seenByUser    Boolean            @default(true)
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 

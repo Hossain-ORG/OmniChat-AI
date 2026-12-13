@@ -62,7 +62,7 @@ interface NavItem {
   key: NavKey;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport";
+  badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport";
   /** Optional business-type visibility gate for merchant nav items. */
   scope?: "products" | "services" | "creator" | "business";
   /** Gradient for the active icon chip. */
@@ -91,7 +91,7 @@ const MERCHANT_NAV: NavSection[] = [
   {
     key: "sectionBilling",
     items: [
-      { href: "/dashboard/topup", key: "topup", icon: Wallet, tint: "from-[#10b981] to-[#0ea5e9]" },
+      { href: "/dashboard/topup", key: "topup", icon: Wallet, badgeKey: "unseenTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/dashboard/credits", key: "credits", icon: Coins, tint: "from-[#f59e0b] to-[#ff4f8b]" },
     ],
   },
@@ -172,6 +172,7 @@ interface AppShellProps {
   unseenBookings?: number;
   unrepliedComments?: number;
   unreadAnnouncements?: number;
+  unseenTopups?: number;
   pendingTopups?: number;
   pendingSupport?: number;
   lang: Lang;
@@ -186,6 +187,7 @@ function NavLinks({
   unseenBookings,
   unrepliedComments,
   unreadAnnouncements,
+  unseenTopups,
   pendingTopups,
   pendingSupport,
   t,
@@ -199,6 +201,7 @@ function NavLinks({
   unseenBookings: number;
   unrepliedComments: number;
   unreadAnnouncements: number;
+  unseenTopups: number;
   pendingTopups: number;
   pendingSupport: number;
   t: Dict;
@@ -273,6 +276,11 @@ function NavLinks({
                   {item.badgeKey === "unreadAnnouncements" && unreadAnnouncements > 0 && (
                     <span className="rounded-full bg-gradient-to-r from-[#0ea5e9] to-[#8b5cff] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                       {localDigits(unreadAnnouncements > 99 ? "99+" : unreadAnnouncements, lang)}
+                    </span>
+                  )}
+                  {item.badgeKey === "unseenTopups" && unseenTopups > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#10b981] to-[#0ea5e9] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(unseenTopups > 99 ? "99+" : unseenTopups, lang)}
                     </span>
                   )}
                   {item.badgeKey === "pendingTopups" && pendingTopups > 0 && (
@@ -367,7 +375,7 @@ function SupportContactMenu({ contact, lang }: { contact: ShellSupportContact; l
   );
 }
 
-function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, unseenTopups = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -379,7 +387,7 @@ function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenB
         )}
       </div>
 
-      <NavLinks sections={sections} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
+      <NavLinks sections={sections} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
 
       <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
         <LanguageToggle lang={lang} />
@@ -551,13 +559,14 @@ function TopBar(
     onUnseenBookingsChange?: (count: number) => void;
     onUnrepliedCommentsChange?: (count: number) => void;
     onUnreadAnnouncementsChange?: (count: number) => void;
+    onUnseenTopupsChange?: (count: number) => void;
     onPendingTopupsChange?: (count: number) => void;
     onPendingSupportChange?: (count: number) => void;
     onAiOrderCreated?: () => void;
     onAiBookingCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, supportContact, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated, onAiBookingCreated } = props;
+  const { variant, user, workspace, supportContact, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onUnseenTopupsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated, onAiBookingCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -598,6 +607,7 @@ function TopBar(
               onUnseenBookingsChange={onUnseenBookingsChange}
               onUnrepliedCommentsChange={onUnrepliedCommentsChange}
               onUnreadAnnouncementsChange={onUnreadAnnouncementsChange}
+              onUnseenTopupsChange={onUnseenTopupsChange}
               onAiOrderCreated={onAiOrderCreated}
               onAiBookingCreated={onAiBookingCreated}
             />
@@ -617,12 +627,14 @@ export function AppShell(props: AppShellProps) {
   const onBookingsPage = pathname === "/dashboard/bookings" || pathname.startsWith("/dashboard/bookings/");
   const onCommentsPage = pathname === "/dashboard/comments" || pathname.startsWith("/dashboard/comments/");
   const onAnnouncementsPage = pathname === "/dashboard/announcements" || pathname.startsWith("/dashboard/announcements/");
+  const onTopupPage = pathname === "/dashboard/topup" || pathname.startsWith("/dashboard/topup/");
   const [open, setOpen] = useState(false);
   const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
   const [liveUnseenOrders, setLiveUnseenOrders] = useState(props.unseenOrders ?? 0);
   const [liveUnseenBookings, setLiveUnseenBookings] = useState(props.unseenBookings ?? 0);
   const [liveUnrepliedComments, setLiveUnrepliedComments] = useState(props.unrepliedComments ?? 0);
   const [liveUnreadAnnouncements, setLiveUnreadAnnouncements] = useState(props.unreadAnnouncements ?? 0);
+  const [liveUnseenTopups, setLiveUnseenTopups] = useState(props.unseenTopups ?? 0);
   const [livePendingTopups, setLivePendingTopups] = useState(props.pendingTopups ?? 0);
   const [livePendingSupport, setLivePendingSupport] = useState(props.pendingSupport ?? 0);
   useEffect(() => {
@@ -634,6 +646,9 @@ export function AppShell(props: AppShellProps) {
   useEffect(() => {
     setLiveUnreadAnnouncements(props.unreadAnnouncements ?? 0);
   }, [props.unreadAnnouncements]);
+  useEffect(() => {
+    setLiveUnseenTopups(props.unseenTopups ?? 0);
+  }, [props.unseenTopups]);
   useEffect(() => {
     setLivePendingTopups(props.pendingTopups ?? 0);
   }, [props.pendingTopups]);
@@ -652,12 +667,16 @@ export function AppShell(props: AppShellProps) {
   useEffect(() => {
     if (onAnnouncementsPage) setLiveUnreadAnnouncements(0);
   }, [onAnnouncementsPage]);
+  useEffect(() => {
+    if (onTopupPage) setLiveUnseenTopups(0);
+  }, [onTopupPage]);
   const t = DICTS[props.lang];
   const effectiveUnread = liveUnread;
   const effectiveUnseenOrders = onOrdersPage ? 0 : liveUnseenOrders;
   const effectiveUnseenBookings = onBookingsPage ? 0 : liveUnseenBookings;
   const effectiveUnrepliedComments = onCommentsPage ? 0 : liveUnrepliedComments;
   const effectiveUnreadAnnouncements = onAnnouncementsPage ? 0 : liveUnreadAnnouncements;
+  const effectiveUnseenTopups = onTopupPage ? 0 : liveUnseenTopups;
   const menu = (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -673,7 +692,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -681,7 +700,7 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} />
       </aside>
       <div className="min-w-0 flex-1">
         <TopBar
@@ -692,6 +711,7 @@ export function AppShell(props: AppShellProps) {
           onUnseenBookingsChange={(count) => setLiveUnseenBookings(onBookingsPage ? 0 : count)}
           onUnrepliedCommentsChange={(count) => setLiveUnrepliedComments(onCommentsPage ? 0 : count)}
           onUnreadAnnouncementsChange={(count) => setLiveUnreadAnnouncements(onAnnouncementsPage ? 0 : count)}
+          onUnseenTopupsChange={(count) => setLiveUnseenTopups(onTopupPage ? 0 : count)}
           onPendingTopupsChange={setLivePendingTopups}
           onPendingSupportChange={setLivePendingSupport}
           onAiOrderCreated={() => {

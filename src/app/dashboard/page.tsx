@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, Bot, Coins, MessageSquareText, MessagesSquare, ReceiptText, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, Bot, CalendarCheck2, Coins, MessageSquareText, MessagesSquare, ReceiptText, Sparkles, Wallet } from "lucide-react";
 import type { ChannelType } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
-import { dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
+import { dailyBookings, dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
+import { BookingStatusBadge } from "@/components/merchant/booking-row-actions";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { SetupChecklist } from "@/components/merchant/setup-checklist";
 import { SandboxChat } from "@/components/merchant/sandbox-chat";
@@ -33,6 +34,9 @@ export default async function OverviewPage() {
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const wsId = workspace.id;
   const isCreator = workspace.businessType === "CONTENT_CREATOR";
+  const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
+  const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
+  const isBoth = hasProducts && hasServices;
   const bn = lang === "bn";
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
@@ -42,30 +46,62 @@ export default async function OverviewPage() {
     conversations,
     ordersCount,
     revenue,
+    bookingsCount,
+    bookingRevenue,
     messages7d,
     recentOrders,
+    recentBookings,
     channelBreakdown,
+    bookingChannelBreakdown,
     creditsUsed,
     msgSeries,
     orderSeries,
+    bookingSeries,
     commentSeries,
     activeProductsCount,
+    activeServicesCount,
     metaChannelsCount,
     creatorResources,
   ] = await Promise.all([
     prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] } } }),
     prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
     prisma.conversation.count({ where: { workspaceId: wsId } }),
-    isCreator ? Promise.resolve(0) : prisma.order.count({ where: { workspaceId: wsId } }),
-    isCreator ? Promise.resolve({ _sum: { total: 0 } }) : prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } }),
+    hasProducts ? prisma.order.count({ where: { workspaceId: wsId } }) : Promise.resolve(0),
+    hasProducts
+      ? prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } })
+      : Promise.resolve({ _sum: { total: 0 } }),
+    hasServices ? prisma.booking.count({ where: { workspaceId: wsId, isTest: false } }) : Promise.resolve(0),
+    hasServices
+      ? prisma.booking.aggregate({
+          where: { workspaceId: wsId, isTest: false, status: { in: ["CONFIRMED", "COMPLETED"] } },
+          _sum: { price: true },
+        })
+      : Promise.resolve({ _sum: { price: 0 } }),
     prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", createdAt: { gte: since7d } } }),
-    isCreator ? Promise.resolve([]) : prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } }),
-    isCreator ? Promise.resolve([]) : prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } }),
+    hasProducts
+      ? prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } })
+      : Promise.resolve([]),
+    hasServices
+      ? prisma.booking.findMany({
+          where: { workspaceId: wsId, isTest: false },
+          orderBy: { createdAt: "desc" },
+          take: 6,
+          include: { service: { select: { title: true } } },
+        })
+      : Promise.resolve([]),
+    hasProducts
+      ? prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } })
+      : Promise.resolve([]),
+    hasServices
+      ? prisma.booking.groupBy({ by: ["channelType"], where: { workspaceId: wsId, isTest: false }, _count: { _all: true } })
+      : Promise.resolve([]),
     prisma.creditTransaction.aggregate({ where: { workspaceId: wsId, type: "USAGE" }, _sum: { amount: true } }),
     dailyMessages(wsId),
-    dailyOrders(wsId),
+    hasProducts ? dailyOrders(wsId) : Promise.resolve({ days: [], orders: [] as number[] }),
+    hasServices ? dailyBookings(wsId) : Promise.resolve({ days: [], bookings: [] as number[] }),
     dailyComments(wsId),
-    isCreator ? Promise.resolve(0) : prisma.product.count({ where: { workspaceId: wsId, isActive: true } }),
+    hasProducts ? prisma.product.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
+    hasServices ? prisma.service.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
     prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
     isCreator
       ? prisma.creatorPostResource.findMany({
@@ -78,11 +114,19 @@ export default async function OverviewPage() {
   const creatorSentTotal = creatorResources.reduce((sum, r) => sum + r.sentCount, 0);
   const credits = totalCredits(workspace);
   const channels: ChannelType[] = ["MESSENGER", "INSTAGRAM"];
-  const metaOrders = channels.reduce((sum, c) => sum + (channelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0), 0);
+  const channelCountFor = (c: ChannelType) =>
+    (channelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0) +
+    (bookingChannelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0);
+  const metaOrders = channels.reduce((sum, c) => sum + channelCountFor(c), 0);
   const comments14 = commentSeries.comments.reduce((a, b) => a + b, 0);
-  const hasProducts = activeProductsCount > 0;
+  const hasCatalogItems = isCreator
+    ? creatorResources.length > 0
+    : activeProductsCount > 0 || activeServicesCount > 0;
   const hasBusinessInfo = Boolean(workspace.businessDescription || workspace.paymentPolicy || workspace.supportPhone);
   const hasChannel = metaChannelsCount > 0 || conversations > 0;
+  const orderRev = revenue._sum.total ?? 0;
+  const bookingRev = bookingRevenue._sum.price ?? 0;
+  const combinedRev = orderRev + bookingRev;
 
   return (
     <div className="animate-fade-up">
@@ -93,7 +137,7 @@ export default async function OverviewPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SetupChecklist
-              hasProducts={hasProducts}
+              hasProducts={hasCatalogItems}
               hasBusinessInfo={hasBusinessInfo}
               hasChannel={hasChannel}
               publicKey={workspace.publicKey}
@@ -120,16 +164,46 @@ export default async function OverviewPage() {
         <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />
         <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />
         <StatCard
-          label={isCreator ? (bn ? "পোস্ট রিসোর্স" : "Post Resources") : o.orders}
-          value={n(isCreator ? creatorResources.length : ordersCount)}
+          label={
+            isCreator
+              ? bn
+                ? "পোস্ট রিসোর্স"
+                : "Post Resources"
+              : isBoth
+                ? bn
+                  ? "অর্ডার ও বুকিং"
+                  : "Orders & Bookings"
+                : hasServices
+                  ? bn
+                    ? "মোট বুকিং"
+                    : "Total Bookings"
+                  : o.orders
+          }
+          value={n(
+            isCreator
+              ? creatorResources.length
+              : isBoth
+                ? ordersCount + bookingsCount
+                : hasServices
+                  ? bookingsCount
+                  : ordersCount,
+          )}
           hint={
             isCreator
               ? bn
                 ? `${n(creatorSentTotal)} বার পাঠানো হয়েছে`
                 : `${n(creatorSentTotal)} deliveries sent`
-              : o.ordersHint(formatMoney(revenue._sum.total ?? 0, workspace.currency))
+              : isBoth
+                ? bn
+                  ? `${n(ordersCount)} অর্ডার · ${n(bookingsCount)} বুকিং · ${formatMoney(combinedRev, workspace.currency)}`
+                  : `${n(ordersCount)} orders · ${n(bookingsCount)} bookings · ${formatMoney(combinedRev, workspace.currency)}`
+                : hasServices
+                  ? bn
+                    ? `আয় ${formatMoney(bookingRev, workspace.currency)}`
+                    : `${formatMoney(bookingRev, workspace.currency)} confirmed`
+                  : o.ordersHint(formatMoney(orderRev, workspace.currency))
           }
-          icon={isCreator ? <Sparkles /> : <ReceiptText />}
+          icon={isCreator ? <Sparkles /> : hasServices && !hasProducts ? <CalendarCheck2 /> : <ReceiptText />}
           tone="emerald"
         />
         <StatCard
@@ -167,7 +241,7 @@ export default async function OverviewPage() {
           </CardHeader>
           <CardContent className="space-y-5">
             {channels.map((type) => {
-              const count = channelBreakdown.find((c) => c.channelType === type)?._count._all ?? 0;
+              const count = channelCountFor(type);
               const pct = metaOrders > 0 ? Math.round((count / metaOrders) * 100) : 0;
               const style = CHANNEL_STYLE[type];
               return (
@@ -205,12 +279,24 @@ export default async function OverviewPage() {
               <Link href="/dashboard/channels" className="block font-medium text-[#7db4ff] hover:text-white">
                 {o.connect}
               </Link>
-              <Link
-                href={isCreator ? "/dashboard/creator-resources" : "/dashboard/products"}
-                className="block font-medium text-[#7db4ff] hover:text-white"
-              >
-                {isCreator ? (bn ? "পোস্ট রিসোর্স ম্যানেজ করুন" : "Manage post resources") : o.catalog}
-              </Link>
+              {isCreator ? (
+                <Link href="/dashboard/creator-resources" className="block font-medium text-[#7db4ff] hover:text-white">
+                  {bn ? "পোস্ট রিসোর্স ম্যানেজ করুন" : "Manage post resources"}
+                </Link>
+              ) : (
+                <>
+                  {hasProducts && (
+                    <Link href="/dashboard/products" className="block font-medium text-[#7db4ff] hover:text-white">
+                      {isBoth ? (bn ? "প্রোডাক্ট ক্যাটালগ" : "Manage products") : o.catalog}
+                    </Link>
+                  )}
+                  {hasServices && (
+                    <Link href="/dashboard/services" className="block font-medium text-[#7db4ff] hover:text-white">
+                      {bn ? "সার্ভিস ক্যাটালগ" : "Manage services"}
+                    </Link>
+                  )}
+                </>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -220,11 +306,44 @@ export default async function OverviewPage() {
         {!isCreator && (
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle>{o.ordersChart}</CardTitle>
-              <CardDescription>{o.ordersChartSub}</CardDescription>
+              <CardTitle>
+                {isBoth
+                  ? bn
+                    ? "অর্ডার ও বুকিং (১৪ দিন)"
+                    : "Orders & Bookings (14d)"
+                  : hasServices
+                    ? bn
+                      ? "বুকিং ট্রেন্ড (১৪ দিন)"
+                      : "Bookings (14d)"
+                    : o.ordersChart}
+              </CardTitle>
+              <CardDescription>
+                {isBoth
+                  ? bn
+                    ? "প্রতিদিনের নতুন অর্ডার ও সার্ভিস বুকিং"
+                    : "Daily product orders and service bookings"
+                  : hasServices
+                    ? bn
+                      ? "প্রতিদিনের সার্ভিস বুকিং সংখ্যা"
+                      : "Daily service bookings received"
+                    : o.ordersChartSub}
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <TrendChart lang={lang} kind="bar" days={orderSeries.days} height={210} series={[{ key: "orders", label: o.orders, color: "#22d3a6", values: orderSeries.orders }]} />
+              <TrendChart
+                lang={lang}
+                kind="bar"
+                days={hasProducts ? orderSeries.days : bookingSeries.days}
+                height={210}
+                series={[
+                  ...(hasProducts
+                    ? [{ key: "orders", label: o.orders, color: "#22d3a6", values: orderSeries.orders }]
+                    : []),
+                  ...(hasServices
+                    ? [{ key: "bookings", label: bn ? "বুকিং" : "Bookings", color: "#38bdf8", values: bookingSeries.bookings }]
+                    : []),
+                ]}
+              />
             </CardContent>
           </Card>
         )}
@@ -288,56 +407,127 @@ export default async function OverviewPage() {
           )}
         </Card>
       ) : (
-        <Card className="mt-6 overflow-hidden">
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
-            <div>
-              <CardTitle>{o.recentOrders}</CardTitle>
-              <CardDescription>{o.recentOrdersSub}</CardDescription>
-            </div>
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/dashboard/orders">
-                {o.viewAll} <ArrowRight />
-              </Link>
-            </Button>
-          </CardHeader>
-          {recentOrders.length === 0 ? (
-            <CardContent>
-              <EmptyState icon={<ReceiptText />} title={o.noOrders} description={o.noOrdersBody} />
-            </CardContent>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{o.order}</TableHead>
-                  <TableHead>{o.items}</TableHead>
-                  <TableHead>{o.channel}</TableHead>
-                  <TableHead>{o.status}</TableHead>
-                  <TableHead className="text-right">{o.total}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentOrders.map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell>
-                      <p className="font-medium text-white">
-                        {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
-                    </TableCell>
-                    <TableCell className="max-w-[260px] truncate text-muted-foreground">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
-                    <TableCell>
-                      <ChannelBadge type={order.channelType} />
-                    </TableCell>
-                    <TableCell>
-                      <OrderStatusBadge status={order.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums text-white">{formatMoney(order.total, workspace.currency)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+        <>
+          {hasProducts && (
+            <Card className="mt-6 overflow-hidden">
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+                <div>
+                  <CardTitle>{o.recentOrders}</CardTitle>
+                  <CardDescription>{o.recentOrdersSub}</CardDescription>
+                </div>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/dashboard/orders">
+                    {o.viewAll} <ArrowRight />
+                  </Link>
+                </Button>
+              </CardHeader>
+              {recentOrders.length === 0 ? (
+                <CardContent>
+                  <EmptyState icon={<ReceiptText />} title={o.noOrders} description={o.noOrdersBody} />
+                </CardContent>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{o.order}</TableHead>
+                      <TableHead>{o.items}</TableHead>
+                      <TableHead>{o.channel}</TableHead>
+                      <TableHead>{o.status}</TableHead>
+                      <TableHead className="text-right">{o.total}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <p className="font-medium text-white">
+                            {formatOrderCode(order.orderNumber, workspace.name)} · {order.customerName}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
+                        </TableCell>
+                        <TableCell className="max-w-[260px] truncate text-muted-foreground">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
+                        <TableCell>
+                          <ChannelBadge type={order.channelType} />
+                        </TableCell>
+                        <TableCell>
+                          <OrderStatusBadge status={order.status} />
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums text-white">{formatMoney(order.total, workspace.currency)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
           )}
-        </Card>
+
+          {hasServices && (
+            <Card className="mt-6 overflow-hidden">
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
+                <div>
+                  <CardTitle>{bn ? "সাম্প্রতিক বুকিং" : "Recent Bookings"}</CardTitle>
+                  <CardDescription>
+                    {bn ? "সর্বশেষ সার্ভিস বুকিং ও অ্যাপয়েন্টমেন্ট" : "Latest service bookings and appointments"}
+                  </CardDescription>
+                </div>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/dashboard/bookings">
+                    {o.viewAll} <ArrowRight />
+                  </Link>
+                </Button>
+              </CardHeader>
+              {recentBookings.length === 0 ? (
+                <CardContent>
+                  <EmptyState
+                    icon={<CalendarCheck2 />}
+                    title={bn ? "এখনো কোনো বুকিং নেই" : "No bookings yet"}
+                    description={
+                      bn
+                        ? "কাস্টমার চ্যাটে সার্ভিস বুক করলে এখানে দেখা যাবে।"
+                        : "Service bookings made in chat will appear here."
+                    }
+                  />
+                </CardContent>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{bn ? "বুকিং" : "Booking"}</TableHead>
+                      <TableHead>{bn ? "সার্ভিস" : "Service"}</TableHead>
+                      <TableHead>{o.channel}</TableHead>
+                      <TableHead>{o.status}</TableHead>
+                      <TableHead className="text-right">{bn ? "ফি" : "Fee"}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentBookings.map((b) => (
+                      <TableRow key={b.id}>
+                        <TableCell>
+                          <p className="font-medium text-white">
+                            #{localDigits(b.bookingNumber, lang)} · {b.customerName}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{formatDateTime(b.createdAt)}</p>
+                        </TableCell>
+                        <TableCell className="max-w-[260px] truncate text-muted-foreground">
+                          {b.service?.title ?? b.serviceTitle}
+                        </TableCell>
+                        <TableCell>
+                          <ChannelBadge type={b.channelType} />
+                        </TableCell>
+                        <TableCell>
+                          <BookingStatusBadge status={b.status} lang={lang} />
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums text-white">
+                          {formatMoney(b.price, workspace.currency)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
+          )}
+        </>
       )}
     </div>
   );

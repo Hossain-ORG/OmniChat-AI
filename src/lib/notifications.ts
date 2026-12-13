@@ -160,6 +160,44 @@ export async function sendAiBookingCreatedNotification(input: {
   }
 }
 
+export async function sendWorkspaceTopupReviewedNotification(input: {
+  workspaceId: string;
+  requestId: string;
+  decision: "APPROVED" | "REJECTED";
+  credits: number;
+  amountBdt: number;
+  packageName: string;
+  adminNote?: string | null;
+}): Promise<void> {
+  const pusher = getPusher();
+  if (!pusher) return;
+  try {
+    await pusher.trigger(`workspace-${input.workspaceId}`, "topup-reviewed", {
+      requestId: input.requestId,
+      decision: input.decision,
+      credits: input.credits,
+      amountBdt: input.amountBdt,
+      packageName: input.packageName,
+      adminNote: input.adminNote ?? null,
+      reviewedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[notifications] Pusher topup-reviewed trigger failed:", err);
+  }
+}
+
+export async function sendWorkspaceCommentNotification(workspaceId: string): Promise<void> {
+  const pusher = getPusher();
+  if (!pusher) return;
+  try {
+    await pusher.trigger(`workspace-${workspaceId}`, "comment-unreplied", {
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[notifications] Pusher comment-unreplied trigger failed:", err);
+  }
+}
+
 /**
  * Dispatches background Web Push system notification to a merchant's subscribed devices
  * when the Super Admin replies in Support Chat (works even if the browser tab is closed).

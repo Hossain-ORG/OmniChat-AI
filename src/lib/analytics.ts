@@ -53,6 +53,17 @@ export async function dailyOrders(workspaceId: string | null, n = 14) {
   return { days, orders: bucket(days, rows, ["orders"]).orders };
 }
 
+/** Service bookings per day (all statuses). */
+export async function dailyBookings(workspaceId: string | null, n = 14) {
+  const { days, since } = lastDays(n);
+  const rows = await prisma.$queryRaw<Row[]>`
+    SELECT ${localDay('"createdAt"')} AS day, 'bookings' AS k, COUNT(*)::int AS n
+    FROM "Booking"
+    WHERE "createdAt" >= ${since} ${wsFilter(workspaceId)}
+    GROUP BY 1`;
+  return { days, bookings: bucket(days, rows, ["bookings"]).bookings };
+}
+
 /**
  * Comments handled per day. Returns zeros if the Comment table does not exist yet
  * (i.e. the comment-automation migration has not been applied).

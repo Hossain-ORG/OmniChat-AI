@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Pusher from "pusher-js";
-import { Bell, BellPlus, CheckCheck, MessageSquareWarning } from "lucide-react";
+import { Bell, BellPlus, CheckCheck, CheckCircle2, Loader2, MessageSquareWarning, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -15,14 +14,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { localDigits, type Lang } from "@/lib/i18n";
 
 interface HumanAlert {
+  kind?: "human" | "topup";
   id: string;
+  href?: string;
   customerName: string;
   channelType?: string;
+  unread?: boolean;
   unreadCount?: number;
   takeoverReason?: string | null;
+  topupStatus?: "APPROVED" | "REJECTED";
+  credits?: number;
+  amountBdt?: number;
+  adminNote?: string | null;
   preview: string;
   eventKey: string;
   isHandoff?: boolean;
@@ -42,10 +57,13 @@ interface HumanPollResponse {
   vapidPublicKey?: string | null;
   totalUnread: number;
   humanUnreadCount: number;
+  bellCount?: number;
   unseenOrders?: number;
   unseenBookings?: number;
   unrepliedComments?: number;
   unreadAnnouncements?: number;
+  unseenTopups?: number;
+  hasMore?: boolean;
   latestAnnouncement?: AnnouncementAlert | null;
   alerts: HumanAlert[];
 }
@@ -130,6 +148,7 @@ export function HumanAlertWatcher({
   onUnseenBookingsChange,
   onUnrepliedCommentsChange,
   onUnreadAnnouncementsChange,
+  onUnseenTopupsChange,
   onAiOrderCreated,
   onAiBookingCreated,
 }: {
@@ -139,6 +158,7 @@ export function HumanAlertWatcher({
   onUnseenBookingsChange?: (unseenBookings: number) => void;
   onUnrepliedCommentsChange?: (unrepliedComments: number) => void;
   onUnreadAnnouncementsChange?: (unreadAnnouncements: number) => void;
+  onUnseenTopupsChange?: (unseenTopups: number) => void;
   onAiOrderCreated?: () => void;
   onAiBookingCreated?: () => void;
 }) {
@@ -149,6 +169,11 @@ export function HumanAlertWatcher({
   const routeKey = `${pathname}?${searchParams.toString()}`;
   const [humanUnread, setHumanUnread] = useState(0);
   const [alerts, setAlerts] = useState<HumanAlert[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [allowPromptOpen, setAllowPromptOpen] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [pusherCfg, setPusherCfg] = useState<{ key: string; cluster: string } | null>(null);
@@ -164,6 +189,7 @@ export function HumanAlertWatcher({
   const onUnseenBookingsChangeRef = useRef(onUnseenBookingsChange);
   const onUnrepliedCommentsChangeRef = useRef(onUnrepliedCommentsChange);
   const onUnreadAnnouncementsChangeRef = useRef(onUnreadAnnouncementsChange);
+  const onUnseenTopupsChangeRef = useRef(onUnseenTopupsChange);
   const onAiOrderCreatedRef = useRef(onAiOrderCreated);
   const onAiBookingCreatedRef = useRef(onAiBookingCreated);
 
@@ -173,9 +199,10 @@ export function HumanAlertWatcher({
     onUnseenBookingsChangeRef.current = onUnseenBookingsChange;
     onUnrepliedCommentsChangeRef.current = onUnrepliedCommentsChange;
     onUnreadAnnouncementsChangeRef.current = onUnreadAnnouncementsChange;
+    onUnseenTopupsChangeRef.current = onUnseenTopupsChange;
     onAiOrderCreatedRef.current = onAiOrderCreated;
     onAiBookingCreatedRef.current = onAiBookingCreated;
-  }, [onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onAiOrderCreated, onAiBookingCreated]);
+  }, [onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onUnseenTopupsChange, onAiOrderCreated, onAiBookingCreated]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -189,25 +216,47 @@ export function HumanAlertWatcher({
       seenKeysRef.current.add(alert.eventKey);
 
       playNotificationChime();
-      const title = alert.isHandoff
-        ? bn
-          ? `AI হ্যান্ডঅফ: ${alert.customerName}`
-          : `AI handoff: ${alert.customerName}`
-        : bn
-          ? `হিউম্যান রিপ্লাই প্রয়োজন: ${alert.customerName}`
-          : `Human attention needed: ${alert.customerName}`;
-      const body = alert.preview
-        ? alert.preview.slice(0, 120)
-        : bn
-          ? "কাস্টমারের নতুন মেসেজ এসেছে বা AI হ্যান্ডঅফ করেছে।"
-          : "New message in human takeover or AI handoff.";
+      const targetHref = alert.href ?? (alert.kind === "topup" ? "/dashboard/topup" : `/dashboard/inbox?c=${alert.id}`);
+      const isTopup = alert.kind === "topup";
+      const isApproved = alert.topupStatus === "APPROVED";
+      const title = isTopup
+        ? isApproved
+          ? bn
+            ? `টপ-আপ অ্যাপ্রুভ হয়েছে (+${localDigits(alert.credits ?? 0, lang)} ক্রেডিট)`
+            : `Top-up approved (+${alert.credits ?? 0} credits)`
+          : bn
+            ? "টপ-আপ রিকোয়েস্ট রিজেক্ট হয়েছে"
+            : "Top-up request rejected"
+        : alert.isHandoff
+          ? bn
+            ? `AI হ্যান্ডঅফ: ${alert.customerName}`
+            : `AI handoff: ${alert.customerName}`
+          : bn
+            ? `হিউম্যান রিপ্লাই প্রয়োজন: ${alert.customerName}`
+            : `Human attention needed: ${alert.customerName}`;
+      const body = isTopup
+        ? alert.preview
+          ? alert.preview.slice(0, 120)
+          : isApproved
+            ? bn
+              ? `${alert.customerName} প্যাকেজটি আপনার ব্যালেন্সে যোগ হয়েছে।`
+              : `${alert.customerName} credits have been added to your balance.`
+            : bn
+              ? `${alert.customerName} রিকোয়েস্টটি রিজেক্ট করা হয়েছে।`
+              : `${alert.customerName} request was rejected.`
+        : alert.preview
+          ? alert.preview.slice(0, 120)
+          : bn
+            ? "কাস্টমারের নতুন মেসেজ এসেছে বা AI হ্যান্ডঅফ করেছে।"
+            : "New message in human takeover or AI handoff.";
 
-      toast.warning(title, {
+      const showToast = isTopup && isApproved ? toast.success : toast.warning;
+      showToast(title, {
         description: body,
         duration: 7000,
         action: {
           label: bn ? "দেখুন" : "Open",
-          onClick: () => router.push(`/dashboard/inbox?c=${alert.id}`),
+          onClick: () => router.push(targetHref),
         },
       });
 
@@ -219,17 +268,17 @@ export function HumanAlertWatcher({
         Notification.permission === "granted" &&
         !("serviceWorker" in navigator && vapidPublicKey)
       ) {
-        const n = new Notification(title, { body, tag: `human-${alert.id}` });
+        const n = new Notification(title, { body, tag: `${alert.kind ?? "human"}-${alert.id}` });
         n.onclick = () => {
           window.focus();
-          router.push(`/dashboard/inbox?c=${alert.id}`);
+          router.push(targetHref);
           n.close();
         };
       }
 
       router.refresh();
     },
-    [bn, router, vapidPublicKey],
+    [bn, lang, router, vapidPublicKey],
   );
 
   useEffect(() => {
@@ -309,14 +358,13 @@ export function HumanAlertWatcher({
   // Sync counts once on mount and on route/chat navigation; only poll (8s) if Pusher is not configured
   useEffect(() => {
     let active = true;
-    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
 
-    async function fetchOnce(): Promise<boolean> {
+    async function fetchOnce(): Promise<void> {
       try {
         const res = await fetch("/api/notifications/human", { cache: "no-store" });
-        if (!res.ok) return false;
+        if (!res.ok) return;
         const data = (await res.json()) as HumanPollResponse;
-        if (!active) return false;
+        if (!active) return;
 
         if (data.workspaceId) setWorkspaceId((prev) => (prev === data.workspaceId ? prev : data.workspaceId!));
         if (data.pusher) {
@@ -328,13 +376,15 @@ export function HumanAlertWatcher({
           setVapidPublicKey((prev) => (prev === data.vapidPublicKey ? prev : data.vapidPublicKey!));
         }
 
-        setHumanUnread(data.humanUnreadCount);
+        setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
         setAlerts(data.alerts);
+        setHasMore(Boolean(data.hasMore));
         onUnreadChangeRef.current?.(data.totalUnread);
         onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
         onUnseenBookingsChangeRef.current?.(data.unseenBookings ?? 0);
         onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
         onUnreadAnnouncementsChangeRef.current?.(data.unreadAnnouncements ?? 0);
+        onUnseenTopupsChangeRef.current?.(data.unseenTopups ?? 0);
 
         if (!initializedRef.current) {
           for (const alert of data.alerts) {
@@ -345,7 +395,7 @@ export function HumanAlertWatcher({
           }
           initializedRef.current = true;
         } else {
-          const freshAlerts = data.alerts.filter((a) => !seenKeysRef.current.has(a.eventKey));
+          const freshAlerts = data.alerts.filter((a) => a.unread !== false && !seenKeysRef.current.has(a.eventKey));
           if (freshAlerts.length > 0) {
             triggerAlertRef.current(freshAlerts[0]);
             for (const a of data.alerts) seenKeysRef.current.add(a.eventKey);
@@ -354,23 +404,17 @@ export function HumanAlertWatcher({
             triggerAnnouncementRef.current(data.latestAnnouncement);
           }
         }
-
-        return Boolean(data.pusher);
       } catch {
-        return false;
+        // Ignore transient network errors
+      } finally {
+        if (active) setInitialLoading(false);
       }
     }
 
-    void fetchOnce().then((hasPusher) => {
-      if (!active || hasPusher) return;
-      fallbackTimer = setInterval(() => {
-        void fetchOnce();
-      }, 8000);
-    });
+    void fetchOnce();
 
     return () => {
       active = false;
-      if (fallbackTimer) clearInterval(fallbackTimer);
     };
   }, [routeKey]);
 
@@ -381,24 +425,17 @@ export function HumanAlertWatcher({
     const channel = pusher.subscribe(`workspace-${workspaceId}`);
 
     channel.bind("human-alert", (payload: HumanAlert) => {
-      setAlerts((prev) => {
-        const existing = prev.find((a) => a.id === payload.id);
-        const nextCount = (existing?.unreadCount ?? 0) + 1;
-        const updated: HumanAlert = { ...payload, unreadCount: nextCount };
-        const nextList = [updated, ...prev.filter((a) => a.id !== payload.id)].slice(0, 10);
-        setHumanUnread(nextList.length);
-        return nextList;
-      });
       void fetch("/api/notifications/human", { cache: "no-store" })
         .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
         .then((data) => {
           if (!data) return;
-          setHumanUnread(data.humanUnreadCount);
+          setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
           setAlerts(data.alerts);
+          setHasMore(Boolean(data.hasMore));
           onUnreadChangeRef.current?.(data.totalUnread);
         })
         .catch(() => undefined);
-      triggerAlertRef.current(payload);
+      triggerAlertRef.current({ ...payload, kind: "human", unread: true });
     });
 
     channel.bind("ai-order", () => {
@@ -408,6 +445,51 @@ export function HumanAlertWatcher({
     channel.bind("ai-booking", () => {
       onAiBookingCreatedRef.current?.();
     });
+
+    const syncCounts = () => {
+      void fetch("/api/notifications/human", { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
+        .then((data) => {
+          if (!data) return;
+          setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
+          setAlerts(data.alerts);
+          setHasMore(Boolean(data.hasMore));
+          onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
+          onUnseenTopupsChangeRef.current?.(data.unseenTopups ?? 0);
+        })
+        .catch(() => undefined);
+    };
+
+    channel.bind(
+      "topup-reviewed",
+      (payload: {
+        requestId: string;
+        decision: "APPROVED" | "REJECTED";
+        credits: number;
+        amountBdt: number;
+        packageName: string;
+        adminNote?: string | null;
+        reviewedAt?: string;
+      }) => {
+        syncCounts();
+        triggerAlertRef.current({
+          kind: "topup",
+          id: `topup:${payload.requestId}`,
+          href: "/dashboard/topup",
+          customerName: payload.packageName,
+          unread: true,
+          unreadCount: 1,
+          topupStatus: payload.decision,
+          credits: payload.credits,
+          amountBdt: payload.amountBdt,
+          adminNote: payload.adminNote ?? null,
+          preview: payload.adminNote ?? "",
+          eventKey: `topup:${payload.requestId}:${payload.decision}`,
+          lastMessageAt: payload.reviewedAt ?? new Date().toISOString(),
+        });
+      },
+    );
+    channel.bind("comment-unreplied", syncCounts);
 
     const annChannel = pusher.subscribe("platform-announcements");
     annChannel.bind("announcement", (payload: AnnouncementAlert) => {
@@ -430,8 +512,23 @@ export function HumanAlertWatcher({
   }, [workspaceId, pusherCfg]);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <>
+      <DropdownMenu
+        open={menuOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && notifPermission === "default") {
+            void enableNotifications();
+            setMenuOpen(true);
+            return;
+          }
+          if (nextOpen && notifPermission === "denied") {
+            setAllowPromptOpen(true);
+            return;
+          }
+          setMenuOpen(nextOpen);
+        }}
+      >
+        <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={bn ? "নোটিফিকেশন" : "Notifications"}
@@ -464,13 +561,14 @@ export function HumanAlertWatcher({
               </Badge>
             )}
           </div>
-          {(humanUnread > 0 || alerts.length > 0) && (
+          {humanUnread > 0 && (
             <button
               type="button"
               onClick={async () => {
                 setHumanUnread(0);
-                setAlerts([]);
+                setAlerts((prev) => prev.map((a) => ({ ...a, unread: false, unreadCount: 0 })));
                 onUnreadChangeRef.current?.(0);
+                onUnseenTopupsChangeRef.current?.(0);
                 await fetch("/api/notifications/human", { method: "POST" }).catch(() => undefined);
                 router.refresh();
               }}
@@ -498,43 +596,175 @@ export function HumanAlertWatcher({
           </>
         )}
         <DropdownMenuSeparator />
-        {alerts.length === 0 ? (
+        {initialLoading && alerts.length === 0 ? (
+          <div className="flex items-center justify-center px-3 py-6 text-xs text-muted-foreground">
+            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+            {bn ? "লোড হচ্ছে..." : "Loading..."}
+          </div>
+        ) : alerts.length === 0 ? (
           <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-            {bn ? "কোনো পেন্ডিং হিউম্যান অ্যালার্ট নেই" : "No pending human alerts"}
+            {bn ? "কোনো পেন্ডিং অ্যালার্ট নেই" : "No pending alerts"}
           </div>
         ) : (
-          <div className="max-h-72 overflow-y-auto">
-            {alerts.map((alert) => (
-              <DropdownMenuItem
-                key={alert.id}
-                onSelect={() => router.push(`/dashboard/inbox?c=${alert.id}`)}
-                className="flex cursor-pointer flex-col items-start gap-1 py-2.5"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 truncate font-medium text-white">
-                    <MessageSquareWarning className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                    <span className="truncate">{alert.customerName}</span>
-                  </span>
-                  <Badge variant="warning" className="shrink-0 text-[10px]">
-                    {alert.isHandoff
-                      ? bn
-                        ? "হ্যান্ডঅফ"
-                        : "Handoff"
-                      : bn
-                        ? `${localDigits(alert.unreadCount ?? 1, lang)} নতুন`
-                        : `${alert.unreadCount ?? 1} new`}
-                  </Badge>
-                </div>
-                {alert.preview && <p className="line-clamp-2 w-full text-xs text-muted-foreground">{alert.preview}</p>}
-              </DropdownMenuItem>
-            ))}
+          <div
+            className="max-h-72 overflow-y-auto"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (!hasMore || loadingMore) return;
+              if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
+                setLoadingMore(true);
+                void fetch(`/api/notifications/human?offset=${alerts.length}&limit=8`, { cache: "no-store" })
+                  .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
+                  .then((data) => {
+                    if (!data) return;
+                    setAlerts((prev) => {
+                      const existingIds = new Set(prev.map((p) => p.id));
+                      return [...prev, ...data.alerts.filter((a) => !existingIds.has(a.id))];
+                    });
+                    setHasMore(Boolean(data.hasMore));
+                  })
+                  .catch(() => undefined)
+                  .finally(() => setLoadingMore(false));
+              }
+            }}
+          >
+            {alerts.map((alert) => {
+              const isUnread = alert.unread !== false;
+              const isTopup = alert.kind === "topup";
+              const isApproved = alert.topupStatus === "APPROVED";
+              const targetHref = alert.href ?? (isTopup ? "/dashboard/topup" : `/dashboard/inbox?c=${alert.id}`);
+
+              return (
+                <DropdownMenuItem
+                  key={alert.id}
+                  onSelect={() => router.push(targetHref)}
+                  className={`flex cursor-pointer flex-col items-start gap-1 py-2.5 ${isUnread ? "bg-white/[0.03]" : "opacity-70"}`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 truncate font-medium text-white">
+                      {isTopup ? (
+                        isApproved ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                        )
+                      ) : (
+                        <MessageSquareWarning className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      )}
+                      <span className="truncate">
+                        {isTopup
+                          ? isApproved
+                            ? bn
+                              ? `টপ-আপ অ্যাপ্রুভ: +${localDigits(alert.credits ?? 0, lang)}`
+                              : `Top-up approved: +${alert.credits ?? 0}`
+                            : bn
+                              ? `টপ-আপ রিজেক্ট: ${alert.customerName}`
+                              : `Top-up rejected: ${alert.customerName}`
+                          : alert.customerName}
+                      </span>
+                    </span>
+                    {isTopup ? (
+                      <Badge variant={isApproved ? "success" : "destructive"} className="shrink-0 text-[10px]">
+                        {isApproved ? (bn ? "অ্যাপ্রুভড" : "Approved") : bn ? "রিজেক্টেড" : "Rejected"}
+                      </Badge>
+                    ) : isUnread ? (
+                      <Badge variant="warning" className="shrink-0 text-[10px]">
+                        {alert.isHandoff
+                          ? bn
+                            ? "হ্যান্ডঅফ"
+                            : "Handoff"
+                          : bn
+                            ? `${localDigits(alert.unreadCount ?? 1, lang)} নতুন`
+                            : `${alert.unreadCount ?? 1} new`}
+                      </Badge>
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-muted-foreground">{bn ? "পঠিত" : "Read"}</span>
+                    )}
+                  </div>
+                  {isTopup ? (
+                    <p className="line-clamp-2 w-full text-xs text-muted-foreground">
+                      {alert.preview
+                        ? alert.preview
+                        : isApproved
+                          ? bn
+                            ? `${alert.customerName} (${localDigits(alert.amountBdt ?? 0, lang)}৳) যোগ হয়েছে`
+                            : `${alert.customerName} (${alert.amountBdt ?? 0} BDT) added`
+                          : bn
+                            ? `${alert.customerName} (${localDigits(alert.amountBdt ?? 0, lang)}৳) বাতিল হয়েছে`
+                            : `${alert.customerName} (${alert.amountBdt ?? 0} BDT) rejected`}
+                    </p>
+                  ) : (
+                    alert.preview && <p className="line-clamp-2 w-full text-xs text-muted-foreground">{alert.preview}</p>
+                  )}
+                </DropdownMenuItem>
+              );
+            })}
+            {loadingMore && (
+              <div className="flex items-center justify-center py-2 text-xs text-muted-foreground">
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                {bn ? "লোড হচ্ছে..." : "Loading..."}
+              </div>
+            )}
           </div>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="justify-center text-xs font-medium text-indigo-300">
-          <Link href="/dashboard/inbox">{bn ? "ইনবক্সে সব দেখুন" : "View all in Inbox"}</Link>
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+
+      <Dialog open={allowPromptOpen} onOpenChange={setAllowPromptOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BellPlus className="h-5 w-5 text-amber-300" />
+              {bn ? "ব্রাউজার নোটিফিকেশন ব্লক করা আছে" : "Browser Notifications Blocked"}
+            </DialogTitle>
+            <DialogDescription>
+              {bn
+                ? "আপনি আগে ব্রাউজারে নোটিফিকেশন Block করেছিলেন, তাই ব্রাউজারের Allow পপআপ অটো দেখানো যাচ্ছে না। চালু করতে নিচের ৩টি ধাপ অনুসরণ করুন:"
+                : "Notifications were previously blocked in your browser, so the native Allow prompt cannot reopen automatically. Follow these 3 steps to enable them:"}
+            </DialogDescription>
+          </DialogHeader>
+          <ol className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-xs leading-relaxed text-slate-200">
+            <li>
+              <span className="font-semibold text-white">1.</span>{" "}
+              {bn
+                ? "ব্রাউজারের অ্যাড্রেস বারের বাম পাশে থাকা Lock (🔒) বা Site Settings আইকনে ক্লিক করুন।"
+                : "Click the Lock (🔒) or Site Settings icon on the left of your browser address bar."}
+            </li>
+            <li>
+              <span className="font-semibold text-white">2.</span>{" "}
+              {bn
+                ? "Notifications অপশনটি Block থেকে পরিবর্তন করে Allow (বা Ask) সিলেক্ট করুন।"
+                : "Find Notifications and change it from Block to Allow (or Ask)."}
+            </li>
+            <li>
+              <span className="font-semibold text-white">3.</span>{" "}
+              {bn
+                ? "সেটিংস সেভ করে নিচের 'রিলোড করুন' বাটনে ক্লিক করুন।"
+                : "Save the setting and click 'Reload Page' below."}
+            </li>
+          </ol>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAllowPromptOpen(false);
+                setMenuOpen(true);
+              }}
+            >
+              {bn ? "পরে" : "Later"}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                window.location.reload();
+              }}
+            >
+              {bn ? "রিলোড করুন" : "Reload Page"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

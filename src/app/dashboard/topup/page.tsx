@@ -33,6 +33,11 @@ export default async function TopupPage({
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
 
+  await prisma.creditTopupRequest.updateMany({
+    where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
+    data: { seenByUser: true },
+  });
+
   const [used30, billingSetting, activePackages, topupRequests, topupTotal] = await Promise.all([
     prisma.creditTransaction.aggregate({
       where: { workspaceId: workspace.id, type: "USAGE", createdAt: { gte: since30 } },

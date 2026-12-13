@@ -3,6 +3,7 @@ import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
 import { enqueueCommentTask } from "@/lib/comment-queue";
 import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
+import { sendWorkspaceCommentNotification } from "@/lib/notifications";
 import {
   fetchMetaPostContext,
   MetaApiError,
@@ -67,8 +68,13 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     throw error;
   }
 
-  const finish = (status: CommentReplyStatus, data: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null } = {}) =>
-    prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: status === "REPLIED", ...data } });
+  const finish = async (status: CommentReplyStatus, data: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null } = {}) => {
+    const updated = await prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: status === "REPLIED", ...data } });
+    if (status !== "REPLIED") {
+      await sendWorkspaceCommentNotification(channel.workspaceId);
+    }
+    return updated;
+  };
 
   await enqueueCommentTask(channel.id, async () => {
     const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });

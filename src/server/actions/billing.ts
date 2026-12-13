@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
 import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { getSuperAdminOrNull, requireWorkspace } from "@/lib/auth";
@@ -267,6 +268,7 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
         adminNote: adminNote || null,
         reviewedById: admin.id,
         reviewedAt: new Date(),
+        seenByUser: false,
       },
     });
     if (updated.count !== 1) {
@@ -290,12 +292,28 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
       });
     }
 
-    return { ok: true, credits: req.credits };
+    return {
+      ok: true,
+      credits: req.credits,
+      amountBdt: req.amountBdt,
+      packageName: req.packageName,
+      workspaceId: req.workspaceId,
+    };
   });
 
   if ("error" in outcome) {
     return fail(outcome.error ?? "Failed");
   }
+
+  await sendWorkspaceTopupReviewedNotification({
+    workspaceId: outcome.workspaceId,
+    requestId,
+    decision,
+    credits: outcome.credits,
+    amountBdt: outcome.amountBdt,
+    packageName: outcome.packageName,
+    adminNote: adminNote || null,
+  });
 
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/topups");
