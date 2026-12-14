@@ -258,11 +258,35 @@ curl_close($ch);`;
               ? "এই কোডের data-key টি আপনার পাবলিক key (pk_…) — এটি নিরাপদে ওয়েবসাইটে রাখা যায়। নিচের API Key (oc_live_…) এর সাথে এর কোনো সম্পর্ক নেই; সেটি এখানে বসাবেন না।"
               : "The data-key in this snippet is your public key (pk_…) and is safe to place on your website. It is unrelated to the API Keys below (oc_live_…) — don't put those here."}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {bn
-              ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#9b1cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন। রঙ যেকোনো ফরম্যাটে দেওয়া যায়: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) বা crimson-এর মতো নাম। হালকা রঙ দিলে লেখা নিজে থেকেই গাঢ় হয়ে যাবে।"
-              : "Optional attributes: add data-greeting=\"Hi! How can we help?\" or data-color=\"#9b1cff\" to customize the greeting and accent color. Any color format works: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) or a name like crimson. Text switches to dark automatically on light colors."}
-          </p>
+          <div className="space-y-2 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground/80">
+              {bn ? "ঐচ্ছিক কাস্টমাইজেশন (কোডের <script …> অংশের ভেতরে যোগ করুন):" : "Optional customization (add inside the <script …> tag):"}
+            </p>
+            <ul className="space-y-1.5 pl-1">
+              <li>
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sky-400">data-greeting=&quot;{bn ? "স্বাগতম! কীভাবে সাহায্য করতে পারি?" : "Hi! How can we help?"}&quot;</code>{" "}
+                {bn ? "— চ্যাট খুললে প্রথম যে মেসেজ দেখাবে।" : "— the first message shown when the chat opens."}
+              </li>
+              <li>
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sky-400">data-color=&quot;#9b1cff&quot;</code>{" "}
+                {bn
+                  ? "— চ্যাট বক্সের রঙ। যেকোনো ফরম্যাট চলবে: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) বা crimson-এর মতো নাম। হালকা রঙ দিলে লেখা নিজে থেকেই গাঢ় হয়ে যাবে।"
+                  : "— the chat box color. Any format works: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) or a name like crimson. Text switches to dark automatically on light colors."}
+              </li>
+              <li>
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sky-400">data-logo=&quot;https://yourshop.com/logo.png&quot;</code>{" "}
+                {bn
+                  ? "— চ্যাট বক্সের উপরে দোকানের নামের পাশে এই লোগো দেখাবে। না দিলে বিজনেস সেটিংসের লোগো নিজে থেকেই দেখাবে; কোনো লোগো না থাকলে শুধু নাম দেখাবে। লিংক অবশ্যই https:// দিয়ে শুরু হতে হবে; বর্গাকার (১:১) ছবি সবচেয়ে ভালো দেখায়।"
+                  : "— shown next to your shop name at the top of the chat box. If omitted, the logo from Business Settings is used automatically; with no logo, only the name is shown. The link must start with https://; a square (1:1) image looks best."}
+              </li>
+            </ul>
+            <p>
+              {bn ? "উদাহরণ:" : "Example:"}{" "}
+              <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sky-400">
+                {`<script src="…/widget.js" data-key="pk_…" data-title="…" data-color="rgb(155, 28, 255)" data-logo="https://yourshop.com/logo.png" async></script>`}
+              </code>
+            </p>
+          </div>
         </CardContent>
       </Card>
 
