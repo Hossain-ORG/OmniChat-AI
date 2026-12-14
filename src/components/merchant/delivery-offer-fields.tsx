@@ -1,19 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { useWatch, type UseFormReturn } from "react-hook-form";
-import { format } from "date-fns";
-import { bn as bnLocale } from "date-fns/locale";
-import { CalendarIcon, Gift, X } from "lucide-react";
-import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/shared/number-input";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { NumberInput } from "@/components/shared/number-input";
+import {
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { deliveryDiscountOn } from "@/lib/delivery";
 import { cn, formatMoney } from "@/lib/utils";
 import type { SettingsInput } from "@/lib/validations/settings";
+import { format } from "date-fns";
+import { bn as bnLocale } from "date-fns/locale";
+import { CalendarIcon, Gift, X } from "lucide-react";
+import { useState } from "react";
+import { useWatch, type UseFormReturn } from "react-hook-form";
 
 /** "2026-12-31" ↔ a local Date at midnight (what the calendar works with). */
 function toDate(value: string): Date | undefined {
@@ -21,17 +32,34 @@ function toDate(value: string): Date | undefined {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
 }
 
-export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<SettingsInput>; bn: boolean }) {
+export function DeliveryOfferFields({
+  form,
+  bn,
+}: {
+  form: UseFormReturn<SettingsInput>;
+  bn: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [type, discount, inside, outside] = useWatch({
     control: form.control,
-    name: ["deliveryDiscountType", "deliveryDiscount", "deliveryChargeInsideDhaka", "deliveryChargeOutsideDhaka"],
+    name: [
+      "deliveryDiscountType",
+      "deliveryDiscount",
+      "deliveryChargeInsideDhaka",
+      "deliveryChargeOutsideDhaka",
+    ],
   });
 
   const value = Number(discount) || 0;
   const preview = (base: number) => {
     const charge = Number(base) || 0;
-    return charge - deliveryDiscountOn({ deliveryDiscountType: type, deliveryDiscount: value }, charge);
+    return (
+      charge -
+      deliveryDiscountOn(
+        { deliveryDiscountType: type, deliveryDiscount: value },
+        charge,
+      )
+    );
   };
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -51,7 +79,14 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
             <FormItem className="sm:col-span-2">
               <FormLabel>{bn ? "অফারের নাম" : "Offer title"}</FormLabel>
               <FormControl>
-                <Input placeholder={bn ? "যেমন: স্পেশাল ডেলিভারি অফার" : "e.g. Special Delivery Offer"} {...field} />
+                <Input
+                  placeholder={
+                    bn
+                      ? "যেমন: স্পেশাল ডেলিভারি অফার"
+                      : "e.g. Special Delivery Offer"
+                  }
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -69,14 +104,19 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
                   <NumberInput
                     placeholder={type === "PERCENT" ? "e.g. 50" : "e.g. 70"}
                     {...field}
-                    onChange={(n) => field.onChange(type === "PERCENT" && n > 100 ? 100 : n)}
+                    onChange={(n) =>
+                      field.onChange(type === "PERCENT" && n > 100 ? 100 : n)
+                    }
                   />
                 </FormControl>
                 <FormField
                   control={form.control}
                   name="deliveryDiscountType"
                   render={({ field: typeField }) => (
-                    <div className="flex shrink-0 rounded-lg border border-white/10 bg-white/[0.03] p-1" role="radiogroup">
+                    <div
+                      className="flex shrink-0 rounded-lg border border-white/10 bg-white/[0.03] p-1"
+                      role="radiogroup"
+                    >
                       {(
                         [
                           { v: "AMOUNT", label: bn ? "৳ টাকা" : "৳ Amount" },
@@ -91,7 +131,9 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
                           onClick={() => {
                             typeField.onChange(o.v);
                             if (o.v === "PERCENT" && value > 100) {
-                              form.setValue("deliveryDiscount", 100, { shouldDirty: true });
+                              form.setValue("deliveryDiscount", 100, {
+                                shouldDirty: true,
+                              });
                             }
                             void form.trigger("deliveryDiscount");
                           }}
@@ -110,13 +152,6 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
                 />
               </div>
               <FormDescription>
-                {type === "PERCENT" && (
-                  <span className="block">
-                    {bn
-                      ? "শতাংশে ছাড় ডেলিভারি চার্জের উপর হিসাব হবে, সর্বোচ্চ ১০০% দেওয়া যাবে (১০০% = ফ্রি ডেলিভারি)।"
-                      : "The % is taken off the delivery charge, up to 100% (100% = free delivery)."}
-                  </span>
-                )}
                 <span className="block">
                   {value > 0
                     ? bn
@@ -139,7 +174,9 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
             const selected = toDate(field.value);
             return (
               <FormItem>
-                <FormLabel>{bn ? "অফারের শেষ তারিখ" : "Offer ends on"}</FormLabel>
+                <FormLabel>
+                  {bn ? "অফারের শেষ তারিখ" : "Offer ends on"}
+                </FormLabel>
                 <div className="flex gap-2">
                   <Popover open={open} onOpenChange={setOpen}>
                     <PopoverTrigger asChild>
@@ -154,7 +191,11 @@ export function DeliveryOfferFields({ form, bn }: { form: UseFormReturn<Settings
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
                           {selected
-                            ? format(selected, "d MMMM yyyy", bn ? { locale: bnLocale } : undefined)
+                            ? format(
+                                selected,
+                                "d MMMM yyyy",
+                                bn ? { locale: bnLocale } : undefined,
+                              )
                             : bn
                               ? "তারিখ বেছে নিন"
                               : "Pick a date"}
