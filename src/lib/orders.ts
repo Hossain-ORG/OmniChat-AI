@@ -208,7 +208,7 @@ export async function createOrderFromAi(params: {
     items.every((i) => recentDuplicate.items.some((d) => d.productId === i.productId && d.quantity === i.quantity));
 
   if (recentDuplicate && sameItems) {
-    return buildSuccess(workspace, recentDuplicate.id, recentDuplicate.orderNumber, true, {
+    return buildSuccess(workspace, recentDuplicate.id, recentDuplicate.orderNumber, recentDuplicate.createdAt, true, {
       customerName: recentDuplicate.customerName,
       phone,
       address: recentDuplicate.address,
@@ -270,7 +270,7 @@ export async function createOrderFromAi(params: {
       });
     }
 
-    return buildSuccess(workspace, order.id, order.orderNumber, false, {
+    return buildSuccess(workspace, order.id, order.orderNumber, order.createdAt, false, {
       customerName: order.customerName,
       phone,
       address: order.address,
@@ -292,6 +292,7 @@ function buildSuccess(
   workspace: Workspace,
   orderId: string,
   orderNumber: number,
+  createdAt: Date,
   alreadyExisted: boolean,
   data: {
     customerName: string;
@@ -309,7 +310,7 @@ function buildSuccess(
     alreadyExisted,
     orderId,
     orderNumber,
-    orderCode: formatOrderCode(orderNumber),
+    orderCode: formatOrderCode(orderNumber, createdAt),
     status: "PENDING",
     customerName: data.customerName,
     phone: data.phone,
@@ -448,6 +449,6 @@ export async function createManualOrder(
   return {
     orderId: order.id,
     orderNumber: order.orderNumber,
-    orderCode: formatOrderCode(order.orderNumber),
+    orderCode: formatOrderCode(order.orderNumber, order.createdAt),
   };
 }

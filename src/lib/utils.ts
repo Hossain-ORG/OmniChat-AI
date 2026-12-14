@@ -96,10 +96,37 @@ export function initials(name: string | null | undefined): string {
   return Array.from(cleaned)[0]?.toUpperCase() ?? "?";
 }
 
+const DHAKA_MONTH_YEAR = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Dhaka",
+  month: "2-digit",
+  year: "2-digit",
+});
+
 /**
- * Customer-facing order code, e.g. ORD_000042. The prefix is fixed on purpose: deriving it from the
- * business name made every existing order code change whenever the merchant renamed the business.
+ * Customer-facing order/booking code: MMYY + the workspace's running number padded to 5 digits,
+ * e.g. the 100th order placed in January 2027 → 012700100. Month/year come from when the record
+ * was created (Bangladesh time); the running number keeps counting and never resets.
  */
-export function formatOrderCode(orderNumber: number): string {
-  return `ORD_${String(Math.max(0, orderNumber)).padStart(6, "0")}`;
+function formatSequenceCode(sequence: number, createdAt: Date | string): string {
+  const parts = DHAKA_MONTH_YEAR.formatToParts(new Date(createdAt));
+  const mm = parts.find((p) => p.type === "month")?.value ?? "00";
+  const yy = parts.find((p) => p.type === "year")?.value ?? "00";
+  return `${mm}${yy}${String(Math.max(0, sequence)).padStart(5, "0")}`;
+}
+
+export function formatOrderCode(orderNumber: number, createdAt: Date | string): string {
+  return formatSequenceCode(orderNumber, createdAt);
+}
+
+export function formatBookingCode(bookingNumber: number, createdAt: Date | string): string {
+  return formatSequenceCode(bookingNumber, createdAt);
+}
+
+/**
+ * Running number from what a merchant typed in search: a full code (122600002) → 2, a bare
+ * number (2, #00002) → 2, an old-style code (ORD_000002) → 2.
+ */
+export function parseSequenceFromCode(digits: string): number {
+  if (!/^\d+$/.test(digits)) return Number.NaN;
+  return digits.length === 9 ? Number(digits.slice(4)) : Number(digits);
 }

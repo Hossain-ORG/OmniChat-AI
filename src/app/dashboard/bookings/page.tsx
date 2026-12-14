@@ -4,7 +4,7 @@ import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
+import { formatBookingCode, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -143,7 +143,7 @@ export default async function BookingsPage({
                 {bookings.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      <span className="font-mono text-white">#{localDigits(b.bookingNumber, lang)}</span>
+                      <span className="font-mono text-white">{formatBookingCode(b.bookingNumber, b.createdAt)}</span>
                       <p>{formatDateTime(b.createdAt)}</p>
                     </TableCell>
                     <TableCell>

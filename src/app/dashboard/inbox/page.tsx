@@ -440,7 +440,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                   {selected.orders.map((o) => (
                     <li key={o.id} className="rounded-xl border p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold">{formatOrderCode(o.orderNumber)}</span>
+                        <span className="font-semibold">{formatOrderCode(o.orderNumber, o.createdAt)}</span>
                         <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} />
                       </div>
                       <p className="mt-2 font-medium">{o.customerName}</p>

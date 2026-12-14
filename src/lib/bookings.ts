@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ChannelType, Service, Workspace } from "@prisma/client";
 import { isUniqueViolation, prisma } from "@/lib/prisma";
-import { normalizeBdPhone } from "@/lib/utils";
+import { formatBookingCode, normalizeBdPhone } from "@/lib/utils";
 
 export const createBookingArgsSchema = z.object({
   customerName: z.string().trim().min(2, "customerName is missing"),
@@ -210,7 +210,7 @@ export async function createBookingFromAi(params: {
       alreadyExisted: true,
       bookingId: recent.id,
       bookingNumber: recent.bookingNumber,
-      bookingCode: `BK-${String(recent.bookingNumber).padStart(4, "0")}`,
+      bookingCode: formatBookingCode(recent.bookingNumber, recent.createdAt),
       serviceTitle: recent.serviceTitle,
       packageName: recent.packageName,
       price: recent.price,
@@ -273,7 +273,7 @@ export async function createBookingFromAi(params: {
     alreadyExisted: false,
     bookingId: created.id,
     bookingNumber: created.bookingNumber,
-    bookingCode: `BK-${String(created.bookingNumber).padStart(4, "0")}`,
+    bookingCode: formatBookingCode(created.bookingNumber, created.createdAt),
     serviceTitle: created.serviceTitle,
     packageName: created.packageName,
     price: created.price,

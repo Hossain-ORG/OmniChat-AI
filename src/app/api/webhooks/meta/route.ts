@@ -36,11 +36,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
 
-  const appSecret = env.metaAppSecret;
-  if (appSecret) {
+  // Facebook Login (Messenger + Page-linked Instagram) webhooks are signed with META_APP_SECRET;
+  // Instagram Login webhooks are signed with the Instagram app's own secret (INSTAGRAM_APP_SECRET).
+  const appSecrets = [env.metaAppSecret, env.instagramAppSecret].filter((s): s is string => Boolean(s));
+  if (appSecrets.length > 0) {
     const signature = req.headers.get("x-hub-signature-256");
-    if (!verifyMetaSignature(rawBody, signature, appSecret)) {
-      console.warn("[meta-webhook] Invalid X-Hub-Signature-256 — check META_APP_SECRET.");
+    if (!appSecrets.some((secret) => verifyMetaSignature(rawBody, signature, secret))) {
+      console.warn("[meta-webhook] Invalid X-Hub-Signature-256 — check META_APP_SECRET / INSTAGRAM_APP_SECRET.");
       return new NextResponse("Invalid signature", { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {

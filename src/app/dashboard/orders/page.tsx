@@ -5,7 +5,7 @@ import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
+import { formatDateTime, formatMoney, formatNumber, formatOrderCode, parseSequenceFromCode } from "@/lib/utils";
 import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -33,7 +33,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const filters = merchantOrderFilterSchema.parse(await searchParams);
 
   const qDigits = filters.q?.match(/\d+/)?.[0];
-  const qNum = qDigits ? Number(qDigits) : Number.NaN;
+  const qNum = qDigits ? parseSequenceFromCode(qDigits) : Number.NaN;
   const channelWhere: Prisma.OrderWhereInput =
     filters.channel === "SANDBOX"
       ? { OR: [{ isTest: true }, { conversation: { externalUserId: { startsWith: "sandbox_" } } }] }
@@ -183,7 +183,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 return (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <p className="font-semibold">{formatOrderCode(o.orderNumber)}</p>
+                    <p className="font-semibold">{formatOrderCode(o.orderNumber, o.createdAt)}</p>
                     <p className="text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</p>
                   </TableCell>
                   <TableCell>
@@ -216,7 +216,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       order={{
                         id: o.id,
                         orderNumber: o.orderNumber,
-                        orderCode: formatOrderCode(o.orderNumber),
+                        orderCode: formatOrderCode(o.orderNumber, o.createdAt),
                         createdAtText: formatDateTime(o.createdAt),
                         customerName: o.customerName,
                         phone: o.phone,

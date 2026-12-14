@@ -10,7 +10,7 @@ import { createBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi } from "@/lib/orders";
 import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
 import type { MetaProductCard } from "@/lib/meta";
-import { formatMoney, formatOrderCode } from "@/lib/utils";
+import { formatBookingCode, formatMoney, formatOrderCode } from "@/lib/utils";
 import { findLinkedProductForPost } from "@/lib/post-match";
 import { findVariantImageUrls, parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { sendAiBookingCreatedNotification, sendAiOrderCreatedNotification } from "@/lib/notifications";
@@ -372,7 +372,7 @@ const BOOKING_STATUS_MEANING: Record<Booking["status"], string> = {
 
 function formatBooking(b: Booking): string {
   const when = [b.preferredDate, b.preferredTime].filter(Boolean).join(" ");
-  return `- Booking BK-${String(b.bookingNumber).padStart(4, "0")} — STATUS: ${BOOKING_STATUS_MEANING[b.status]}. Service: ${b.serviceTitle}${b.packageName ? ` — ${b.packageName}` : ""}${when ? `; requested for ${when}` : ""}; booked on ${b.createdAt.toISOString().slice(0, 10)}`;
+  return `- Booking ${formatBookingCode(b.bookingNumber, b.createdAt)} — STATUS: ${BOOKING_STATUS_MEANING[b.status]}. Service: ${b.serviceTitle}${b.packageName ? ` — ${b.packageName}` : ""}${when ? `; requested for ${when}` : ""}; booked on ${b.createdAt.toISOString().slice(0, 10)}`;
 }
 
 /** Today's date/time in Bangladesh, so the AI can resolve "kal"/"shukrobar" and respect off days. */
@@ -419,7 +419,7 @@ function deliveryRules(ws: Workspace, now: Date): string[] {
 
 function formatOrder(order: Order & { items: OrderItem[] }, currency: string): string {
   const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
-  return `- Order ${formatOrderCode(order.orderNumber)} on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}. Items: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
+  return `- Order ${formatOrderCode(order.orderNumber, order.createdAt)} on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}. Items: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
 }
 
 const FEMALE_NAME_HINTS = new Set([

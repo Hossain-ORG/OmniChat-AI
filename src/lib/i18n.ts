@@ -51,7 +51,8 @@ const en = {
     free: "free",
     paid: "paid",
     creditsLeft: "credits left",
-    creditsHint: "Text reply = 1 credit · Image processing = 2 credits · Voice message = 3 credits.",
+    creditsHint:
+      "Text reply = 1 credit · Image processing = 2 credits · Voice message = 3 credits.",
     addTest: "Add 100 test credits",
     viewLedger: "View credit history",
     account: "Account settings",
@@ -71,8 +72,10 @@ const en = {
     reason: "Reason:",
     contact: "Contact support to restore access.",
     noCredits: "Credits exhausted.",
-    noCreditsBody: "AI auto-replies are paused on all channels until you top up.",
-    aiOff: "AI auto-reply is turned off. Every message must be answered manually from the inbox.",
+    noCreditsBody:
+      "AI auto-replies are paused on all channels until you top up.",
+    aiOff:
+      "AI auto-reply is turned off. Every message must be answered manually from the inbox.",
     enableAi: "Enable AI",
   },
   overview: {
@@ -81,9 +84,11 @@ const en = {
     sub: (ws: string) => `Here's how ${ws}'s AI assistant is performing.`,
     openInbox: "Open inbox",
     totalMessages: "Total messages",
-    totalMessagesHint: (n: string) => `${n} customer messages in the last 7 days`,
+    totalMessagesHint: (n: string) =>
+      `${n} customer messages in the last 7 days`,
     aiReplies: "AI replies sent",
-    aiRepliesHint: (c: string, u: string) => `${c} conversations · ${u} credits used`,
+    aiRepliesHint: (c: string, u: string) =>
+      `${c} conversations · ${u} credits used`,
     orders: "Orders booked",
     ordersHint: (v: string) => `${v} order value`,
     credits: "Remaining credits",
@@ -101,7 +106,8 @@ const en = {
     recentOrdersSub: "Booked automatically from conversations.",
     viewAll: "View all",
     noOrders: "No orders yet",
-    noOrdersBody: "When a customer shares name, phone, address and product, the AI books the order here.",
+    noOrdersBody:
+      "When a customer shares name, phone, address and product, the AI books the order here.",
     byChannel: "Orders by channel",
     byChannelSub: "Where your customers buy.",
     connect: "Connect Messenger & Instagram →",
@@ -147,7 +153,8 @@ const en = {
     next: "New password",
     confirm: "Confirm new password",
     change: "Change password",
-    googleOnly: "You signed up with Google. Set a password to also log in with email.",
+    googleOnly:
+      "You signed up with Google. Set a password to also log in with email.",
     language: "Language",
     languageSub: "Choose the dashboard language.",
   },
@@ -159,7 +166,8 @@ const en = {
     tabGuide: "Setup guide",
     tabConnected: "Connected",
     connectTitle: "Connect a Page or Instagram account",
-    connectSub: "Replies are sent with the Meta Graph API using your Page access token.",
+    connectSub:
+      "Replies are sent with the Meta Graph API using your Page access token.",
     webhook: "Webhook setup",
     webhookSub: "Meta for Developers → your App → Webhooks.",
     callback: "Callback URL",
@@ -172,7 +180,8 @@ const en = {
     creditsTitle: "Message credits",
     creditsSub: "1 credit per AI reply that is successfully sent.",
     none: "No channels connected yet",
-    noneBody: "Follow the setup guide, then paste your Page ID and token in the Connect tab.",
+    noneBody:
+      "Follow the setup guide, then paste your Page ID and token in the Connect tab.",
     test: "Test connection",
     disable: "Disable",
     enable: "Enable",
@@ -228,7 +237,8 @@ const bn: Dict = {
     free: "ফ্রি",
     paid: "পেইড",
     creditsLeft: "ক্রেডিট বাকি",
-    creditsHint: "টেক্সট রিপ্লাই = ১ ক্রেডিট · ছবি প্রসেসিং = ২ ক্রেডিট · ভয়েস মেসেজ = ৩ ক্রেডিট।",
+    creditsHint:
+      "টেক্সট রিপ্লাই = ১ ক্রেডিট · ছবি প্রসেসিং = ২ ক্রেডিট · ভয়েস মেসেজ = ৩ ক্রেডিট।",
     addTest: "১০০ টেস্ট ক্রেডিট যোগ করুন",
     viewLedger: "ক্রেডিট হিস্ট্রি দেখুন",
     account: "অ্যাকাউন্ট সেটিংস",
@@ -248,7 +258,8 @@ const bn: Dict = {
     reason: "কারণ:",
     contact: "চালু করতে সাপোর্টে যোগাযোগ করুন।",
     noCredits: "ক্রেডিট শেষ।",
-    noCreditsBody: "টপ-আপ না করা পর্যন্ত সব চ্যানেলে AI অটো-রিপ্লাই বন্ধ থাকবে।",
+    noCreditsBody:
+      "টপ-আপ না করা পর্যন্ত সব চ্যানেলে AI অটো-রিপ্লাই বন্ধ থাকবে।",
     aiOff: "AI অটো-রিপ্লাই বন্ধ। সব মেসেজের উত্তর ইনবক্স থেকে নিজে দিতে হবে।",
     enableAi: "AI চালু করুন",
   },
@@ -260,7 +271,8 @@ const bn: Dict = {
     totalMessages: "মোট মেসেজ",
     totalMessagesHint: (n: string) => `গত ৭ দিনে ${n}টি কাস্টমার মেসেজ`,
     aiReplies: "AI রিপ্লাই",
-    aiRepliesHint: (c: string, u: string) => `${c}টি কনভারসেশন · ${u} ক্রেডিট খরচ`,
+    aiRepliesHint: (c: string, u: string) =>
+      `${c}টি কনভারসেশন · ${u} ক্রেডিট খরচ`,
     orders: "বুক হওয়া অর্ডার",
     ordersHint: (v: string) => `মোট অর্ডার মূল্য ${v}`,
     credits: "বাকি ক্রেডিট",
@@ -278,7 +290,8 @@ const bn: Dict = {
     recentOrdersSub: "কনভারসেশন থেকে অটোমেটিক বুক হয়েছে।",
     viewAll: "সব দেখুন",
     noOrders: "এখনো কোনো অর্ডার নেই",
-    noOrdersBody: "কাস্টমার নাম, ফোন, ঠিকানা ও প্রোডাক্ট দিলে AI এখানে অর্ডার বুক করবে।",
+    noOrdersBody:
+      "কাস্টমার নাম, ফোন, ঠিকানা ও প্রোডাক্ট দিলে AI এখানে অর্ডার বুক করবে।",
     byChannel: "চ্যানেল অনুযায়ী অর্ডার",
     byChannelSub: "কাস্টমাররা কোথা থেকে কিনছে।",
     connect: "Messenger ও Instagram কানেক্ট করুন →",
@@ -307,7 +320,7 @@ const bn: Dict = {
     how: "ক্রেডিট কীভাবে কাজ করে",
     howBody:
       "AI রিপ্লাই সফলভাবে পাঠানো হলেই কেবল ক্রেডিট কাটে। আগে ফ্রি, তারপর পেইড ক্রেডিট খরচ হয়। ব্যালেন্স ০ হলে AI থেমে যায়, তবে আপনি নিজে রিপ্লাই দিতে পারবেন।",
-    topup: "আরও ক্রেডিট লাগলে টপ-আপের জন্য প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন।",
+    topup: "",
   },
   account: {
     eyebrow: "অ্যাকাউন্ট",
@@ -324,7 +337,8 @@ const bn: Dict = {
     next: "নতুন পাসওয়ার্ড",
     confirm: "নতুন পাসওয়ার্ড আবার দিন",
     change: "পাসওয়ার্ড পরিবর্তন",
-    googleOnly: "আপনি Google দিয়ে সাইন আপ করেছেন। ইমেইল দিয়েও লগইন করতে একটি পাসওয়ার্ড সেট করুন।",
+    googleOnly:
+      "আপনি Google দিয়ে সাইন আপ করেছেন। ইমেইল দিয়েও লগইন করতে একটি পাসওয়ার্ড সেট করুন।",
     language: "ভাষা",
     languageSub: "ড্যাশবোর্ডের ভাষা বেছে নিন।",
   },
@@ -336,7 +350,8 @@ const bn: Dict = {
     tabGuide: "সেটআপ গাইড",
     tabConnected: "কানেক্টেড",
     connectTitle: "Page বা Instagram অ্যাকাউন্ট কানেক্ট করুন",
-    connectSub: "আপনার Page access token দিয়ে Meta Graph API-এর মাধ্যমে রিপ্লাই যায়।",
+    connectSub:
+      "আপনার Page access token দিয়ে Meta Graph API-এর মাধ্যমে রিপ্লাই যায়।",
     webhook: "ওয়েবহুক সেটআপ",
     webhookSub: "Meta for Developers → আপনার App → Webhooks।",
     callback: "Callback URL",
@@ -349,7 +364,8 @@ const bn: Dict = {
     creditsTitle: "মেসেজ ক্রেডিট",
     creditsSub: "সফলভাবে পাঠানো প্রতিটি AI রিপ্লাইতে ১ ক্রেডিট।",
     none: "এখনো কোনো চ্যানেল কানেক্ট হয়নি",
-    noneBody: "সেটআপ গাইড অনুসরণ করুন, তারপর Connect ট্যাবে Page ID ও টোকেন দিন।",
+    noneBody:
+      "সেটআপ গাইড অনুসরণ করুন, তারপর Connect ট্যাবে Page ID ও টোকেন দিন।",
     test: "কানেকশন টেস্ট",
     disable: "বন্ধ করুন",
     enable: "চালু করুন",

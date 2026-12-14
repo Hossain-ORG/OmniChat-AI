@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
-import { formatDateTime, formatMoney } from "@/lib/utils";
+import { formatBookingCode, formatDateTime, formatMoney } from "@/lib/utils";
 import { updateBookingStatusAction } from "@/server/actions/bookings";
 
 export function BookingStatusBadge({ status, lang = "en" }: { status: BookingStatus; lang?: Lang }) {
@@ -108,7 +108,7 @@ export function BookingRowActions({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {bn ? `বুকিং #${localDigits(booking.bookingNumber, lang)}` : `Booking #${booking.bookingNumber}`}
+              {bn ? `বুকিং ${formatBookingCode(booking.bookingNumber, booking.createdAt)}` : `Booking ${formatBookingCode(booking.bookingNumber, booking.createdAt)}`}
             </DialogTitle>
             <DialogDescription>{formatDateTime(booking.createdAt)}</DialogDescription>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -188,8 +188,8 @@ export function BookingRowActions({
             <DialogDescription>
               {confirmNext
                 ? bn
-                  ? `বুকিং #${localDigits(booking.bookingNumber, lang)} (${booking.customerName})-এর স্ট্যাটাস "${statusLabel(booking.status)}" থেকে "${statusLabel(confirmNext)}" করতে চান?`
-                  : `Change booking #${booking.bookingNumber} (${booking.customerName}) status from "${statusLabel(booking.status)}" to "${statusLabel(confirmNext)}"?`
+                  ? `বুকিং ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName})-এর স্ট্যাটাস "${statusLabel(booking.status)}" থেকে "${statusLabel(confirmNext)}" করতে চান?`
+                  : `Change booking ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName}) status from "${statusLabel(booking.status)}" to "${statusLabel(confirmNext)}"?`
                 : null}
             </DialogDescription>
           </DialogHeader>

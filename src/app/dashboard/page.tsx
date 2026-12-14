@@ -8,7 +8,7 @@ import { totalCredits } from "@/lib/credits";
 import { dailyBookings, dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
+import { formatBookingCode, formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -441,7 +441,7 @@ export default async function OverviewPage() {
                       <TableRow key={order.id}>
                         <TableCell>
                           <p className="font-medium text-white">
-                            {formatOrderCode(order.orderNumber)} · {order.customerName}
+                            {formatOrderCode(order.orderNumber, order.createdAt)} · {order.customerName}
                           </p>
                           <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
                         </TableCell>
@@ -504,7 +504,7 @@ export default async function OverviewPage() {
                       <TableRow key={b.id}>
                         <TableCell>
                           <p className="font-medium text-white">
-                            #{localDigits(b.bookingNumber, lang)} · {b.customerName}
+                            {formatBookingCode(b.bookingNumber, b.createdAt)} · {b.customerName}
                           </p>
                           <p className="text-xs text-muted-foreground">{formatDateTime(b.createdAt)}</p>
                         </TableCell>

@@ -353,7 +353,7 @@ export function Hero({ freeCredits, home }: { freeCredits: number; home: string 
                     </In>
                     <Out data-chat="me">Tanvir Ahmed, 01812345678, House 7, Road 3, Mirpur 10, Dhaka</Out>
                     <In data-chat="ai" initials={PAGE}>
-                      {"✅ অর্ডার কনফার্ম! ORD_001042\nNeckband Pro × ১ · ৳১,৮৫০\nডেলিভারি (ঢাকার ভিতরে) · ৳৬০\nমোট ৳১,৯১০ · ক্যাশ অন ডেলিভারি"}
+                      {"✅ অর্ডার কনফার্ম! 122601042\nNeckband Pro × ১ · ৳১,৮৫০\nডেলিভারি (ঢাকার ভিতরে) · ৳৬০\nমোট ৳১,৯১০ · ক্যাশ অন ডেলিভারি"}
                     </In>
                   </div>
                   <div data-chat-typing="" className="invisible absolute bottom-3 left-3">
