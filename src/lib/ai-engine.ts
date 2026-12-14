@@ -1084,7 +1084,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             : undefined,
       }),
     },
-    ...toChatHistory(filteredRecentMessages.reverse(), input.imageUrls, input.postbackProductId, products, services),
+    // Copy before reversing: for BOTH businesses filteredRecentMessages IS recentMessagesDesc, and an
+    // in-place reverse made recentMessagesDesc[0] (used as the customer's latest text) the oldest message.
+    ...toChatHistory([...filteredRecentMessages].reverse(), input.imageUrls, input.postbackProductId, products, services),
   ];
 
   const { client, model } = getLlm();
@@ -1667,14 +1669,18 @@ function finalizeReply(params: {
       // Never send cards during thank-you, payment/TrxID, checkout, or short acknowledgments.
       productCards.length = 0;
     } else {
+      // The AI sometimes writes "নিচে দেখানো হলো" without calling showProductCards/showServiceCards.
+      // When the reply promises cards, attach them, and read the kind (products/services) from the reply too.
+      const promisesCards = /(নিচে\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন)|দেখুন\s*👇|shown below|see below|niche dekhano|niche dilam)/i.test(reply);
+      const intentText = promisesCards ? `${params.userText}\n${reply}` : params.userText;
       const mentionsProductIntent =
-        /(product|products|পণ্য|প্রোডাক্ট|কালেকশন|collection)/i.test(params.userText) ||
+        /(product|products|পণ্য|প্রোডাক্ট|কালেকশন|collection)/i.test(intentText) ||
         params.products.some((p) => {
           const words = p.title.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
           return words.some((w) => params.userText.toLowerCase().includes(w));
         });
       const mentionsServiceIntent =
-        /(service|services|সার্ভিস|প্যাকেজ|বুকিং|অ্যাপয়েন্টমেন্ট|appointment)/i.test(params.userText) ||
+        /(service|services|সার্ভিস|প্যাকেজ|বুকিং|অ্যাপয়েন্টমেন্ট|appointment)/i.test(intentText) ||
         params.services.some((s) => {
           const words = s.title.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
           return words.some((w) => params.userText.toLowerCase().includes(w));
@@ -1683,7 +1689,7 @@ function finalizeReply(params: {
       const asksServicesOnly = hasProducts && hasServices && mentionsServiceIntent && !mentionsProductIntent;
 
       if (hasProducts && params.products.length > 0 && !asksServicesOnly) {
-        autoAttachMentionedCards(reply, params.userText, params.products, productCards, params.workspace.currency);
+        autoAttachMentionedCards(reply, params.userText, params.products, productCards, params.workspace.currency, promisesCards);
       }
       if (hasServices && params.services.length > 0 && !asksProductsOnly) {
         const userNamedProduct =
@@ -1693,7 +1699,7 @@ function finalizeReply(params: {
             return words.some((w) => params.userText.toLowerCase().includes(w));
           });
         if (!userNamedProduct) {
-          autoAttachMentionedServiceCards(reply, params.userText, params.services, productCards, params.workspace.currency);
+          autoAttachMentionedServiceCards(reply, params.userText, params.services, productCards, params.workspace.currency, promisesCards);
         }
       }
     }
@@ -1899,11 +1905,17 @@ function namesItem(title: string, reply: string, userText: string): boolean {
  * win. Otherwise only items the reply clearly names are attached, and the first items of the catalog
  * only for a pure "what do you have?". When unsure, no cards: a wrong card is worse than none.
  */
-function pickFallbackItems<T extends { title: string }>(reply: string, userText: string, items: T[], hasChosen: boolean): T[] {
+function pickFallbackItems<T extends { title: string }>(
+  reply: string,
+  userText: string,
+  items: T[],
+  hasChosen: boolean,
+  promisesCards = false,
+): T[] {
   if (hasChosen) return [];
   const named = items.filter((item) => namesItem(item.title, reply, userText)).slice(0, 10);
   if (named.length > 0) return named;
-  return isPureGenericBrowse(userText) ? items.slice(0, 10) : [];
+  return isPureGenericBrowse(userText) || promisesCards ? items.slice(0, 10) : [];
 }
 
 function autoAttachMentionedCards(
@@ -1912,8 +1924,9 @@ function autoAttachMentionedCards(
   products: Product[],
   target: MetaProductCard[],
   currency: string,
+  promisesCards = false,
 ): void {
-  for (const p of pickFallbackItems(reply, userText, products, target.length > 0)) {
+  for (const p of pickFallbackItems(reply, userText, products, target.length > 0, promisesCards)) {
     target.push({
       id: p.id,
       title: p.title,
@@ -1931,9 +1944,10 @@ function autoAttachMentionedServiceCards(
   services: Service[],
   target: MetaProductCard[],
   currency: string,
+  promisesCards = false,
 ): void {
   const hasChosenServices = target.some((c) => c.kind === "SERVICE");
-  for (const s of pickFallbackItems(reply, userText, services, hasChosenServices)) {
+  for (const s of pickFallbackItems(reply, userText, services, hasChosenServices, promisesCards)) {
     if (target.some((c) => c.id === s.id)) continue;
     const imgs = parseProductImages(s);
     target.push({
