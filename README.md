@@ -36,7 +36,9 @@ Embed on any website:
 ```
 
 ### Notes for production
-- `src/lib/rate-limit.ts` is in-memory. Use Redis when running more than one instance.
+- Server deployment (Ubuntu VPS, PM2, Caddy): see [deploy/README.md](deploy/README.md).
+- Rate limits are kept in Postgres, or in Upstash Redis when `UPSTASH_REDIS_REST_*` is set.
+- Run the app as one process: the comment reply queue and the Meta page picker are in memory.
 - Meta's Send API only allows standard replies within 24 hours of the customer's last message.
 - Comment replies: subscribe Page → `feed` and Instagram → `comments` webhooks. Meta allows one Private Reply per comment, within 7 days.
 - Prices are stored as whole taka (`Int`).

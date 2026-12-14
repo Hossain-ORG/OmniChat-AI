@@ -7,7 +7,9 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
+  // Non-pooled connection for migrations (Neon: the host without "-pooler").
+  directUrl = env("DIRECT_URL")
 }
 
 enum Language {

@@ -1,0 +1,6 @@
+# Copy to /etc/caddy/Caddyfile, replace the domain, then: sudo systemctl reload caddy
+# Caddy gets and renews the HTTPS certificate by itself once the domain's DNS points here.
+yourdomain.com, www.yourdomain.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}

@@ -1,6 +1,9 @@
 node_modules
 .next
 .next-verify
+.next-a
+.next-b
+.active-dist
 out
 .env
 .env.local
