@@ -311,6 +311,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
                       {new Date(m.createdAt).toLocaleString(bn ? "bn-BD" : "en-US", {
                         day: "numeric",
                         month: "short",
+                        year: "numeric",
                         hour: "numeric",
                         minute: "2-digit",
                       })}
