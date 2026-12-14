@@ -362,9 +362,16 @@ function formatService(s: Service, currency: string): string {
   return `- ${parts.join(" | ")}`;
 }
 
+const BOOKING_STATUS_MEANING: Record<Booking["status"], string> = {
+  PENDING: "PENDING — received, NOT yet confirmed; the team will contact the customer to confirm",
+  CONFIRMED: "CONFIRMED — confirmed by the business",
+  COMPLETED: "COMPLETED — the service has been delivered",
+  CANCELLED: "CANCELLED — this booking was cancelled",
+};
+
 function formatBooking(b: Booking): string {
   const when = [b.preferredDate, b.preferredTime].filter(Boolean).join(" ");
-  return `- Booking BK-${String(b.bookingNumber).padStart(4, "0")} (${b.status}): ${b.serviceTitle}${b.packageName ? ` — ${b.packageName}` : ""}${when ? `; requested for ${when}` : ""}; booked on ${b.createdAt.toISOString().slice(0, 10)}`;
+  return `- Booking BK-${String(b.bookingNumber).padStart(4, "0")} — STATUS: ${BOOKING_STATUS_MEANING[b.status]}. Service: ${b.serviceTitle}${b.packageName ? ` — ${b.packageName}` : ""}${when ? `; requested for ${when}` : ""}; booked on ${b.createdAt.toISOString().slice(0, 10)}`;
 }
 
 /** Today's date/time in Bangladesh, so the AI can resolve "kal"/"shukrobar" and respect off days. */
@@ -380,9 +387,15 @@ export function currentDateLine(now: Date): string {
   return `## Current date & time\nToday is ${date}, ${time} (Bangladesh time). Use this for 'aj/kal/porshu', weekdays, delivery estimates and weekly off days.`;
 }
 
+const ORDER_STATUS_MEANING: Record<Order["status"], string> = {
+  PENDING: "PENDING — received, NOT yet confirmed; the shop will call the customer to confirm",
+  CONFIRMED: "CONFIRMED — confirmed by the shop, being prepared for delivery",
+  CANCELLED: "CANCELLED — this order was cancelled and will NOT be delivered",
+};
+
 function formatOrder(order: Order & { items: OrderItem[] }, currency: string): string {
   const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
-  return `- Order ${formatOrderCode(order.orderNumber)} (${order.status}) on ${order.createdAt.toISOString().slice(0, 10)}: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
+  return `- Order ${formatOrderCode(order.orderNumber)} on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}. Items: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
 }
 
 const FEMALE_NAME_HINTS = new Set([
@@ -691,10 +704,10 @@ export function buildSystemPrompt(params: {
       : []),
 
     !isCreator && recentOrders.length > 0
-      ? `\n## This customer's recent orders\n${recentOrders.map((o) => formatOrder(o, ws.currency)).join("\n")}`
+      ? `\n## This customer's recent orders (LIVE status from the shop's system)\n${recentOrders.map((o) => formatOrder(o, ws.currency)).join("\n")}\n- ORDER STATUS RULE (STRICT): When the customer asks about an order ('order confirm hoyeche?', 'order er ki obostha?'), answer ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat (an order booked earlier may have been cancelled or confirmed since). PENDING = say it is received and the team will call to confirm (never say it is confirmed). CONFIRMED = say it is confirmed. CANCELLED = clearly say it was cancelled (never say it is confirmed or on its way) and offer to place a new order or connect them with the team.`
       : "",
     hasServices && recentBookings.length > 0
-      ? `\n## This customer's recent bookings\n${recentBookings.map(formatBooking).join("\n")}`
+      ? `\n## This customer's recent bookings (LIVE status from the business's system)\n${recentBookings.map(formatBooking).join("\n")}\n- BOOKING STATUS RULE (STRICT): Answer questions about a booking ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat. Never call a PENDING or CANCELLED booking confirmed.`
       : "",
     // Kept last so the long static part of the prompt stays identical between messages.
     !isCreator ? `\n${currentDateLine(now)}` : "",
