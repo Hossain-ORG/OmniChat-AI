@@ -26,6 +26,8 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
 import { getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
 import { updateSettingsAction } from "@/server/actions/settings";
+import { offerEndToDateInput } from "@/lib/delivery";
+import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
 
 type TabKey = "profile" | "delivery" | "support" | "comments";
 
@@ -40,6 +42,10 @@ const FIELD_TAB: Record<string, TabKey> = {
   deliveryTimeInsideDhaka: "delivery",
   deliveryChargeOutsideDhaka: "delivery",
   deliveryTimeOutsideDhaka: "delivery",
+  deliveryOfferTitle: "delivery",
+  deliveryDiscountType: "delivery",
+  deliveryDiscount: "delivery",
+  deliveryDiscountEndsAt: "delivery",
   paymentPolicy: "delivery",
   returnPolicy: "delivery",
   supportPhone: "support",
@@ -75,6 +81,10 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       deliveryChargeOutsideDhaka: workspace.deliveryChargeOutsideDhaka ?? 120,
       deliveryTimeInsideDhaka: workspace.deliveryTimeInsideDhaka ?? "1-2 days",
       deliveryTimeOutsideDhaka: workspace.deliveryTimeOutsideDhaka ?? "2-3 days",
+      deliveryOfferTitle: workspace.deliveryOfferTitle ?? "",
+      deliveryDiscountType: workspace.deliveryDiscountType ?? "AMOUNT",
+      deliveryDiscount: workspace.deliveryDiscount ?? 0,
+      deliveryDiscountEndsAt: offerEndToDateInput(workspace.deliveryDiscountEndsAt),
       serviceMode: workspace.serviceMode ?? "",
       serviceArea: workspace.serviceArea ?? "",
       serviceHours: workspace.serviceHours ?? "",
@@ -587,6 +597,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     )}
                   />
                 </div>
+
+                {hasProducts && <DeliveryOfferFields form={form} bn={bn} />}
 
                 <div className={hasProducts ? "rounded-xl border border-white/10 bg-white/[0.02] p-3.5" : "hidden"}>
                   <p className="mb-3 text-xs font-medium text-slate-300">

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ChannelType, DeliveryArea, Product, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { effectiveDeliveryCharge } from "@/lib/delivery";
 import { formatOrderCode, normalizeBdPhone } from "@/lib/utils";
 import type { CreateManualOrderInput } from "@/lib/validations/order";
 
@@ -176,8 +177,7 @@ export async function createOrderFromAi(params: {
   }
 
   const deliveryArea: DeliveryArea = args.deliveryArea ?? inferDeliveryArea(args.address);
-  const deliveryCharge =
-    deliveryArea === "INSIDE_DHAKA" ? workspace.deliveryChargeInsideDhaka : workspace.deliveryChargeOutsideDhaka;
+  const deliveryCharge = effectiveDeliveryCharge(workspace, deliveryArea);
   const items = resolved.map((line) => ({
     productId: line.product.id,
     productTitle: line.product.title,

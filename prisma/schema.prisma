@@ -76,6 +76,11 @@ enum OrderSource {
   MANUAL
 }
 
+enum DiscountType {
+  AMOUNT
+  PERCENT
+}
+
 enum DeliveryArea {
   INSIDE_DHAKA
   OUTSIDE_DHAKA
@@ -155,6 +160,14 @@ model Workspace {
   deliveryChargeOutsideDhaka Int          @default(120)
   deliveryTimeInsideDhaka    String       @default("1-2 days")
   deliveryTimeOutsideDhaka   String       @default("2-3 days")
+  /// Offer name shown to customers, e.g. "Special Delivery Offer"
+  deliveryOfferTitle         String?
+  /// AMOUNT: ৳ off; PERCENT: % off the delivery charge
+  deliveryDiscountType       DiscountType @default(AMOUNT)
+  /// Discount value while the offer runs (0 = no offer); ৳ or % per deliveryDiscountType
+  deliveryDiscount           Int          @default(0)
+  /// Last moment the delivery offer applies (end of that day, Bangladesh time); null = no end date
+  deliveryDiscountEndsAt     DateTime?
   serviceMode                String?
   serviceArea                String?
   serviceHours               String?

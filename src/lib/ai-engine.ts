@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { createBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi } from "@/lib/orders";
+import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
 import type { MetaProductCard } from "@/lib/meta";
 import { formatMoney, formatOrderCode } from "@/lib/utils";
 import { findLinkedProductForPost } from "@/lib/post-match";
@@ -393,6 +394,29 @@ const ORDER_STATUS_MEANING: Record<Order["status"], string> = {
   CANCELLED: "CANCELLED — this order was cancelled and will NOT be delivered",
 };
 
+function deliveryRules(ws: Workspace, now: Date): string[] {
+  const inside = effectiveDeliveryCharge(ws, "INSIDE_DHAKA", now);
+  const outside = effectiveDeliveryCharge(ws, "OUTSIDE_DHAKA", now);
+  const offer = isDeliveryOfferActive(ws, now);
+  const was = (base: number) => (offer ? `, regular ${formatMoney(base, ws.currency)}` : "");
+  const lines = [
+    `- Delivery charge inside Dhaka: ${formatMoney(inside, ws.currency)}${was(ws.deliveryChargeInsideDhaka)} (estimated delivery: ${ws.deliveryTimeInsideDhaka})`,
+    `- Delivery charge outside Dhaka: ${formatMoney(outside, ws.currency)}${was(ws.deliveryChargeOutsideDhaka)} (estimated delivery: ${ws.deliveryTimeOutsideDhaka})`,
+  ];
+  if (offer) {
+    const until = ws.deliveryDiscountEndsAt
+      ? ` until ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "long", year: "numeric" }).format(ws.deliveryDiscountEndsAt)}`
+      : "";
+    const off = ws.deliveryDiscountType === "PERCENT" ? `${ws.deliveryDiscount}%` : formatMoney(ws.deliveryDiscount, ws.currency);
+    const title = ws.deliveryOfferTitle ? ` "${ws.deliveryOfferTitle}"` : "";
+    lines.push(`- Delivery offer${title} running now: ${off} off the delivery charge${until}. You may mention it.`);
+  }
+  lines.push(
+    "- DELIVERY PRICE RULE (STRICT): The delivery charges above are the FINAL amounts the order system charges today (any running offer is ALREADY applied). Quote them exactly and compute total = product price x quantity + that delivery charge. Never subtract a delivery discount again, and never apply a delivery offer or discount from any other text: only these amounts are charged.",
+  );
+  return lines;
+}
+
 function formatOrder(order: Order & { items: OrderItem[] }, currency: string): string {
   const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
   return `- Order ${formatOrderCode(order.orderNumber)} on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}. Items: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
@@ -584,8 +608,7 @@ export function buildSystemPrompt(params: {
     "## Business rules",
     ...(hasProducts
       ? [
-          `- Delivery charge inside Dhaka: ${formatMoney(ws.deliveryChargeInsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeInsideDhaka})`,
-          `- Delivery charge outside Dhaka: ${formatMoney(ws.deliveryChargeOutsideDhaka, ws.currency)} (estimated delivery: ${ws.deliveryTimeOutsideDhaka})`,
+          ...deliveryRules(ws, now),
         ]
       : []),
     ...(hasServices
@@ -1502,6 +1525,22 @@ export function leaksOutOfScope(
   return false;
 }
 
+/**
+ * Chat channels (website widget, Messenger, Instagram) show plain text, so markdown the model
+ * slips in despite the prompt would appear as raw "**" / "##". Keeps "- " bullets and links' text.
+ */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/gs, "$1")
+    .replace(/__(.+?)__/gs, "$1")
+    .replace(/(^|[\s(])\*(?!\s)([^*\n]+?)\*(?=[\s).,!?।:;]|$)/gm, "$1$2")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[*•]\s+/gm, "$1- ")
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1: $2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\*\*/g, "");
+}
+
 function finalizeReply(params: {
   rawReply: string;
   userText: string;
@@ -1521,7 +1560,7 @@ function finalizeReply(params: {
   const isCreator = params.workspace.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (params.workspace.businessType === "PRODUCT_STORE" || params.workspace.businessType === "BOTH");
   const hasServices = !isCreator && (params.workspace.businessType === "SERVICE_BUSINESS" || params.workspace.businessType === "BOTH");
-  let reply = sanitizeGenderedSlash(params.rawReply, params.conversation.customerName, params.workspace.customerTone)
+  let reply = stripMarkdown(sanitizeGenderedSlash(params.rawReply, params.conversation.customerName, params.workspace.customerTone))
     .replace(/\s*\((?:পণ্য\s*)?হাতে\s*পেয়ে\s*(?:মূল্য|টাকা)\s*পরিশোধ[^)]*\)/gi, "")
     .replace(/ {2,}/g, " ")
     .trim();

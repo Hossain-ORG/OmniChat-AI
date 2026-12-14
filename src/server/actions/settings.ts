@@ -8,6 +8,7 @@ import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { normalizeBdPhone } from "@/lib/utils";
 import { emptyToNull } from "@/lib/validations/common";
+import { offerEndFromDateInput } from "@/lib/delivery";
 import { getSettingsSchema } from "@/lib/validations/settings";
 
 export async function updateSettingsAction(input: unknown): Promise<ActionResult> {
@@ -28,6 +29,7 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       "supportPhone",
       "fallbackMessage",
       "aiInstructions",
+      "deliveryOfferTitle",
       "commentReplyTemplate",
     ] as const);
 
@@ -37,7 +39,7 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
 
     await prisma.workspace.update({
       where: { id: workspace.id },
-      data: cleaned,
+      data: { ...cleaned, deliveryDiscountEndsAt: offerEndFromDateInput(v.data.deliveryDiscountEndsAt) },
     });
 
     if (workspace.logoUrl && workspace.logoUrl !== cleaned.logoUrl) {

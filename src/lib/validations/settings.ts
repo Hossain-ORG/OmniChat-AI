@@ -6,6 +6,7 @@ import { optionalText, wholeNumber } from "./common";
 export const LANGUAGES = ["AUTO", "BANGLA", "BANGLISH", "ENGLISH"] as const;
 export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH", "CONTENT_CREATOR"] as const;
 export const CUSTOMER_TONES = ["FRIENDLY", "FORMAL"] as const;
+export const DISCOUNT_TYPES = ["AMOUNT", "PERCENT"] as const;
 
 export function getSettingsSchema(lang: Lang = "en") {
   const bn = lang === "bn";
@@ -25,6 +26,13 @@ export function getSettingsSchema(lang: Lang = "en") {
     businessDescription: optionalText(1500, "Description"),
     deliveryChargeInsideDhaka: wholeNumber(bn ? "ডেলিভারি চার্জ" : "Delivery charge", 100_000),
     deliveryChargeOutsideDhaka: wholeNumber(bn ? "ডেলিভারি চার্জ" : "Delivery charge", 100_000),
+    deliveryOfferTitle: optionalText(80, bn ? "অফারের নাম" : "Offer title"),
+    deliveryDiscountType: z.enum(DISCOUNT_TYPES),
+    deliveryDiscount: wholeNumber(bn ? "ডেলিভারি ছাড়" : "Delivery discount", 100_000),
+    deliveryDiscountEndsAt: z
+      .string()
+      .trim()
+      .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), bn ? "সঠিক তারিখ দিন" : "Enter a valid date"),
     deliveryTimeInsideDhaka: z
       .string()
       .trim()
@@ -53,6 +61,14 @@ export function getSettingsSchema(lang: Lang = "en") {
     commentPublicReply: z.boolean(),
     commentInboxMessage: z.boolean(),
     commentReplyTemplate: optionalText(300, "Reply template"),
+  }).superRefine((v, ctx) => {
+    if (v.deliveryDiscountType === "PERCENT" && v.deliveryDiscount > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["deliveryDiscount"],
+        message: bn ? "শতাংশ ১০০-এর বেশি হতে পারবে না" : "Percentage can't be more than 100",
+      });
+    }
   });
 }
 

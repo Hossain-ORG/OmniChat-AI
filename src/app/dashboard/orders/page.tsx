@@ -1,3 +1,4 @@
+import { effectiveDeliveryCharge } from "@/lib/delivery";
 import { CheckCircle2, CircleDollarSign, Clock, Phone, ReceiptText } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
@@ -94,8 +95,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           <ManualOrderDialog
             products={products}
             currency={workspace.currency}
-            defaultInsideDhaka={workspace.deliveryChargeInsideDhaka}
-            defaultOutsideDhaka={workspace.deliveryChargeOutsideDhaka}
+            defaultInsideDhaka={effectiveDeliveryCharge(workspace, "INSIDE_DHAKA")}
+            defaultOutsideDhaka={effectiveDeliveryCharge(workspace, "OUTSIDE_DHAKA")}
             lang={lang}
           />
         }
