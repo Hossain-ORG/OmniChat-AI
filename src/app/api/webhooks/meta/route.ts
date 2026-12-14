@@ -8,6 +8,7 @@ import {
   isMetaCdnUrlExpired,
   parseMetaComments,
   parseMetaEvents,
+  parseMetaOwnerEchoes,
   sendMetaImageMessage,
   sendMetaProductCarousel,
   sendMetaSenderAction,
@@ -15,7 +16,10 @@ import {
   verifyMetaSignature,
   type NormalizedMetaComment,
   type NormalizedMetaEvent,
+  type NormalizedMetaOwnerEcho,
 } from "@/lib/meta";
+import { forgetOwnerStyle } from "@/lib/owner-style";
+import { isUniqueViolation } from "@/lib/prisma";
 import { metaVerifyQuerySchema, metaWebhookPayloadSchema } from "@/lib/validations/meta";
 
 export const runtime = "nodejs";
@@ -65,8 +69,26 @@ export async function POST(req: NextRequest) {
     return new NextResponse("Invalid payload", { status: 400 });
   }
 
+  // One compact line per webhook (event kinds only, no customer text) to see what Meta actually sends,
+  // e.g. whether Messenger button taps arrive as postbacks or under handover "standby".
+  console.info(
+    `[meta-webhook] ${payload.data.object}: ${(payload.data.entry ?? [])
+      .map((e) => {
+        const raw = e as { messaging?: Array<Record<string, unknown>>; standby?: unknown[]; changes?: Array<{ field: string }> };
+        const kinds = (raw.messaging ?? []).map((ev) =>
+          Object.keys(ev).filter((k) => !["sender", "recipient", "timestamp"].includes(k)).join("+") +
+          ((ev.message as { is_echo?: boolean } | undefined)?.is_echo ? "(echo)" : ""),
+        );
+        if (raw.standby?.length) kinds.push(`standby×${raw.standby.length}`);
+        for (const c of raw.changes ?? []) kinds.push(`change:${c.field}`);
+        return kinds.join(",") || "empty";
+      })
+      .join(" | ")}`,
+  );
+
   const events = parseMetaEvents(payload.data);
   const comments = parseMetaComments(payload.data);
+  const ownerEchoes = parseMetaOwnerEchoes(payload.data);
   for (const ev of events) {
     if (ev.postbackProductId) {
       console.info(`[meta-webhook] Postback received: ${ev.channelType} ${ev.accountId} -> ${ev.postbackProductId}`);
@@ -94,7 +116,73 @@ export async function POST(req: NextRequest) {
     }
   });
 
+  if (ownerEchoes.length > 0) {
+    after(async () => {
+      // Our own sends echo back too, sometimes before their row is saved: wait, then de-duplicate.
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      for (const echo of ownerEchoes) {
+        try {
+          await storeOwnerEcho(echo);
+        } catch (error) {
+          console.error("[meta-webhook] Failed to store owner reply", echo.messageId, error);
+        }
+      }
+    });
+  }
+
   return new NextResponse("EVENT_RECEIVED", { status: 200 });
+}
+
+/**
+ * Files a reply the owner typed straight in Facebook / Business Suite / Instagram into the inbox as an
+ * AGENT message, so the inbox shows it and the AI can learn the owner's tone from it.
+ */
+async function storeOwnerEcho(echo: NormalizedMetaOwnerEcho): Promise<void> {
+  if (echo.appId && echo.appId === env.metaAppId) return; // sent by this app (AI or dashboard reply)
+
+  const channel = await prisma.channel.findFirst({
+    where: { type: echo.channelType, externalId: echo.accountId, isActive: true },
+    select: { id: true, workspaceId: true },
+  });
+  if (!channel) return;
+  const conversation = await prisma.conversation.findUnique({
+    where: { channelId_externalUserId: { channelId: channel.id, externalUserId: echo.customerId } },
+    select: { id: true },
+  });
+  if (!conversation) return; // only learn from chats the customer started
+
+  const already = await prisma.message.findUnique({ where: { externalId: echo.messageId }, select: { id: true } });
+  if (already) return;
+  // Instagram echoes carry no app id, and long AI replies go out in several chunks with one stored id,
+  // so also drop any echo whose text is part of a reply this app sent in the last few minutes.
+  const recentSent = await prisma.message.findMany({
+    where: {
+      conversationId: conversation.id,
+      role: { in: ["AI", "AGENT"] },
+      createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+    },
+    select: { content: true },
+  });
+  const normalized = echo.text.replace(/\s+/g, " ").trim();
+  if (recentSent.some((m) => m.content.replace(/\s+/g, " ").includes(normalized))) return;
+
+  try {
+    const message = await prisma.message.create({
+      data: {
+        workspaceId: channel.workspaceId,
+        conversationId: conversation.id,
+        role: "AGENT",
+        content: echo.text,
+        externalId: echo.messageId,
+        deliveryStatus: "SENT",
+        metadata: { source: "PLATFORM_APP" },
+      },
+    });
+    await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: message.createdAt } });
+    forgetOwnerStyle(channel.workspaceId);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+  }
 }
 
 async function processMetaComment(comment: NormalizedMetaComment): Promise<void> {

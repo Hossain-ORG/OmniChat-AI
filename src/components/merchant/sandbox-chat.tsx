@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LinkifiedText, SandboxReplyExtras, pickSandboxExtras, type SandboxExtras } from "@/components/merchant/sandbox-chat-extras";
-import { addAiTrainingRuleAction, updateAiTrainingInstructionsAction } from "@/server/actions/ai-training";
+import { addAiTrainingRuleAction, getOwnerStyleExamplesAction, updateAiTrainingInstructionsAction } from "@/server/actions/ai-training";
 
 type BusinessType = "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
 
@@ -96,6 +96,19 @@ function SandboxChatBody({
   const [savedInstructions, setSavedInstructions] = useState(initialAiInstructions ?? "");
   const [editingAll, setEditingAll] = useState(false);
   const [savingTrain, setSavingTrain] = useState(false);
+  const [styleExamples, setStyleExamples] = useState<Array<{ customer: string; owner: string }> | null>(null);
+  const [loadingStyle, setLoadingStyle] = useState(false);
+
+  async function loadStyleExamples() {
+    if (styleExamples || loadingStyle) return;
+    setLoadingStyle(true);
+    try {
+      const res = await getOwnerStyleExamplesAction();
+      setStyleExamples(res.ok && res.data ? res.data.examples : []);
+    } finally {
+      setLoadingStyle(false);
+    }
+  }
 
   const visitorIdRef = useRef(`sandbox_${publicKey.slice(-12)}`);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -450,6 +463,46 @@ function SandboxChatBody({
               </div>
             </>
           )}
+
+          <details
+            className="group rounded-lg border border-white/10 bg-black/20"
+            onToggle={(e) => {
+              if ((e.currentTarget as HTMLDetailsElement).open) void loadStyleExamples();
+            }}
+          >
+            <summary className="cursor-pointer list-none px-2.5 py-2 text-[11px] font-semibold text-indigo-200">
+              {bn ? "চ্যাট থেকে শেখা উত্তরের ধরন ▾" : "Reply style learned from your chats ▾"}
+            </summary>
+            <div className="space-y-2 border-t border-white/10 px-2.5 py-2 text-[11px] leading-relaxed">
+              <p className="text-slate-400">
+                {bn
+                  ? "আপনি বা আপনার টিম inbox, Facebook বা Instagram থেকে কাস্টমারকে যেভাবে উত্তর দেন, AI সেই ভাষা ও ধরন অনুসরণ করে। দাম বা অফার এখান থেকে নেয় না, সেগুলো সবসময় প্রোডাক্ট লিস্ট ও উপরের নিয়ম থেকে নেয়। নিয়ম আর উদাহরণ না মিললে নিয়মই মানা হয়।"
+                  : "The AI follows the wording and tone you or your team use when replying from the inbox, Facebook or Instagram. Prices and offers never come from here; the catalog and the rules above always win."}
+              </p>
+              {loadingStyle ? (
+                <p className="flex items-center gap-1.5 text-slate-400">
+                  <Loader2 className="h-3 w-3 animate-spin" /> {bn ? "লোড হচ্ছে…" : "Loading…"}
+                </p>
+              ) : styleExamples && styleExamples.length === 0 ? (
+                <p className="text-amber-200/90">
+                  {bn
+                    ? "এখনো যথেষ্ট উত্তর নেই। কাস্টমারদের অন্তত ৩টি উত্তর নিজে দিলে AI আপনার ধরন শিখতে শুরু করবে।"
+                    : "Not enough replies yet. Reply to customers yourself at least 3 times and the AI starts learning your style."}
+                </p>
+              ) : (
+                styleExamples?.map((ex, i) => (
+                  <div key={i} className="rounded-md bg-white/[0.04] px-2 py-1.5">
+                    <p className="text-slate-400">
+                      {bn ? "কাস্টমার:" : "Customer:"} {ex.customer}
+                    </p>
+                    <p className="text-slate-200">
+                      {bn ? "আপনি:" : "You:"} {ex.owner}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </details>
         </div>
       )}
 

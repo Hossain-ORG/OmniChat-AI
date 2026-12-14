@@ -167,6 +167,45 @@ export function parseMetaEchoDotCommands(payload: MetaWebhookPayload): Normalize
   return commands;
 }
 
+export interface NormalizedMetaOwnerEcho {
+  channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
+  accountId: string;
+  /** The customer the Page/account wrote to. */
+  customerId: string;
+  messageId: string;
+  text: string;
+  /** Set when an app (ours or another tool) sent it; absent for replies typed in Facebook/Instagram. */
+  appId: string | null;
+}
+
+/**
+ * Text messages the Page/Instagram account itself sent (echo events). Our own sends echo back too;
+ * the webhook drops those by app id, message id and content before storing the rest as owner replies.
+ */
+export function parseMetaOwnerEchoes(payload: MetaWebhookPayload): NormalizedMetaOwnerEcho[] {
+  if (payload.object !== "page" && payload.object !== "instagram") return [];
+  const channelType = payload.object === "instagram" ? "INSTAGRAM" : "MESSENGER";
+  const echoes: NormalizedMetaOwnerEcho[] = [];
+  for (const entry of payload.entry ?? []) {
+    for (const event of entry.messaging ?? []) {
+      if (!event.message?.is_echo) continue;
+      const text = event.message.text?.trim();
+      const customerId = event.recipient?.id;
+      if (!text || text === "." || !customerId || customerId === entry.id) continue;
+      const appId = (event.message as { app_id?: unknown }).app_id;
+      echoes.push({
+        channelType,
+        accountId: event.sender?.id ?? entry.id,
+        customerId,
+        messageId: event.message.mid,
+        text,
+        appId: appId === undefined || appId === null ? null : String(appId),
+      });
+    }
+  }
+  return echoes;
+}
+
 export interface NormalizedMetaComment {
   channelType: Extract<ChannelType, "MESSENGER" | "INSTAGRAM">;
   /** Page id (Facebook) or Instagram account id that owns the post */
@@ -910,7 +949,8 @@ export async function fetchMetaManagedPages(userAccessToken: string): Promise<Me
 
 /** Automatically subscribe a Facebook Page to this app's webhook fields. */
 export async function subscribePageToApp(pageId: string, pageAccessToken: string): Promise<boolean> {
-  for (const fields of ["messages,messaging_postbacks,feed", "messages,messaging_postbacks"]) {
+  // message_echoes: replies the owner types in Facebook/Business Suite, which the AI learns tone from.
+  for (const fields of ["messages,messaging_postbacks,message_echoes,feed", "messages,messaging_postbacks,feed", "messages,messaging_postbacks"]) {
     try {
       const res = await graphFetch<{ success?: boolean }>(
         graphUrl(`${pageId}/subscribed_apps`, pageAccessToken, {

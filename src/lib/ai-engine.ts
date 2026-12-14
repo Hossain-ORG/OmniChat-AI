@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import { formatOwnerStyleSection, getOwnerStyleExamples, type OwnerStyleExample } from "@/lib/owner-style";
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
@@ -501,6 +502,8 @@ export function buildSystemPrompt(params: {
   shouldWelcome?: boolean;
   /** Injectable for tests; defaults to the current time. */
   now?: Date;
+  /** The owner's own past replies, used as tone/wording examples (never as facts). */
+  ownerStyle?: OwnerStyleExample[];
   /** Item(s) the customer is focused on (tapped card / linked post): always listed with full details. */
   focusedItems?: { products: Product[]; services: Service[] };
   pageContext?: {
@@ -510,7 +513,7 @@ export function buildSystemPrompt(params: {
     matchedServices: Service[];
   };
 }): string {
-  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems } = params;
+  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems, ownerStyle = [] } = params;
   const isCreator = ws.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH");
   const hasServices = !isCreator && (ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH");
@@ -641,6 +644,7 @@ export function buildSystemPrompt(params: {
           ws.aiInstructions,
         ]
       : []),
+    ...formatOwnerStyleSection(ownerStyle),
     "",
     isCreator
       ? "## How to reply to followers"
@@ -671,7 +675,7 @@ export function buildSystemPrompt(params: {
     "- Tone & clarity: Be concise, polite, and natural. Never repeat 'ক্যাশ অন ডেলিভারি' explanations in parentheses like '(পণ্য হাতে পেয়ে মূল্য পরিশোধ)' — customers already understand Cash on Delivery.",
     ...(hasProducts
       ? [
-          "- Product cards, raw photos & quick replies (IMPORTANT): When the customer browses products ('ki ki product ache', 'dekhao'), call `showProductCards` (up to 10 products) and write ONLY 1 short intro sentence (e.g. 'আমাদের পণ্যগুলো নিচে দেখানো হলো:') — NEVER list product names or prices as bullet points or numbered lines in text because the cards below already display them. Do NOT call `showProductCards` again when the customer is already choosing a variant/size/color (e.g. 'M', 'L', 'Black') or when asking for order details (name, phone, address). When the customer specifically asks for photos of a product they are already discussing ('ei product er kichu photo dao', 'photo dao'), call `sendProductPhotos` (NOT `showProductCards`), and if the product only has 1 photo, honestly say only 1 photo is available. If you just showed multiple products and the customer says 'eta'/'এটা' without naming one or tapping a card button, clarify which product they mean before assuming. When asking the customer to pick a variant/color/size, call `setQuickReplies` using ONLY the exact variants listed for that product in the catalog.",
+          "- Product cards, raw photos & quick replies (IMPORTANT): When the customer browses products ('ki ki product ache', 'dekhao'), call `showProductCards` (up to 10 products) and write ONLY 1 short intro sentence. If they ask about a KIND of item ('ghori ki ki ache', 'earphone ache?', 'watch dekhao'), pass ONLY the IDs of products of that kind — never unrelated products; if none exist, say so and show no cards. Whenever your text names specific products, call `showProductCards` with exactly those products (e.g. 'আমাদের পণ্যগুলো নিচে দেখানো হলো:') — NEVER list product names or prices as bullet points or numbered lines in text because the cards below already display them. Do NOT call `showProductCards` again when the customer is already choosing a variant/size/color (e.g. 'M', 'L', 'Black') or when asking for order details (name, phone, address). When the customer specifically asks for photos of a product they are already discussing ('ei product er kichu photo dao', 'photo dao'), call `sendProductPhotos` (NOT `showProductCards`), and if the product only has 1 photo, honestly say only 1 photo is available. If you just showed multiple products and the customer says 'eta'/'এটা' without naming one or tapping a card button, clarify which product they mean before assuming. When asking the customer to pick a variant/color/size, call `setQuickReplies` using ONLY the exact variants listed for that product in the catalog.",
         ]
       : []),
     ...(hasServices
@@ -959,7 +963,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
   const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
 
-  const [preloadedProducts, preloadedServices, pageMatches, creatorResources, recentMessagesDesc, recentOrders, recentBookings] = await Promise.all([
+  const [preloadedProducts, preloadedServices, pageMatches, creatorResources, recentMessagesDesc, recentOrders, recentBookings, ownerStyle] = await Promise.all([
     hasProducts
       ? prisma.product.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -1008,6 +1012,11 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           take: 3,
         })
       : Promise.resolve([]),
+    // Never let a style lookup failure block a customer reply.
+    getOwnerStyleExamples(workspace.id).catch((error) => {
+      console.warn("[ai-engine] Owner style examples unavailable:", error);
+      return [];
+    }),
   ]);
 
   const products: Product[] = [
@@ -1048,6 +1057,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       role: "system",
       content: buildSystemPrompt({
         workspace,
+        ownerStyle,
         // The preloaded list keeps a stable order (cache-friendly); page matches have their own section.
         products: preloadedProducts,
         services: preloadedServices,
@@ -1853,6 +1863,49 @@ function autoAttachQuickReplies(
   return [];
 }
 
+/** Words that say "show me things" without naming a kind of item (Bangla, Banglish, English). */
+const GENERIC_BROWSE_WORDS = new Set(
+  (
+    "koi kothay chobi chhobi chobi photo photos pic pics picture pictures image images product products productgulo catalog collection collections " +
+    "dekhao dekhan dekhai dekhte dekhabo ache ase achhe acche kiki ki kী k kon kono konta ta ti gulo guli sob shob all " +
+    "apnader apnar amader amar ar aro r onno arki what do you have show me your items item list any some other more " +
+    "service services package packages hai bhai vai vaiya bhaiya apu please plz pls hello hi salam assalamu alaikum ekhane ekhn ekhon " +
+    "এখানে আর আরো কি কী আছে আপনাদের আপনার আমাদের প্রোডাক্ট প্রোডাক্টগুলো পণ্য পণ্যগুলো কালেকশন সার্ভিস প্যাকেজ দেখান দেখাও দেখি ছবি কই " +
+    "সব অন্য কোন কোনো গুলো গুলি টা টি ভাই ভাইয়া আপু প্লিজ হ্যালো সালাম"
+  ).split(/\s+/),
+);
+
+/** True when the customer only asked to browse ("ki ki ache?") without naming a kind of item ("ghori ki ki ache?"). */
+function isPureGenericBrowse(userText: string): boolean {
+  const tokens = userText.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return tokens.length > 0 && tokens.every((t) => t.length < 2 || GENERIC_BROWSE_WORDS.has(t));
+}
+
+const TITLE_STOP_WORDS = new Set(["with", "from", "original", "for", "and", "the", "new", "best", "high", "quality", "premium"]);
+
+/** The reply (or the customer) clearly names this item: its full title, or most of its distinctive words. */
+function namesItem(title: string, reply: string, userText: string): boolean {
+  const lowerTitle = title.toLowerCase();
+  const haystack = `${reply}\n${userText}`.toLowerCase();
+  if (haystack.includes(lowerTitle)) return true;
+  const words = [...new Set(lowerTitle.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= 4 && !TITLE_STOP_WORDS.has(w)))];
+  if (words.length < 2) return false;
+  const hits = words.filter((w) => haystack.includes(w)).length;
+  return hits >= 2 && hits / words.length >= 0.6;
+}
+
+/**
+ * Fallback cards when the AI did not choose any itself. Cards the AI chose (showProductCards) always
+ * win. Otherwise only items the reply clearly names are attached, and the first items of the catalog
+ * only for a pure "what do you have?". When unsure, no cards: a wrong card is worse than none.
+ */
+function pickFallbackItems<T extends { title: string }>(reply: string, userText: string, items: T[], hasChosen: boolean): T[] {
+  if (hasChosen) return [];
+  const named = items.filter((item) => namesItem(item.title, reply, userText)).slice(0, 10);
+  if (named.length > 0) return named;
+  return isPureGenericBrowse(userText) ? items.slice(0, 10) : [];
+}
+
 function autoAttachMentionedCards(
   reply: string,
   userText: string,
@@ -1860,49 +1913,15 @@ function autoAttachMentionedCards(
   target: MetaProductCard[],
   currency: string,
 ): void {
-  const lowerUser = userText.toLowerCase();
-  const isGeneralBrowse =
-    /(koi|chobi|chhobi|photo|pic|picture|image|product|products|catalog|collection|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|প্রোডাক্ট|কী কী|কি কি|কালেকশন)/i.test(
-      userText,
-    ) || /(প্রোডাক্টগুলো|কালেকশনগুলো|দুটি প্রোডাক্ট|সব প্রোডাক্ট|আমাদের কাছে এই .* প্রোডাক্ট)/i.test(reply);
-  const userNamedSpecificProduct = products.some((p) => {
-    const words = p.title.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
-    return words.some((w) => lowerUser.includes(w));
-  });
-
-  // If the customer asked generally (e.g. "chobi dao", "ki ki ache") without naming one item,
-  // ensure all active products (up to 10) are included so Messenger renders a swipeable carousel.
-  if (isGeneralBrowse && !userNamedSpecificProduct) {
-    for (const p of products.slice(0, 10)) {
-      if (!target.some((c) => c.id === p.id)) {
-        target.push({
-          id: p.id,
-          title: p.title,
-          priceText: `দাম ${formatMoney(p.price, currency)}`,
-          stock: p.stock,
-          imageUrl: p.imageUrl,
-          productUrl: p.productUrl,
-        });
-      }
-    }
-    return;
-  }
-
-  if (target.length > 0) return;
-
-  const lowerReply = reply.toLowerCase();
-  for (const p of products) {
-    if (target.length >= 10) break;
-    if (lowerReply.includes(p.title.toLowerCase())) {
-      target.push({
-        id: p.id,
-        title: p.title,
-        priceText: `দাম ${formatMoney(p.price, currency)}`,
-        stock: p.stock,
-        imageUrl: p.imageUrl,
-        productUrl: p.productUrl,
-      });
-    }
+  for (const p of pickFallbackItems(reply, userText, products, target.length > 0)) {
+    target.push({
+      id: p.id,
+      title: p.title,
+      priceText: `দাম ${formatMoney(p.price, currency)}`,
+      stock: p.stock,
+      imageUrl: p.imageUrl,
+      productUrl: p.productUrl,
+    });
   }
 }
 
@@ -1913,53 +1932,20 @@ function autoAttachMentionedServiceCards(
   target: MetaProductCard[],
   currency: string,
 ): void {
-  const lowerUser = userText.toLowerCase();
-  const isGeneralBrowse =
-    /(koi|chobi|chhobi|photo|pic|picture|image|service|services|package|packages|dekhao|ache|kiki|ki ki|কই|দেখান|দেখাও|ছবি|সার্ভিস|প্যাকেজ|কী কী|কি কি)/i.test(
-      userText,
-    );
-  const userNamedSpecific = services.some((s) => {
-    const words = s.title.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
-    return words.some((w) => lowerUser.includes(w));
-  });
-
-  if (isGeneralBrowse && !userNamedSpecific) {
-    for (const s of services.slice(0, 10)) {
-      if (!target.some((c) => c.id === s.id)) {
-        const imgs = parseProductImages(s);
-        target.push({
-          id: s.id,
-          title: s.title,
-          priceText: `ফি ${formatMoney(s.price, currency)}`,
-          stock: 1,
-          imageUrl: imgs[0]?.url ?? s.imageUrl,
-          kind: "SERVICE",
-          duration: s.duration,
-          productUrl: s.productUrl,
-        });
-      }
-    }
-    return;
-  }
-
-  if (target.length > 0) return;
-
-  const lowerReply = reply.toLowerCase();
-  for (const s of services) {
-    if (target.length >= 10) break;
-    if (lowerReply.includes(s.title.toLowerCase())) {
-      const imgs = parseProductImages(s);
-      target.push({
-        id: s.id,
-        title: s.title,
-        priceText: `ফি ${formatMoney(s.price, currency)}`,
-        stock: 1,
-        imageUrl: imgs[0]?.url ?? s.imageUrl,
-        kind: "SERVICE",
-        duration: s.duration,
-        productUrl: s.productUrl,
-      });
-    }
+  const hasChosenServices = target.some((c) => c.kind === "SERVICE");
+  for (const s of pickFallbackItems(reply, userText, services, hasChosenServices)) {
+    if (target.some((c) => c.id === s.id)) continue;
+    const imgs = parseProductImages(s);
+    target.push({
+      id: s.id,
+      title: s.title,
+      priceText: `ফি ${formatMoney(s.price, currency)}`,
+      stock: 1,
+      imageUrl: imgs[0]?.url ?? s.imageUrl,
+      kind: "SERVICE",
+      duration: s.duration,
+      productUrl: s.productUrl,
+    });
   }
 }
 

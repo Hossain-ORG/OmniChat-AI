@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
+import { getOwnerStyleExamples, type OwnerStyleExample } from "@/lib/owner-style";
 
 const addRuleSchema = z.object({
   rule: z.string().trim().min(3, "Write a clear instruction"),
@@ -65,4 +66,11 @@ export async function updateAiTrainingInstructionsAction(
     message: bn ? "AI প্রশিক্ষণ আপডেট হয়েছে!" : "AI training updated!",
     data: { instructions: v.data.instructions },
   };
+}
+
+/** The owner-reply examples the AI is currently learning tone from (already redacted). */
+export async function getOwnerStyleExamplesAction(): Promise<ActionResult<{ examples: OwnerStyleExample[] }>> {
+  const { workspace } = await requireWorkspace();
+  const examples = await getOwnerStyleExamples(workspace.id);
+  return { ok: true, message: "", data: { examples } };
 }
