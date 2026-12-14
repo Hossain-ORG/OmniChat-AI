@@ -41,11 +41,13 @@ function validationError(issues: { path: (string | number)[]; message: string }[
 /** Cards / photos / quick-reply buttons for the widget, from a reply or a stored message's metadata. */
 function widgetExtras(meta: unknown) {
   const m = (meta && typeof meta === "object" ? meta : {}) as {
-    productCards?: Array<{ id?: unknown; title?: unknown; priceText?: unknown; stock?: unknown; imageUrl?: unknown; kind?: unknown; duration?: unknown }>;
+    productCards?: Array<{ id?: unknown; title?: unknown; priceText?: unknown; stock?: unknown; imageUrl?: unknown; kind?: unknown; duration?: unknown; productUrl?: unknown }>;
     imageUrls?: unknown;
+    audioUrls?: unknown;
     quickReplies?: unknown;
   };
   const https = (u: unknown) => (typeof u === "string" && /^https:\/\//i.test(u) ? u : null);
+  const pageLink = (u: unknown) => (typeof u === "string" && /^https?:\/\/\S+$/i.test(u) ? u.slice(0, 1000) : null);
   const cards = (Array.isArray(m.productCards) ? m.productCards : []).slice(0, 10).flatMap((c) =>
     typeof c?.title === "string"
       ? [
@@ -56,11 +58,13 @@ function widgetExtras(meta: unknown) {
             kind: c.kind === "SERVICE" ? "SERVICE" : "PRODUCT",
             inStock: c.kind === "SERVICE" || (typeof c.stock === "number" ? c.stock > 0 : true),
             duration: typeof c.duration === "string" ? c.duration.slice(0, 60) : null,
+            url: pageLink(c.productUrl),
           },
         ]
       : [],
   );
   const images = (Array.isArray(m.imageUrls) ? m.imageUrls : []).map(https).filter((u): u is string => Boolean(u)).slice(0, 6);
+  const audios = (Array.isArray(m.audioUrls) ? m.audioUrls : []).map(https).filter((u): u is string => Boolean(u)).slice(0, 2);
   const quickReplies = (Array.isArray(m.quickReplies) ? m.quickReplies : [])
     .filter((q): q is string => typeof q === "string" && q.trim().length > 0)
     .map((q) => q.slice(0, 20))
@@ -68,6 +72,7 @@ function widgetExtras(meta: unknown) {
   return {
     ...(cards.length ? { cards } : {}),
     ...(images.length ? { images } : {}),
+    ...(audios.length ? { audios } : {}),
     ...(quickReplies.length ? { quickReplies } : {}),
   };
 }

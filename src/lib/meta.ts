@@ -298,6 +298,8 @@ export interface MetaProductCard {
   imageUrl?: string | null;
   kind?: "PRODUCT" | "SERVICE";
   duration?: string | null;
+  /** Page on the merchant's website (website chat cards link to it). */
+  productUrl?: string | null;
 }
 
 /** Send a raw image attachment in Messenger / Instagram. */

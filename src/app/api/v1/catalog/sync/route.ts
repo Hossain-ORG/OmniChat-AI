@@ -16,6 +16,16 @@ const safeImageUrlString = z
 
 const safeImageUrl = safeImageUrlString.optional().nullable();
 
+/** Product page on the merchant's website; website chat cards open it. */
+const safePageUrl = z
+  .string()
+  .trim()
+  .url()
+  .max(1000)
+  .refine((u) => /^https?:\/\//i.test(u), "Product URL must start with http:// or https://")
+  .optional()
+  .nullable();
+
 const safeImageEntry = z.union([
   safeImageUrlString,
   z.object({
@@ -35,6 +45,7 @@ const productItemSchema = z.object({
   imageUrl: safeImageUrl,
   imageUrls: z.array(safeImageUrlString).max(10).optional().nullable(),
   images: z.array(safeImageEntry).max(10).optional().nullable(),
+  productUrl: safePageUrl,
   isActive: z.boolean().default(true),
 });
 
@@ -49,6 +60,7 @@ const serviceItemSchema = z.object({
   imageUrl: safeImageUrl,
   imageUrls: z.array(safeImageUrlString).max(10).optional().nullable(),
   images: z.array(safeImageEntry).max(10).optional().nullable(),
+  productUrl: safePageUrl,
   isActive: z.boolean().default(true),
 });
 
@@ -238,6 +250,7 @@ export async function POST(req: NextRequest) {
           variants: p.variants ?? null,
           imageUrl: resolved?.imageUrl ?? null,
           ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+          productUrl: p.productUrl ?? null,
           isActive: p.isActive,
         },
         update: {
@@ -248,6 +261,7 @@ export async function POST(req: NextRequest) {
           ...(p.description !== undefined ? { description: p.description } : {}),
           ...(p.variants !== undefined ? { variants: p.variants } : {}),
           ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+          ...(p.productUrl !== undefined ? { productUrl: p.productUrl } : {}),
           isActive: p.isActive,
         },
       });
@@ -267,6 +281,7 @@ export async function POST(req: NextRequest) {
           packages: s.packages ?? null,
           imageUrl: resolved?.imageUrl ?? null,
           ...(resolved && resolved.images.length > 0 ? { images: resolved.images } : {}),
+          productUrl: s.productUrl ?? null,
           isActive: s.isActive,
         },
         update: {
@@ -277,6 +292,7 @@ export async function POST(req: NextRequest) {
           ...(s.description !== undefined ? { description: s.description } : {}),
           ...(s.packages !== undefined ? { packages: s.packages } : {}),
           ...(resolved !== undefined ? { imageUrl: resolved.imageUrl, images: resolved.images } : {}),
+          ...(s.productUrl !== undefined ? { productUrl: s.productUrl } : {}),
           isActive: s.isActive,
         },
       });

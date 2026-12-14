@@ -12,7 +12,7 @@ import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { emptyToNull } from "@/lib/validations/common";
 import { csvImportSchema, productIdSchema, productSchema, productToggleSchema, productUpdateSchema } from "@/lib/validations/product";
 
-const OPTIONAL_TEXT = ["category", "description", "imageUrl", "variants"] as const;
+const OPTIONAL_TEXT = ["category", "description", "imageUrl", "variants", "productUrl"] as const;
 
 function normalizeProductPayload(v: {
   title: string;
@@ -24,6 +24,7 @@ function normalizeProductPayload(v: {
   images?: Array<{ url: string; variant?: string; stock?: number }>;
   variantStocks?: Array<{ variant: string; stock: number }>;
   variants?: string;
+  productUrl?: string;
   isActive: boolean;
 }) {
   const { images, variantStocks, ...rest } = v;

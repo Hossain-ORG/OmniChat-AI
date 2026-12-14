@@ -154,6 +154,7 @@ export function DeveloperApiClient({
                   "https://yourstore.com/images/hoodie-1.jpg",
                   "https://yourstore.com/images/hoodie-2.jpg",
                 ],
+                productUrl: "https://yourstore.com/product/premium-cotton-hoodie",
                 isActive: true,
               },
             ],
@@ -174,6 +175,7 @@ export function DeveloperApiClient({
                   "https://yourstore.com/images/ac-service-1.jpg",
                   "https://yourstore.com/images/ac-service-2.jpg",
                 ],
+                productUrl: "https://yourstore.com/service/ac-deep-servicing",
                 isActive: true,
               },
             ],
@@ -258,8 +260,8 @@ curl_close($ch);`;
           </p>
           <p className="text-xs text-muted-foreground">
             {bn
-              ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#9b1cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন।"
-              : "Optional attributes: add data-greeting=\"Hi! How can we help?\" or data-color=\"#9b1cff\" to customize the greeting and accent color."}
+              ? "ঐচ্ছিক কাস্টমাইজেশন: কোডের ভেতরে data-greeting=\"স্বাগতম! কীভাবে সাহায্য করতে পারি?\" বা data-color=\"#9b1cff\" যোগ করে মেসেজ ও রঙ পরিবর্তন করতে পারবেন। রঙ যেকোনো ফরম্যাটে দেওয়া যায়: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) বা crimson-এর মতো নাম। হালকা রঙ দিলে লেখা নিজে থেকেই গাঢ় হয়ে যাবে।"
+              : "Optional attributes: add data-greeting=\"Hi! How can we help?\" or data-color=\"#9b1cff\" to customize the greeting and accent color. Any color format works: #9b1cff, rgb(155, 28, 255), 155, 28, 255, hsl(...) or a name like crimson. Text switches to dark automatically on light colors."}
           </p>
         </CardContent>
       </Card>
@@ -563,6 +565,11 @@ curl_close($ch);`;
                 {bn
                   ? "একটি ছবির জন্য imageUrl এবং একাধিক ছবির জন্য imageUrls (সর্বোচ্চ ১০টি URL অ্যারে) অথবা variant-সহ images: [{ url, variant }] ব্যবহার করা যাবে।"
                   : "Use imageUrl for a single image, imageUrls (up to 10 URLs) for multiple images, or images: [{ url, variant }] for variant-tagged images."}
+              </li>
+              <li>
+                {bn
+                  ? "productUrl-এ ওয়েবসাইটে পণ্যের পেজের লিংক দিন — ওয়েবসাইট চ্যাটের প্রোডাক্ট কার্ডে “বিস্তারিত” চাপলে কাস্টমার সেই পেজে যাবে।"
+                  : "Set productUrl to the item's page on your website — the “Details” button on website chat product cards opens it."}
               </li>
               <li>
                 {bn

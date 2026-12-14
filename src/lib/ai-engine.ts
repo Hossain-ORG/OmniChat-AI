@@ -1215,6 +1215,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
                 priceText: `দাম ${formatMoney(p.price, workspace.currency)}`,
                 stock: p.stock,
                 imageUrl: p.imageUrl,
+                productUrl: p.productUrl,
               });
             }
           }
@@ -1278,6 +1279,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
                 imageUrl: sImgs[0]?.url ?? s.imageUrl,
                 kind: "SERVICE",
                 duration: s.duration,
+                productUrl: s.productUrl,
               });
             }
           }
@@ -1828,6 +1830,7 @@ function autoAttachMentionedCards(
           priceText: `দাম ${formatMoney(p.price, currency)}`,
           stock: p.stock,
           imageUrl: p.imageUrl,
+          productUrl: p.productUrl,
         });
       }
     }
@@ -1846,6 +1849,7 @@ function autoAttachMentionedCards(
         priceText: `দাম ${formatMoney(p.price, currency)}`,
         stock: p.stock,
         imageUrl: p.imageUrl,
+        productUrl: p.productUrl,
       });
     }
   }
@@ -1880,6 +1884,7 @@ function autoAttachMentionedServiceCards(
           imageUrl: imgs[0]?.url ?? s.imageUrl,
           kind: "SERVICE",
           duration: s.duration,
+          productUrl: s.productUrl,
         });
       }
     }
@@ -1901,6 +1906,7 @@ function autoAttachMentionedServiceCards(
         imageUrl: imgs[0]?.url ?? s.imageUrl,
         kind: "SERVICE",
         duration: s.duration,
+        productUrl: s.productUrl,
       });
     }
   }

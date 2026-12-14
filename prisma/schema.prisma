@@ -299,6 +299,8 @@ model Product {
   imageUrl       String?
   /// Up to 4 images with optional variant tags: [{ url: string, variant?: string }]
   images         Json?
+  /// Product page on the merchant's own website; website chat cards link here.
+  productUrl     String?
   /// Optional variant-wise stock: [{ variant: string, stock: number }]
   variantStocks  Json?
   linkedPostUrls String[] @default([])
@@ -675,6 +677,8 @@ model Service {
   imageUrl       String?
   /// Array of { url: string; variant?: string }
   images         Json?
+  /// Service page on the merchant's own website; website chat cards link here.
+  productUrl     String?
   /// Optional tiers/packages e.g. "Basic: 500 | Standard: 1000 | Premium: 2000"
   packages       String?
   linkedPostUrls String[] @default([])

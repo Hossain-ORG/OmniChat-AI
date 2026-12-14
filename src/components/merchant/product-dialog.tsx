@@ -37,6 +37,7 @@ function toFormValues(product?: Product): ProductInput {
     images,
     variantStocks,
     variants: product?.variants ?? "",
+    productUrl: product?.productUrl ?? "",
     isActive: product?.isActive ?? true,
   };
 }
@@ -660,6 +661,24 @@ export function ProductForm({
                       </FormItem>
                     );
                   }}
+                />
+                <FormField
+                  control={form.control}
+                  name="productUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{bn ? "ওয়েবসাইটে পণ্যের লিংক (ঐচ্ছিক)" : "Product page link (optional)"}</FormLabel>
+                      <FormControl>
+                        <Input type="url" inputMode="url" placeholder="https://yourshop.com/product/..." {...field} value={field.value ?? ""} />
+                      </FormControl>
+                      <FormDescription>
+                        {bn
+                          ? "ওয়েবসাইট চ্যাটে প্রোডাক্ট কার্ডের “বিস্তারিত” বাটনে ক্লিক করলে কাস্টমার এই পেজে যাবে।"
+                          : "Website chat product cards open this page when the customer taps “Details”."}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
               </CardContent>
             </Card>

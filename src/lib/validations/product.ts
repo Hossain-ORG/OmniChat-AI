@@ -22,6 +22,9 @@ export const productSchema = z.object({
   images: z.array(productImageItemSchema).optional(),
   variantStocks: z.array(variantStockItemSchema).max(30, "Maximum 30 variant stock entries").optional(),
   variants: optionalText(1000, "Variants"),
+  productUrl: optionalText(1000, "Product page URL")
+    .refine((v) => v === "" || /^https?:\/\/\S+\.\S+$/i.test(v), "Enter a valid http(s) page URL")
+    .optional(),
   isActive: z.boolean(),
 });
 export type ProductInput = z.infer<typeof productSchema>;
