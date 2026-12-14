@@ -9,22 +9,24 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type WebChannelLookup =
-  | { ok: true; channel: { id: string; workspaceId: string } }
+  | { ok: true; channel: { id: string; workspaceId: string }; logoUrl: string | null }
   | { ok: false; status: number; error: string };
 
 async function getWebChannel(publicKey: string): Promise<WebChannelLookup> {
-  const workspace = await prisma.workspace.findUnique({ where: { publicKey }, select: { id: true, status: true } });
+  const workspace = await prisma.workspace.findUnique({ where: { publicKey }, select: { id: true, status: true, logoUrl: true } });
+  // Only https logos: the widget runs on merchants' https pages, where http images are blocked.
+  const logoUrl = workspace?.logoUrl && /^https:\/\//i.test(workspace.logoUrl) ? workspace.logoUrl : null;
   if (!workspace) return { ok: false, status: 404, error: "Chat is not available for this website" };
   if (workspace.status === "SUSPENDED") return { ok: false, status: 403, error: "Chat is temporarily unavailable" };
 
   const existing = await prisma.channel.findFirst({ where: { workspaceId: workspace.id, type: "WEB" } });
   if (existing) {
     return existing.isActive
-      ? { ok: true, channel: existing }
+      ? { ok: true, channel: existing, logoUrl }
       : { ok: false, status: 403, error: "Website chat is disabled for this shop" };
   }
   const created = await prisma.channel.create({ data: { workspaceId: workspace.id, type: "WEB", name: "Website Chat" } });
-  return { ok: true, channel: created };
+  return { ok: true, channel: created, logoUrl };
 }
 
 function validationError(issues: { path: (string | number)[]; message: string }[]) {
@@ -171,7 +173,8 @@ export async function GET(req: NextRequest) {
     where: { channelId_externalUserId: { channelId: lookup.channel.id, externalUserId: visitorId } },
     select: { id: true, humanTakeover: true },
   });
-  if (!conversation) return corsJson({ messages: [], hasMore: false, humanTakeover: false });
+  const shop = { logoUrl: lookup.logoUrl };
+  if (!conversation) return corsJson({ shop, messages: [], hasMore: false, humanTakeover: false });
 
   const rows = await prisma.message.findMany({
     where: {
@@ -189,6 +192,7 @@ export async function GET(req: NextRequest) {
   if (!since) messages.reverse();
 
   return corsJson({
+    shop,
     humanTakeover: conversation.humanTakeover,
     hasMore,
     messages: messages.map(({ metadata, ...m }) => ({

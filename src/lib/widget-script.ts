@@ -1,7 +1,8 @@
 /**
  * Vanilla JS chat widget served at /widget.js. Embed with:
  *   <script src="https://YOUR_APP/widget.js" data-key="pk_xxx" async></script>
- * Optional attributes: data-title, data-greeting, data-color (#hex), data-position (left|right), data-api.
+ * Optional attributes: data-title, data-greeting, data-color (any CSS color), data-logo (https image URL;
+ * defaults to the shop logo from business settings), data-position (left|right), data-api.
  *
  * The widget renders inside a Shadow DOM (no CSS conflicts with the host page), keeps a
  * per-browser visitor id in localStorage, and polls for human-agent replies while open.
@@ -123,12 +124,17 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     // Panel
     ".oc-panel { position: fixed; bottom: 98px; " + side + ": 22px; width: 380px; max-width: calc(100vw - 28px); height: 600px; max-height: calc(100vh - 124px); background: #fff; border-radius: 22px;" +
       " box-shadow: 0 24px 64px rgba(15,23,42,.28); display: none; flex-direction: column; overflow: hidden; z-index: 2147483000; transform-origin: bottom " + side + "; }",
+    ".oc-header, .oc-form, .oc-brand { flex-shrink: 0; }",
     ".oc-panel.open { display: flex; animation: oc-pop .32s cubic-bezier(.3,1.25,.5,1) both; }",
     "@keyframes oc-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }",
     ".oc-header { position: relative; color: var(--oc-on); padding: 16px 16px 18px; display: flex; align-items: center; gap: 12px;" +
       " background: var(--oc-color); background-image: linear-gradient(135deg, rgba(255,255,255,.18), rgba(0,0,0,.22)); }",
-    ".oc-avatar { position: relative; flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; }",
-    ".oc-avatar::after { content: ''; position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }",
+    ".oc-avatar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #fff; overflow: hidden; display: none; box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 4px 10px rgba(0,0,0,.12); }",
+    ".oc-avatar.show { display: block; }",
+    ".oc-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }",
+    ".oc-sub { display: flex !important; align-items: center; gap: 6px; }",
+    ".oc-live { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(255,255,255,.7); animation: oc-live 2s ease-in-out infinite; }",
+    "@keyframes oc-live { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }",
     ".oc-head-text { flex: 1; min-width: 0; }",
     ".oc-head-text strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".oc-head-text small { display: block; font-size: 12.5px; opacity: .9; margin-top: 1px; }",
@@ -301,10 +307,31 @@ export const WIDGET_SCRIPT = String.raw`(function () {
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", title);
   var header = el("div", "oc-header");
-  var avatar = el("div", "oc-avatar", (title.trim().charAt(0) || "A").toUpperCase());
+  // Shop logo: shown only when one exists (data-logo, or the logo from business settings).
+  var avatar = el("div", "oc-avatar");
+  var LOGO_KEY = "aialap_logo_" + key;
+  function setLogo(url) {
+    if (!isHttps(url)) return;
+    if (avatar.getAttribute("data-src") === url) return;
+    avatar.setAttribute("data-src", url);
+    avatar.textContent = "";
+    var img = el("img");
+    img.alt = title;
+    img.onload = function () { avatar.classList.add("show"); };
+    img.onerror = function () { avatar.classList.remove("show"); };
+    img.src = url;
+    avatar.appendChild(img);
+  }
+  var logoAttr = script.getAttribute("data-logo");
+  var cachedLogo = null;
+  try { cachedLogo = window.localStorage.getItem(LOGO_KEY); } catch (e) {}
+  setLogo(logoAttr || cachedLogo);
   var headerText = el("div", "oc-head-text");
   headerText.appendChild(el("strong", null, title));
-  headerText.appendChild(el("small", null, "অনলাইন · সাধারণত সাথে সাথেই উত্তর দিই"));
+  var sub = el("small", "oc-sub");
+  sub.appendChild(el("span", "oc-live"));
+  sub.appendChild(document.createTextNode("AI অ্যাসিস্ট্যান্ট · সাথে সাথেই উত্তর দেয়"));
+  headerText.appendChild(sub);
   var closeBtn = el("button", "oc-close");
   closeBtn.type = "button";
   closeBtn.setAttribute("aria-label", "চ্যাট বন্ধ করুন");
@@ -628,6 +655,12 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     return fetch(url, { method: "GET" })
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (data) {
+        if (data && data.shop && !logoAttr) {
+          var logo = isHttps(data.shop.logoUrl) ? data.shop.logoUrl : null;
+          try { if (logo) window.localStorage.setItem(LOGO_KEY, logo); else window.localStorage.removeItem(LOGO_KEY); } catch (e) {}
+          if (logo) setLogo(logo);
+          else { avatar.classList.remove("show"); avatar.removeAttribute("data-src"); avatar.textContent = ""; }
+        }
         if (!data || !data.messages) return;
         for (var i = 0; i < data.messages.length; i++) addMessage(data.messages[i]);
       })
