@@ -52,7 +52,16 @@ export async function GET(req: NextRequest) {
       return toChannels({ error: "meta_no_pages" });
     }
 
-    await setMetaPickPages(pages);
+    // Picture URLs are long signed CDN links; the picker loads them from the Page id instead, which
+    // keeps the cookie small enough to hold many Pages.
+    const stored = await setMetaPickPages(
+      pages.map((p) => ({
+        ...p,
+        pictureUrl: null,
+        instagram: p.instagram ? { ...p.instagram, profilePictureUrl: null } : null,
+      })),
+    );
+    if (!stored) return toChannels({ error: "meta_too_many_pages" });
     return toChannels({ pick: "1" });
   } catch (error) {
     console.error("[meta-oauth] Callback failed:", error);

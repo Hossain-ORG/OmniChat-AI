@@ -43,7 +43,7 @@ export default async function ChannelsPage() {
   const pickablePages = pendingPages?.map((p) => ({
     id: p.id,
     name: p.name,
-    pictureUrl: p.pictureUrl,
+    pictureUrl: p.pictureUrl ?? `https://graph.facebook.com/${p.id}/picture?type=square`,
     alreadyConnected: connectedIds.has(p.id),
     instagram: p.instagram ? { id: p.instagram.id, username: p.instagram.username } : null,
   }));

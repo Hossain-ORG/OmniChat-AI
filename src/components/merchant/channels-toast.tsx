@@ -6,6 +6,10 @@ import { toast } from "sonner";
 import type { Lang } from "@/lib/i18n";
 
 const ERROR_MESSAGES: Record<string, { en: string; bn: string }> = {
+  meta_too_many_pages: {
+    en: "Your Facebook account manages too many Pages to list at once. In the Facebook dialog, choose only the Pages you want to connect.",
+    bn: "আপনার Facebook অ্যাকাউন্টে একসাথে দেখানোর জন্য অনেক বেশি পেজ আছে। Facebook-এর পেজ বাছাইয়ের ধাপে শুধু যেগুলো কানেক্ট করতে চান সেগুলো সিলেক্ট করুন।",
+  },
   meta_not_configured: {
     en: "META_APP_ID and META_APP_SECRET are not configured on this server.",
     bn: "সার্ভারে META_APP_ID এবং META_APP_SECRET সেট করা নেই।",

@@ -165,18 +165,39 @@ export async function getActiveWorkspaceIdForUser(userId: string): Promise<strin
   return (memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0]).workspaceId;
 }
 
-export async function setMetaPickPages(pages: unknown): Promise<void> {
+/**
+ * Browsers silently drop any cookie over ~4 KB, and every Page carries a ~200-char access token, so
+ * the signed list is split across numbered cookies (`oc_meta_pick` holds how many pieces there are).
+ */
+const META_PICK_CHUNK_SIZE = 3500;
+const META_PICK_MAX_CHUNKS = 6;
+
+export async function setMetaPickPages(pages: unknown): Promise<boolean> {
   const store = await cookies();
   const compressed = gzipSync(Buffer.from(JSON.stringify(pages), "utf8")).toString("base64url");
-  store.set(META_PICK_COOKIE, encodeSigned({ d: compressed, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
-    ...cookieBase,
-    maxAge: OAUTH_MAX_AGE_SECONDS,
-  });
+  const token = encodeSigned({ d: compressed, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 });
+  const chunks: string[] = [];
+  for (let i = 0; i < token.length; i += META_PICK_CHUNK_SIZE) chunks.push(token.slice(i, i + META_PICK_CHUNK_SIZE));
+  if (chunks.length > META_PICK_MAX_CHUNKS) return false;
+
+  await clearMetaPickToken();
+  const opts = { ...cookieBase, maxAge: OAUTH_MAX_AGE_SECONDS };
+  store.set(META_PICK_COOKIE, String(chunks.length), opts);
+  chunks.forEach((chunk, i) => store.set(`${META_PICK_COOKIE}_${i}`, chunk, opts));
+  return true;
 }
 
 export async function getMetaPickPages<T>(): Promise<T | null> {
   const store = await cookies();
-  const payload = decodeSigned<{ d: string; exp: number }>(store.get(META_PICK_COOKIE)?.value);
+  const count = Number(store.get(META_PICK_COOKIE)?.value);
+  if (!Number.isInteger(count) || count < 1 || count > META_PICK_MAX_CHUNKS) return null;
+  const pieces: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const piece = store.get(`${META_PICK_COOKIE}_${i}`)?.value;
+    if (!piece) return null;
+    pieces.push(piece);
+  }
+  const payload = decodeSigned<{ d: string; exp: number }>(pieces.join(""));
   if (!payload?.d) return null;
   try {
     const json = gunzipSync(Buffer.from(payload.d, "base64url")).toString("utf8");
@@ -189,6 +210,7 @@ export async function getMetaPickPages<T>(): Promise<T | null> {
 export async function clearMetaPickToken(): Promise<void> {
   const store = await cookies();
   store.delete(META_PICK_COOKIE);
+  for (let i = 0; i < META_PICK_MAX_CHUNKS; i++) store.delete(`${META_PICK_COOKIE}_${i}`);
 }
 
 // ---------------------------------------------------------------------------
