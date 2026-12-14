@@ -1610,12 +1610,8 @@ function finalizeReply(params: {
           : `হ্যালো! ${params.workspace.name}-এ আমরা পণ্য বিক্রি করি। কোন পণ্যটি সম্পর্কে জানতে চান বলুন!`;
   }
 
-  if (
-    params.createdOrderIds.length === 0 &&
-    params.createdBookingCount === 0 &&
-    (params.conversation.channel.type === "MESSENGER" || params.conversation.channel.type === "INSTAGRAM")
-  ) {
-    const isMessenger = params.conversation.channel.type === "MESSENGER";
+  // Same card / photo / list clean-up on every chat channel (Messenger, Instagram, website, test chat).
+  if (params.createdOrderIds.length === 0 && params.createdBookingCount === 0) {
     const wantsRawProductPhotos =
       imageUrls.length > 0 ||
       /(ei product|এই প্রোডাক্ট|etar|এটার|kichu photo|more photo|aro chobi|আরো ছবি|কিছু ছবি|sample|স্যাম্পল)/i.test(
@@ -1729,10 +1725,13 @@ function finalizeReply(params: {
         }
       }
     }
-    if (!isMessenger) {
-      // Instagram DM does not support Messenger Generic Template carousels; keep raw imageUrls only.
-      productCards.length = 0;
-    }
+  }
+
+  // Messenger/Instagram send the follow-up question as a second message after the cards. The website
+  // and test chat show one bubble per reply, so keep the question in it instead of dropping it.
+  if (followUpText && params.conversation.channel.type === "WEB") {
+    reply = `${reply}\n\n${followUpText}`;
+    followUpText = null;
   }
 
   return {

@@ -218,7 +218,8 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         workspaceId: input.workspaceId,
         conversationId: conversation.id,
         role: "AI",
-        content: result.reply,
+        // Inbox and the AI's own history should show the follow-up question that went out separately.
+        content: result.followUpText ? `${result.reply}\n\n${result.followUpText}` : result.reply,
         externalId,
         deliveryStatus: "SENT",
         metadata,

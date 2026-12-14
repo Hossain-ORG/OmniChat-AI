@@ -356,7 +356,7 @@ async function handleCreatorPostResourceComment(params: {
 
       if (dm.recipientId) {
         if (resource.fileUrl && resource.fileType === "image") {
-          await sendMetaImageMessage({ accessToken, recipientId: dm.recipientId, imageUrl: resource.fileUrl }).catch((e) =>
+          await sendMetaImageMessage({ channelType: comment.channelType, accessToken, recipientId: dm.recipientId, imageUrl: resource.fileUrl }).catch((e) =>
             console.error("[creator-comment] Image attachment failed:", e),
           );
         } else if (resource.fileUrl && resource.fileType === "document" && comment.channelType === "MESSENGER") {

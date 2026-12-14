@@ -275,7 +275,7 @@ export async function sendMetaSenderAction(params: {
   recipientId: string;
   action: "typing_on" | "typing_off" | "mark_seen";
 }): Promise<void> {
-  if (params.channelType !== "MESSENGER") return;
+  // Instagram supports mark_seen / typing_on / typing_off too.
   try {
     await graphFetch(graphUrl("me/messages", params.accessToken), {
       method: "POST",
@@ -302,8 +302,21 @@ export interface MetaProductCard {
   productUrl?: string | null;
 }
 
+/**
+ * Meta's Send API only accepts certain formats: images must be JPEG/PNG/GIF (uploads are stored as
+ * WebP) and Instagram audio must be AAC/M4A/WAV/MP4 (uploads are MP3). Cloudinary converts on the
+ * fly from the file extension, so swap the extension; other hosts are passed through unchanged.
+ */
+export function toMetaMediaUrl(url: string, kind: "image" | "audio", channelType?: "MESSENGER" | "INSTAGRAM"): string {
+  if (!/^https?:\/\/res\.cloudinary\.com\//i.test(url)) return url;
+  if (kind === "image") return url.replace(/\.webp(?=$|[?#])/i, ".jpg");
+  if (channelType === "INSTAGRAM") return url.replace(/\.mp3(?=$|[?#])/i, ".m4a");
+  return url;
+}
+
 /** Send a raw image attachment in Messenger / Instagram. */
 export async function sendMetaImageMessage(params: {
+  channelType?: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   recipientId: string;
   imageUrl: string;
@@ -317,7 +330,11 @@ export async function sendMetaImageMessage(params: {
       message: {
         attachment: {
           type: "image",
-          payload: { url: params.imageUrl, is_reusable: true },
+          // Instagram rejects Messenger-only payload fields such as is_reusable.
+          payload: {
+            url: toMetaMediaUrl(params.imageUrl, "image", params.channelType),
+            ...(params.channelType === "INSTAGRAM" ? {} : { is_reusable: true }),
+          },
         },
       },
     }),
@@ -326,6 +343,7 @@ export async function sendMetaImageMessage(params: {
 
 /** Send an audio/voice attachment in Messenger / Instagram. */
 export async function sendMetaAudioMessage(params: {
+  channelType?: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   recipientId: string;
   audioUrl: string;
@@ -339,7 +357,10 @@ export async function sendMetaAudioMessage(params: {
       message: {
         attachment: {
           type: "audio",
-          payload: { url: params.audioUrl, is_reusable: true },
+          payload: {
+            url: toMetaMediaUrl(params.audioUrl, "audio", params.channelType),
+            ...(params.channelType === "INSTAGRAM" ? {} : { is_reusable: true }),
+          },
         },
       },
     }),
@@ -368,8 +389,12 @@ export async function sendMetaFileMessage(params: {
   });
 }
 
-/** Send a Messenger Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons. */
+/**
+ * Send a Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons.
+ * Works in Messenger and Instagram DMs; Instagram does not accept `image_aspect_ratio`.
+ */
 export async function sendMetaProductCarousel(params: {
+  channelType?: "MESSENGER" | "INSTAGRAM";
   accessToken: string;
   recipientId: string;
   products: MetaProductCard[];
@@ -384,7 +409,7 @@ export async function sendMetaProductCarousel(params: {
     return {
       title: p.title.slice(0, 80),
       subtitle,
-      ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: p.imageUrl } : {}),
+      ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: toMetaMediaUrl(p.imageUrl, "image") } : {}),
       buttons: [
         {
           type: "postback",
@@ -396,12 +421,17 @@ export async function sendMetaProductCarousel(params: {
           title: "বিস্তারিত",
           payload: `${isService ? "DETAILS_SERVICE" : "DETAILS_PRODUCT"}:${p.id}`,
         },
+        // Third (last allowed) button: the product's own page on the merchant's website, if set.
+        ...(p.productUrl && /^https:\/\/\S+$/i.test(p.productUrl)
+          ? [{ type: "web_url", title: "ওয়েবসাইটে দেখুন", url: p.productUrl.slice(0, 1000) }]
+          : []),
       ],
     };
   });
   if (elements.length === 0) return;
 
-  const quickReplies = params.quickReplies?.length
+  // Instagram only takes quick replies on text messages, not on templates.
+  const quickReplies = params.quickReplies?.length && params.channelType !== "INSTAGRAM"
     ? params.quickReplies
         .map((q) => q.trim().slice(0, 20))
         .filter(Boolean)
@@ -421,7 +451,7 @@ export async function sendMetaProductCarousel(params: {
             type: "template",
             payload: {
               template_type: "generic",
-              image_aspect_ratio: "square",
+              ...(params.channelType === "INSTAGRAM" ? {} : { image_aspect_ratio: "square" }),
               elements,
             },
           },
@@ -430,8 +460,11 @@ export async function sendMetaProductCarousel(params: {
       }),
     });
   } catch (err) {
-    console.warn("[meta] Carousel with images failed, retrying without image_url:", err);
-    const noImageElements = elements.map(({ image_url: _ignored, ...rest }) => rest);
+    console.warn("[meta] Carousel failed, retrying without images and website buttons:", err);
+    const noImageElements = elements.map(({ image_url: _ignored, buttons, ...rest }) => ({
+      ...rest,
+      buttons: buttons.filter((b) => b.type === "postback"),
+    }));
     await graphFetch(graphUrl("me/messages", params.accessToken), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -464,7 +497,7 @@ export async function sendMetaTextMessage(params: {
   const limit = params.channelType === "INSTAGRAM" ? 1000 : 2000;
   const chunks = chunkText(params.text, limit);
   const quickReplies =
-    params.channelType === "MESSENGER" && params.quickReplies?.length
+    params.quickReplies?.length
       ? params.quickReplies
           .map((q) => q.trim().slice(0, 20))
           .filter(Boolean)

@@ -163,11 +163,12 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     customerAvatar: profile?.avatar ?? null,
     deliver: async (text, extras) => {
       if (!accessToken) throw new Error("Channel has no Page access token configured");
-      const hasCards = event.channelType === "MESSENGER" && Boolean(extras?.productCards?.length);
+      // Messenger and Instagram DMs both render Generic Template cards.
+      const hasCards = Boolean(extras?.productCards?.length);
       const hasImages =
         (event.channelType === "MESSENGER" || event.channelType === "INSTAGRAM") &&
         Boolean(extras?.imageUrls?.length);
-      const hasFollowUp = event.channelType === "MESSENGER" && Boolean(extras?.followUpText);
+      const hasFollowUp = Boolean(extras?.followUpText);
       const sent = await sendMetaTextMessage({
         channelType: event.channelType,
         accessToken,
@@ -178,6 +179,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
       if (hasImages && extras?.imageUrls) {
         for (const imageUrl of extras.imageUrls) {
           await sendMetaImageMessage({
+            channelType: event.channelType,
             accessToken,
             recipientId: event.senderId,
             imageUrl,
@@ -186,6 +188,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
       }
       if (hasCards && extras?.productCards) {
         await sendMetaProductCarousel({
+          channelType: event.channelType,
           accessToken,
           recipientId: event.senderId,
           products: extras.productCards,

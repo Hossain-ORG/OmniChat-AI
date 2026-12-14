@@ -92,6 +92,7 @@ export async function sendAgentReplyAction(input: unknown): Promise<ActionResult
       }
       for (const imageUrl of imageUrls) {
         await sendMetaImageMessage({
+          channelType,
           accessToken: conversation.channel.accessToken,
           recipientId: conversation.externalUserId,
           imageUrl,
@@ -99,6 +100,7 @@ export async function sendAgentReplyAction(input: unknown): Promise<ActionResult
       }
       for (const audioUrl of audioUrls) {
         await sendMetaAudioMessage({
+          channelType,
           accessToken: conversation.channel.accessToken,
           recipientId: conversation.externalUserId,
           audioUrl,

@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { LinkifiedText, SandboxReplyExtras, pickSandboxExtras, type SandboxExtras } from "@/components/merchant/sandbox-chat-extras";
 import { addAiTrainingRuleAction, updateAiTrainingInstructionsAction } from "@/server/actions/ai-training";
 
 type BusinessType = "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
@@ -21,6 +22,7 @@ interface ChatMsg {
   content: string;
   createdAt?: string;
   promptBefore?: string;
+  extras?: SandboxExtras;
 }
 
 const SANDBOX_PAGE_SIZE = 15;
@@ -113,7 +115,7 @@ function SandboxChatBody({
         if (!res.ok) return;
         const data = (await res.json()) as {
           hasMore?: boolean;
-          messages?: Array<{ id: string; role: "CUSTOMER" | "AI" | "AGENT"; content: string; createdAt: string }>;
+          messages?: Array<{ id: string; role: "CUSTOMER" | "AI" | "AGENT"; content: string; createdAt: string } & SandboxExtras>;
         };
         if (active && Array.isArray(data.messages) && data.messages.length > 0) {
           const loaded: ChatMsg[] = data.messages.map((m) => ({
@@ -121,6 +123,7 @@ function SandboxChatBody({
             role: m.role === "CUSTOMER" ? "CUSTOMER" : "AI",
             content: m.content,
             createdAt: m.createdAt,
+            extras: pickSandboxExtras(m),
           }));
           setHasMore(Boolean(data.hasMore));
           setMessages([
@@ -162,13 +165,14 @@ function SandboxChatBody({
       if (!res.ok) return;
       const data = (await res.json()) as {
         hasMore?: boolean;
-        messages?: Array<{ id: string; role: "CUSTOMER" | "AI" | "AGENT"; content: string; createdAt: string }>;
+        messages?: Array<{ id: string; role: "CUSTOMER" | "AI" | "AGENT"; content: string; createdAt: string } & SandboxExtras>;
       };
       const older: ChatMsg[] = (data.messages ?? []).map((m) => ({
         id: m.id,
         role: m.role === "CUSTOMER" ? "CUSTOMER" : "AI",
         content: m.content,
         createdAt: m.createdAt,
+        extras: pickSandboxExtras(m),
       }));
       skipNextAutoScrollRef.current = true;
       setHasMore(Boolean(data.hasMore));
@@ -234,6 +238,7 @@ function SandboxChatBody({
             role: "AI",
             content: data.reply.content,
             promptBefore: trimmed,
+            extras: pickSandboxExtras(data.reply),
           },
         ]);
         if (Array.isArray(data.orderIds) && data.orderIds.length > 0) {
@@ -326,6 +331,9 @@ function SandboxChatBody({
   }
 
   const samplePrompts = getSamplePrompts(businessType, bn);
+  // Quick-reply buttons only under the latest message, and only when that message is the AI's.
+  const lastMsg = messages[messages.length - 1];
+  const lastAiId = lastMsg?.role === "AI" ? lastMsg.id : null;
 
   return (
     <div className="flex h-full flex-col">
@@ -488,8 +496,16 @@ function SandboxChatBody({
                       m.role === "AI" ? "bg-white/[0.06] text-slate-100" : "bg-primary text-primary-foreground",
                     )}
                   >
-                    {m.content}
+                    <LinkifiedText text={m.content} />
                   </div>
+                  {m.extras && (
+                    <SandboxReplyExtras
+                      extras={m.extras}
+                      onSend={(t) => void sendMessage(t)}
+                      showQuickReplies={m.id === lastAiId}
+                      disabled={sending}
+                    />
+                  )}
                   {m.role === "AI" && m.id !== "welcome" && (
                     <button
                       type="button"
