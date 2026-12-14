@@ -129,12 +129,15 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     "@keyframes oc-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }",
     ".oc-header { position: relative; color: var(--oc-on); padding: 16px 16px 18px; display: flex; align-items: center; gap: 12px;" +
       " background: var(--oc-color); background-image: linear-gradient(135deg, rgba(255,255,255,.18), rgba(0,0,0,.22)); }",
-    ".oc-avatar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: #fff; overflow: hidden; display: none; box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 4px 10px rgba(0,0,0,.12); }",
+    ".oc-avatar { position: relative; flex: 0 0 auto; width: 44px; height: 44px; display: none; }",
     ".oc-avatar.show { display: block; }",
-    ".oc-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }",
+    ".oc-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 4px 10px rgba(0,0,0,.12); }",
+    // With a logo, the online dot sits on the logo's bottom-right corner instead of in the subtitle.
+    ".oc-avatar .oc-live { position: absolute; right: -1px; bottom: 0; width: 13px; height: 13px; box-shadow: 0 0 0 2.5px #fff, 0 0 10px 2px rgba(34,255,110,.75); }",
+    ".oc-header.has-logo .oc-sub .oc-live { display: none; }",
     ".oc-sub { display: flex !important; align-items: center; gap: 6px; }",
-    ".oc-live { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(255,255,255,.7); animation: oc-live 2s ease-in-out infinite; }",
-    "@keyframes oc-live { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }",
+    ".oc-live { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: #1aff6b; box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 8px 2px rgba(34,255,110,.75); animation: oc-live 2s ease-in-out infinite; }",
+    "@keyframes oc-live { 0%, 100% { filter: brightness(1.1); } 50% { filter: brightness(.8); } }",
     ".oc-head-text { flex: 1; min-width: 0; }",
     ".oc-head-text strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
     ".oc-head-text small { display: block; font-size: 12.5px; opacity: .9; margin-top: 1px; }",
@@ -317,10 +320,11 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     avatar.textContent = "";
     var img = el("img");
     img.alt = title;
-    img.onload = function () { avatar.classList.add("show"); };
-    img.onerror = function () { avatar.classList.remove("show"); };
+    img.onload = function () { avatar.classList.add("show"); header.classList.add("has-logo"); };
+    img.onerror = function () { avatar.classList.remove("show"); header.classList.remove("has-logo"); };
     img.src = url;
     avatar.appendChild(img);
+    avatar.appendChild(el("span", "oc-live"));
   }
   var logoAttr = script.getAttribute("data-logo");
   var cachedLogo = null;
@@ -659,7 +663,7 @@ export const WIDGET_SCRIPT = String.raw`(function () {
           var logo = isHttps(data.shop.logoUrl) ? data.shop.logoUrl : null;
           try { if (logo) window.localStorage.setItem(LOGO_KEY, logo); else window.localStorage.removeItem(LOGO_KEY); } catch (e) {}
           if (logo) setLogo(logo);
-          else { avatar.classList.remove("show"); avatar.removeAttribute("data-src"); avatar.textContent = ""; }
+          else { avatar.classList.remove("show"); header.classList.remove("has-logo"); avatar.removeAttribute("data-src"); avatar.textContent = ""; }
         }
         if (!data || !data.messages) return;
         for (var i = 0; i < data.messages.length; i++) addMessage(data.messages[i]);
