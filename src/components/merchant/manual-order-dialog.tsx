@@ -438,7 +438,9 @@ export function ManualOrderDialog({
                 )}
               />
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              {/* Edit mode hides status, so area + charge + channel share one 3-column row. */}
+              <div className={isEdit ? "grid gap-4 sm:grid-cols-3" : "space-y-5"}>
+              <div className={isEdit ? "contents" : "grid gap-4 sm:grid-cols-2"}>
                 <FormField
                   control={form.control}
                   name="deliveryArea"
@@ -485,7 +487,7 @@ export function ManualOrderDialog({
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className={isEdit ? "contents" : "grid gap-4 sm:grid-cols-2"}>
                 <FormField
                   control={form.control}
                   name="channelType"
@@ -535,6 +537,7 @@ export function ManualOrderDialog({
                 />
 
                 )}
+              </div>
               </div>
 
               <div className="space-y-2.5">
