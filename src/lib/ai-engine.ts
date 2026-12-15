@@ -413,7 +413,12 @@ function deliveryRules(ws: Workspace, now: Date): string[] {
     lines.push(`- Delivery offer${title} running now: ${off} off the delivery charge${until}. You may mention it.`);
   }
   lines.push(
-    "- DELIVERY PRICE RULE (STRICT): The delivery charges above are the FINAL amounts the order system charges today (any running offer is ALREADY applied). Quote them exactly and compute total = product price x quantity + that delivery charge. Never subtract a delivery discount again, and never apply a delivery offer or discount from any other text: only these amounts are charged.",
+    "- DELIVERY PRICE RULE (STRICT): The delivery charges above are the FINAL amounts the order system charges today (any running offer is ALREADY applied). Compute total = product price x quantity + that delivery charge. Never subtract a delivery discount again, and never apply a delivery offer or discount from any other text: only these amounts are charged.",
+    ...(offer
+      ? [
+          "- HOW TO SHOW DELIVERY DURING THE OFFER: whenever you state a delivery charge (price quotes, order summaries, order confirmations), show the regular charge first and then the offer price, e.g. \"ডেলিভারি চার্জ (ঢাকার বাইরে): ৳120, অফারে মাত্র ৳60\". Use the regular and offer amounts listed above exactly.",
+        ]
+      : []),
   );
   return lines;
 }

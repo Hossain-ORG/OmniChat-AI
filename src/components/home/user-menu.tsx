@@ -37,7 +37,7 @@ export function HomeUserMenu({ viewer }: { viewer: HomeViewer }) {
           aria-label="প্রোফাইল মেনু"
           className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-1 pr-3 transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="rounded-full bg-gradient-to-br from-[#00a3ff] via-[#1f5bff] to-[#9b1cff] p-[2px]">
+          <span className="rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] p-[2px]">
             <Avatar className="h-8 w-8 border-2 border-[#0b0c10]">
               {viewer.image ? <AvatarImage src={viewer.image} alt="" referrerPolicy="no-referrer" /> : null}
               <AvatarFallback className="bg-[#151826] text-[12px] text-white">{initials(viewer.name)}</AvatarFallback>

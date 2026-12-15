@@ -17,10 +17,10 @@ export function HomeLogo() {
       <Image
         src="/main-logo-light.png"
         alt="Aialap — Auto Reply. More Sales."
-        width={1801}
-        height={596}
+        width={2196}
+        height={608}
         priority
-        className="h-10 w-auto object-contain"
+        className="h-8 w-auto object-contain"
       />
     </Link>
   );
@@ -99,7 +99,7 @@ export function PrimaryCta({ href, children, className }: { href: string; childr
     <Link
       href={href}
       className={cn(
-        "hm-grad-bg group relative inline-flex h-12 items-center justify-center gap-2 overflow-hidden rounded-full px-7 text-[15px] font-semibold text-white shadow-[0_12px_40px_-10px_rgb(123_60_255/0.9)] transition-transform hover:-translate-y-0.5",
+        "hm-grad-bg group relative inline-flex h-12 items-center justify-center gap-2 overflow-hidden rounded-full px-7 text-[15px] font-semibold text-white shadow-[0_12px_40px_-10px_rgb(0_125_249/0.9)] transition-transform hover:-translate-y-0.5",
         className,
       )}
     >

@@ -100,7 +100,7 @@ export function AdminProfileCard({
       <Card>
         <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="shrink-0 rounded-full bg-gradient-to-br from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b] p-[2px]">
+            <span className="shrink-0 rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] p-[2px]">
               <Avatar className="h-14 w-14 border-2 border-[#0b0d14]">
                 <AvatarImage src={initial.image ?? undefined} alt={initial.name} />
                 <AvatarFallback className="bg-[#151826] text-base font-semibold text-white">

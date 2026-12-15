@@ -22,8 +22,8 @@ export function PageHeader({
       <div className="min-w-0">
         {eyebrow && (
           <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]">
-            <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-[#1f5bff] to-[#ff4f8b]" />
-            <span className="bg-gradient-to-r from-[#5ea2ff] via-[#a78bff] to-[#ff7aa8] bg-clip-text text-transparent">{eyebrow}</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-[#0a7cff] to-[#0b35c8]" />
+            <span className="bg-gradient-to-r from-[#7cc0ff] to-[#3b8bff] bg-clip-text text-transparent">{eyebrow}</span>
           </div>
         )}
         <div className="flex items-center gap-3">

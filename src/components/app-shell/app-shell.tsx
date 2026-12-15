@@ -37,6 +37,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
+import { WhatsappIcon } from "@/components/shared/brand-icons";
 import { HumanAlertWatcher } from "@/components/app-shell/human-alert-watcher";
 import { AdminAlertWatcher } from "@/components/admin/admin-alert-watcher";
 import { SupportChatWidget } from "@/components/merchant/support-chat-widget";
@@ -241,7 +242,7 @@ function NavLinks({
                       : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
                   )}
                 >
-                  {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b]" />}
+                  {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-[#0a7cff] to-[#0b35c8]" />}
                   <span
                     className={cn(
                       "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:h-[15px] [&_svg]:w-[15px]",
@@ -349,8 +350,8 @@ function SupportContactMenu({ contact, lang }: { contact: ShellSupportContact; l
         {contact.whatsappNumber && waDigits && (
           <DropdownMenuItem asChild>
             <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer">
-              <MessageCircle className="h-4 w-4 text-emerald-400" />
-              <span className="font-mono text-xs">WhatsApp: {contact.whatsappNumber}</span>
+              <WhatsappIcon className="h-4 w-4 text-[#25D366]" />
+              <span className="font-mono text-xs">{contact.whatsappNumber}</span>
             </a>
           </DropdownMenuItem>
         )}
@@ -430,7 +431,7 @@ function LanguageToggle({ lang }: { lang: Lang }) {
             className={cn(
               "flex items-center justify-center gap-1.5 rounded-lg py-2 transition-all",
               active
-                ? "bg-gradient-to-r from-[#1f5bff] to-[#9b1cff] text-white shadow-sm"
+                ? "bg-gradient-to-r from-[#0a7cff] to-[#0b35c8] text-white shadow-sm"
                 : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
             )}
           >
@@ -457,7 +458,7 @@ function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lan
             "rgb-border flex items-center gap-2 rounded-full bg-[#0b0d14] py-1 pl-1 pr-2.5 text-sm font-semibold text-white transition-transform hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#f59e0b] to-[#ff4f8b]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8]">
             <Coins className="h-3.5 w-3.5" />
           </span>
           <span className={cn("tabular-nums", total === 0 && "text-rose-400")}>{fmt(total)}</span>
@@ -466,19 +467,19 @@ function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lan
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 p-2">
-        <div className="rounded-lg bg-gradient-to-br from-[#1f5bff]/20 via-[#9b1cff]/15 to-[#ff4f8b]/15 p-3">
+        <div className="rounded-lg bg-gradient-to-br from-[#0a7cff]/20 to-[#0b35c8]/20 p-3">
           <p className="text-xs text-slate-300">{t.bar.creditsLeft}</p>
           <p className={cn("text-3xl font-semibold tabular-nums text-white", total === 0 && "text-rose-400")}>{fmt(total)}</p>
           <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/10">
             <div className="h-full bg-[#22d3a6]" style={{ width: `${freePct}%` }} />
-            <div className="h-full flex-1 bg-[#9b1cff]" />
+            <div className="h-full flex-1 bg-[#0a7cff]" />
           </div>
           <div className="mt-2 flex justify-between text-xs text-slate-300">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-[#22d3a6]" /> {fmt(workspace.freeCredits)} {t.bar.free}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#9b1cff]" /> {fmt(workspace.paidCredits)} {t.bar.paid}
+              <span className="h-2 w-2 rounded-full bg-[#0a7cff]" /> {fmt(workspace.paidCredits)} {t.bar.paid}
             </span>
           </div>
         </div>
@@ -501,7 +502,7 @@ function AccountMenu({ user, variant, lang }: { user: ShellUser; variant: "merch
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-0.5 pr-2 transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="rounded-full bg-gradient-to-br from-[#1f5bff] via-[#9b1cff] to-[#ff4f8b] p-[1.5px]">
+          <span className="rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] p-[1.5px]">
             <Avatar className="h-7 w-7 border-2 border-[#0b0d14]">
               {user.image && <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />}
               <AvatarFallback className="bg-[#151826] text-[11px] text-white">{initials(user.name)}</AvatarFallback>

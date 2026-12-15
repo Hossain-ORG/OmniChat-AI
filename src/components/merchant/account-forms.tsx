@@ -161,7 +161,7 @@ export function LanguagePicker({ lang }: { lang: Lang }) {
           className={cn(
             "rounded-xl border p-4 text-left transition-all",
             lang === o.value
-              ? "border-transparent bg-gradient-to-br from-[#1f5bff]/25 to-[#9b1cff]/25 ring-1 ring-[#9b1cff]/60"
+              ? "border-transparent bg-gradient-to-br from-[#0a7cff]/25 to-[#0b35c8]/25 ring-1 ring-[#0a7cff]/60"
               : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
           )}
         >

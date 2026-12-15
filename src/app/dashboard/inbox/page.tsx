@@ -250,7 +250,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-all sm:px-3",
                   active
-                    ? "bg-gradient-to-r from-[#1f5bff] to-[#9b1cff] text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#0a7cff] to-[#0b35c8] text-white shadow-sm"
                     : "text-slate-400 hover:bg-white/[0.05] hover:text-white",
                 )}
               >
@@ -308,7 +308,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                       className={cn(
                         "inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all",
                         active
-                          ? "bg-gradient-to-r from-[#1f5bff] to-[#9b1cff] text-white shadow-sm"
+                          ? "bg-gradient-to-r from-[#0a7cff] to-[#0b35c8] text-white shadow-sm"
                           : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
                       )}
                     >

@@ -287,7 +287,7 @@ export function Pricing({
                     className={cn(
                       "mt-5 inline-flex h-9 items-center justify-center rounded-xl text-xs font-semibold transition-colors",
                       popular
-                        ? "bg-gradient-to-r from-[#0A7CFF] to-[#9b1cff] text-white"
+                        ? "bg-gradient-to-r from-[#0a7cff] to-[#0b35c8] text-white"
                         : "border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]",
                     )}
                   >

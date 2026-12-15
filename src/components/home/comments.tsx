@@ -93,7 +93,7 @@ export function CommentsFeature() {
                   <span
                     className={cn(
                       "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all duration-500",
-                      active ? "hm-grad-bg text-white shadow-[0_8px_24px_-8px_rgb(123_60_255/0.9)]" : "bg-white/[0.06] text-slate-500",
+                      active ? "hm-grad-bg text-white shadow-[0_8px_24px_-8px_rgb(0_125_249/0.9)]" : "bg-white/[0.06] text-slate-500",
                     )}
                   >
                     <s.icon className="h-5 w-5" />

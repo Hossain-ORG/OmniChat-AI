@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ChannelType, DeliveryArea, Product, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { effectiveDeliveryCharge } from "@/lib/delivery";
+import { baseDeliveryCharge, effectiveDeliveryCharge } from "@/lib/delivery";
 import { formatOrderCode, normalizeBdPhone } from "@/lib/utils";
 import type { CreateManualOrderInput } from "@/lib/validations/order";
 
@@ -36,7 +36,7 @@ export interface OrderToolSuccess {
   ok: true;
   alreadyExisted: boolean;
   orderId: string;
-  orderNumber: number;
+  /** The only order number the customer should ever see, e.g. 122600004. */
   orderCode: string;
   status: "PENDING";
   customerName: string;
@@ -45,7 +45,12 @@ export interface OrderToolSuccess {
   deliveryArea: DeliveryArea;
   items: Array<{ title: string; quantity: number; unitPrice: number; lineTotal: number; variant: string | null }>;
   subtotal: number;
+  /** Delivery charge actually charged (offer applied). */
   deliveryCharge: number;
+  /** Regular delivery charge before the offer; only set while an offer lowered it. */
+  regularDeliveryCharge?: number;
+  /** Taka saved on delivery by the offer; only set while an offer lowered it. */
+  deliveryDiscount?: number;
   total: number;
   currency: string;
   paymentPolicy: string | null;
@@ -189,42 +194,36 @@ export async function createOrderFromAi(params: {
   const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
   const total = subtotal + deliveryCharge;
 
-  // Idempotency guard: the model may call the tool twice for the same request.
-  const recentDuplicate = await prisma.order.findFirst({
-    where: {
-      workspaceId: workspace.id,
-      conversationId,
-      phone,
-      total,
-      status: "PENDING",
-      createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
-    },
-    include: { items: true },
-    orderBy: { createdAt: "desc" },
-  });
-  const sameItems =
-    recentDuplicate &&
-    recentDuplicate.items.length === items.length &&
-    items.every((i) => recentDuplicate.items.some((d) => d.productId === i.productId && d.quantity === i.quantity));
-
-  if (recentDuplicate && sameItems) {
-    return buildSuccess(workspace, recentDuplicate.id, recentDuplicate.orderNumber, recentDuplicate.createdAt, true, {
-      customerName: recentDuplicate.customerName,
-      phone,
-      address: recentDuplicate.address,
-      deliveryArea: recentDuplicate.deliveryArea,
-      items,
-      subtotal,
-      deliveryCharge: recentDuplicate.deliveryCharge,
-      total,
-    });
-  }
-
   try {
     const isTest = await prisma.conversation
       .findUnique({ where: { id: conversationId }, select: { externalUserId: true } })
       .then((c) => Boolean(c?.externalUserId.startsWith("sandbox_")));
-    const order = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Two customer messages arriving together start two AI runs that can both call createOrder at the
+      // same moment. Lock per conversation so the second one waits and then finds the first order.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"order:" + conversationId}))`;
+
+      // Idempotency guard: the model may call the tool twice for the same request.
+      // Same chat + phone + items within 10 minutes counts as the same order, even if the second run
+      // guessed a different delivery area (and so a different total).
+      const recentDuplicate = await tx.order.findFirst({
+        where: {
+          workspaceId: workspace.id,
+          conversationId,
+          phone,
+          status: "PENDING",
+          source: "AI",
+          createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+        },
+        include: { items: true },
+        orderBy: { createdAt: "desc" },
+      });
+      const sameItems =
+        recentDuplicate &&
+        recentDuplicate.items.length === items.length &&
+        items.every((i) => recentDuplicate.items.some((d) => d.productId === i.productId && d.quantity === i.quantity));
+      if (recentDuplicate && sameItems) return { order: recentDuplicate, alreadyExisted: true };
+
       for (const line of items) {
         // Conditional decrement prevents overselling under concurrency.
         const updated = await tx.product.updateMany({
@@ -239,7 +238,7 @@ export async function createOrderFromAi(params: {
       });
       const nextOrderNumber = (agg._max.orderNumber ?? 0) + 1;
 
-      return tx.order.create({
+      const created = await tx.order.create({
         data: {
           orderNumber: nextOrderNumber,
           workspaceId: workspace.id,
@@ -261,24 +260,27 @@ export async function createOrderFromAi(params: {
           items: { create: items },
         },
       });
+      return { order: created, alreadyExisted: false };
     });
+    const { order, alreadyExisted } = outcome;
 
-    if (args.customerName) {
+    if (args.customerName && !alreadyExisted) {
       await prisma.conversation.update({
         where: { id: conversationId },
         data: { customerName: args.customerName },
       });
     }
 
-    return buildSuccess(workspace, order.id, order.orderNumber, order.createdAt, false, {
+    return buildSuccess(workspace, order.id, order.orderNumber, order.createdAt, alreadyExisted, {
       customerName: order.customerName,
       phone,
       address: order.address,
-      deliveryArea,
+      deliveryArea: order.deliveryArea,
       items,
-      subtotal,
-      deliveryCharge,
-      total,
+      subtotal: order.subtotal,
+      deliveryCharge: order.deliveryCharge,
+      regularDeliveryCharge: baseDeliveryCharge(workspace, order.deliveryArea),
+      total: order.total,
     });
   } catch (error) {
     if (error instanceof OrderError) {
@@ -302,15 +304,21 @@ function buildSuccess(
     items: Array<{ productTitle: string; quantity: number; unitPrice: number; lineTotal: number; variant: string | null }>;
     subtotal: number;
     deliveryCharge: number;
+    regularDeliveryCharge: number;
     total: number;
   },
 ): OrderToolSuccess {
+  const orderCode = formatOrderCode(orderNumber, createdAt);
+  const discounted = data.regularDeliveryCharge > data.deliveryCharge;
+  const money = (v: number) => `${v} ${workspace.currency}`;
+  const deliveryLine = discounted
+    ? `Delivery: show the regular charge ${money(data.regularDeliveryCharge)} and that with the delivery offer the customer pays only ${money(data.deliveryCharge)} (saves ${money(data.regularDeliveryCharge - data.deliveryCharge)}).`
+    : `Delivery charge: ${money(data.deliveryCharge)}.`;
   return {
     ok: true,
     alreadyExisted,
     orderId,
-    orderNumber,
-    orderCode: formatOrderCode(orderNumber, createdAt),
+    orderCode,
     status: "PENDING",
     customerName: data.customerName,
     phone: data.phone,
@@ -325,11 +333,15 @@ function buildSuccess(
     })),
     subtotal: data.subtotal,
     deliveryCharge: data.deliveryCharge,
+    ...(discounted
+      ? { regularDeliveryCharge: data.regularDeliveryCharge, deliveryDiscount: data.regularDeliveryCharge - data.deliveryCharge }
+      : {}),
     total: data.total,
     currency: workspace.currency,
     paymentPolicy: workspace.paymentPolicy,
-    instructions:
-      "Order saved successfully. Thank the customer politely and confirm: order number, items with quantity, subtotal, delivery charge, total payable, delivery address and phone. Mention the payment policy and that the team will call to confirm.",
+    instructions: alreadyExisted
+      ? `This order was ALREADY booked a moment ago as order ${orderCode}; no new order was created. Do NOT send another full confirmation. If the customer has not yet been told, confirm it once; otherwise just say briefly that order ${orderCode} is already booked.`
+      : `Order saved successfully. Thank the customer politely and confirm: order number ${orderCode} (write it exactly like this, never a short number like #3), items with quantity, subtotal, ${deliveryLine} Total payable ${money(data.total)}, delivery address and phone. Mention the payment policy and that the team will call to confirm.`,
   };
 }
 

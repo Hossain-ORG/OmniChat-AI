@@ -1,6 +1,6 @@
+import { cn } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 
 export function Logo({
   href = "/",
@@ -19,20 +19,32 @@ export function Logo({
         <Image
           src="/main-logo-light.png"
           alt="Aialap — Auto Reply. More Sales."
-          width={1801}
-          height={596}
+          width={2196}
+          height={608}
           priority
-          className="h-9 w-auto object-contain"
+          className="h-8 w-auto object-contain"
         />
       </Link>
     );
   }
   return (
-    <Link href={href} className={cn("group inline-flex items-center gap-2", className)}>
+    <Link
+      href={href}
+      className={cn("group inline-flex items-center gap-2", className)}
+    >
       <span className="flex h-8 w-8 items-center justify-center transition-transform group-hover:scale-105">
-        <Image src="/mini-logo.png" alt="Aialap" width={32} height={32} priority className="h-8 w-8 object-contain" />
+        <Image
+          src="/mini-logo.png"
+          alt="Aialap"
+          width={32}
+          height={32}
+          priority
+          className="h-8 w-8 object-contain"
+        />
       </span>
-      <span className="text-[17px] font-bold tracking-tight text-white">Aialap</span>
+      <span className="text-[17px] font-bold tracking-tight text-white">
+        Aialap
+      </span>
     </Link>
   );
 }

@@ -200,6 +200,7 @@ export default async function CreditsPage({
               </TableBody>
             </Table>
             <Pagination
+              lang={lang}
               page={filters.page}
               pageSize={PAGE_SIZE}
               total={ledgerTotal}

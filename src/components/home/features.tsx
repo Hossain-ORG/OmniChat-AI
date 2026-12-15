@@ -137,7 +137,7 @@ export function ChatToOrder() {
                     aria-hidden
                     className={cn(
                       "absolute left-0 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border transition-all duration-500 lg:flex",
-                      i <= active ? "hm-grad-bg border-transparent text-white shadow-[0_0_24px_rgb(123_60_255/0.7)]" : "border-white/10 bg-[#0a0b0f] text-slate-500",
+                      i <= active ? "hm-grad-bg border-transparent text-white shadow-[0_0_24px_rgb(0_125_249/0.7)]" : "border-white/10 bg-[#0a0b0f] text-slate-500",
                     )}
                   >
                     <s.icon className="h-4 w-4" />

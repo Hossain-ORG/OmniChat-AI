@@ -16,8 +16,8 @@
     --card-foreground: 220 25% 94%;
     --popover: 230 24% 8%;
     --popover-foreground: 220 25% 94%;
-    /* Aialap logo blue #1F5BFF */
-    --primary: 224 100% 56%;
+    /* Aialap logo blue #0A7CFF (logo gradient: #0a7cff → #0b35c8) */
+    --primary: 212 100% 52%;
     --primary-foreground: 0 0% 100%;
     --secondary: 230 20% 13%;
     --secondary-foreground: 220 20% 90%;
@@ -33,7 +33,7 @@
     --warning-foreground: 26 83% 10%;
     --border: 230 18% 15%;
     --input: 230 18% 17%;
-    --ring: 224 100% 62%;
+    --ring: 212 100% 60%;
     --radius: 0.75rem;
 
     --sidebar: 232 30% 5%;
@@ -214,7 +214,7 @@
 /* ------------------------------------------------------------------ */
 @layer components {
   .hm-grad {
-    background-image: linear-gradient(100deg, #00a3ff 0%, #1f5bff 45%, #9b1cff 100%);
+    background-image: linear-gradient(100deg, #3b9bff 0%, #0a7cff 45%, #1d4ed8 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -228,7 +228,7 @@
     margin: -0.28em -0.06em -0.3em;
   }
   .hm-grad-bg {
-    background-image: linear-gradient(120deg, #00a3ff 0%, #1f5bff 50%, #9b1cff 100%);
+    background-image: linear-gradient(120deg, #0a7cff 0%, #0b35c8 100%);
   }
   .hm-grid {
     background-image: linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
@@ -299,7 +299,7 @@
     z-index: -1;
     border-radius: inherit;
     padding: 1px;
-    background: conic-gradient(from var(--rgb-angle, 0deg), #1f5bff, #9b1cff, #ff4f8b, #ffb547, #22d3a6, #1f5bff);
+    background: conic-gradient(from var(--rgb-angle, 0deg), #0a7cff, #0b35c8, #3b9bff, #0b35c8, #0a7cff);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;

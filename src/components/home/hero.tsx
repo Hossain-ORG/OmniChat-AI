@@ -120,24 +120,49 @@ export function HomeNav({ viewer }: { viewer: HomeViewer | null }) {
             aria-label="মেনু"
             aria-expanded={open}
           >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            <span className="relative h-5 w-5">
+              <Menu className={cn("absolute inset-0 h-5 w-5 transition-all duration-300", open ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100")} />
+              <X className={cn("absolute inset-0 h-5 w-5 transition-all duration-300", open ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0")} />
+            </span>
           </button>
         </div>
       </div>
-      {open ? (
-        <nav className="mx-auto mt-2 flex max-w-[79rem] flex-col rounded-2xl border border-white/10 bg-[#0b0c10]/95 p-2 backdrop-blur-xl lg:hidden">
-          {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="rounded-xl px-4 py-3 text-[15px] text-slate-300 hover:bg-white/5 hover:text-white">
-              {l.label}
-            </a>
-          ))}
-          {!viewer ? (
-            <Link href="/login" className="rounded-xl px-4 py-3 text-[15px] text-slate-300 hover:bg-white/5 hover:text-white">
-              লগইন
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+      {/* Mobile menu: always mounted so it can animate open and closed (height via grid rows, plus fade/slide). */}
+      <div
+        className={cn(
+          "mx-auto grid max-w-[79rem] transition-[grid-template-rows,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden",
+          open ? "mt-2 grid-rows-[1fr]" : "mt-0 grid-rows-[0fr]",
+        )}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <nav
+            className={cn(
+              "flex origin-top flex-col rounded-2xl border border-white/10 bg-[#0b0c10]/95 p-2 backdrop-blur-xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              open ? "translate-y-0 scale-100 opacity-100" : "-translate-y-2 scale-[0.98] opacity-0",
+            )}
+          >
+            {[...LINKS, ...(!viewer ? [{ href: "/login", label: "লগইন" }] : [])].map((l, i) => {
+              const cls = cn(
+                "rounded-xl px-4 py-3 text-[15px] transition-[opacity,transform,background-color,color] duration-300 ease-out motion-reduce:transition-none",
+                current === l.href ? "bg-white/[0.08] text-white" : "text-slate-300 hover:bg-white/5 hover:text-white",
+                open ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
+              );
+              const style = { transitionDelay: open ? `${60 + i * 40}ms` : "0ms" };
+              return l.href.startsWith("#") ? (
+                <a key={l.href} href={l.href} className={cls} style={style}>
+                  {l.label}
+                </a>
+              ) : (
+                <Link key={l.href} href={l.href} className={cls} style={style}>
+                  {l.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
     </header>
   );
 }
