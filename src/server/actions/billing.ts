@@ -269,6 +269,21 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
       return { error: bn ? "এই রিকোয়েস্টটি আগেই রিভিউ করা হয়েছে" : "This request has already been reviewed" };
     }
 
+    if (decision === "APPROVED") {
+      // The submit-time duplicate check can race; never pay out the same bKash TrxID twice.
+      const alreadyPaid = await tx.creditTopupRequest.findFirst({
+        where: { transactionId: req.transactionId, status: "APPROVED", id: { not: req.id } },
+        select: { id: true },
+      });
+      if (alreadyPaid) {
+        return {
+          error: bn
+            ? "এই TrxID দিয়ে আগেই একটি রিকোয়েস্ট অ্যাপ্রুভ করা হয়েছে"
+            : "Another request with this TrxID is already approved",
+        };
+      }
+    }
+
     const updated = await tx.creditTopupRequest.updateMany({
       where: { id: req.id, status: "PENDING" },
       data: {

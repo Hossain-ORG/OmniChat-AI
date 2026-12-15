@@ -1,5 +1,6 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import { getLlm } from "@/lib/ai-engine";
+import { CREDIT_COSTS, IMAGE_AND_VOICE_COST, MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import { prisma } from "@/lib/prisma";
 
 const SUPPORT_TOOLS: ChatCompletionTool[] = [
@@ -98,8 +99,11 @@ Built-in platform knowledge:
 - Channels: Facebook Messenger & Instagram (connected via Facebook OAuth in /dashboard/channels; Instagram must be linked to the Facebook Page), plus Website Chat Widget.
 - Inbox & AI: AI automatically replies to customer DMs, processes images & voice messages, shows product cards, and books orders. Merchants can pause AI per chat ("AI অটো-রিপ্লাই") and reply manually with text, images, or emojis.
 - Comments: Auto-replies publicly on Facebook/Instagram post comments and sends a private DM.
+- Comment settings (/dashboard/settings → Comments): turn public reply / inbox message on or off, reply to casual comments ("nice", emojis) or skip them to save credits, like comments (Facebook only), and auto-hide abusive / fraud-claim / spam comments (the merchant is notified and can unhide them from /dashboard/comments, filter "Hidden"). Spotting abusive or casual comments uses a tiny AI check billed at 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks; emoji-only or obvious praise like "nice" is detected for free.
+- Cost controls (/dashboard/settings → Support & AI): turn off reading customer photos or voice messages to save credits; those messages then wait for the team.
+- Notifications (/dashboard/settings → Notifications): per type, turn sound + system (push) alerts on or off. Turned-off ones still show in the app.
 - Products: Supports manual add/edit (with multi-image & variant-wise stock) and bulk import via CSV/Excel (.xlsx/.xls/.csv) in /dashboard/products.
-- Credits: Text reply = 1 credit, Image processing = 2 credits, Voice message = 3 credits (Voice + Image = 4).
+- Credits: Text reply = ${CREDIT_COSTS.TEXT} credits, Image processing = ${CREDIT_COSTS.IMAGE} credits, Voice message = ${CREDIT_COSTS.VOICE} credits (Voice + Image = ${IMAGE_AND_VOICE_COST}).
 - Billing & Top-up: Merchants can buy credits in /dashboard/topup by doing bKash Send Money to ${setting?.bkashNumber ?? "(not configured yet)"} and submitting the Transaction ID (TrxID). Credit usage & history is in /dashboard/credits. Super Admin verifies & approves top-ups.
 - Announcements: Platform updates, new features, bug fixes & maintenance notices are in /dashboard/announcements.
 - Active Credit Packages:

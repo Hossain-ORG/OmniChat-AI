@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CircleSlash, Clock, ExternalLink, Eye, Loader2, MessageSquare, Send, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock, ExternalLink, Eye, EyeOff, Loader2, MessageSquare, Send, TriangleAlert, XCircle } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { ChannelType, CommentReplyStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { withTopLoader } from "@/components/shared/top-loader";
 import type { Lang } from "@/lib/i18n";
-import { replyCommentAction } from "@/server/actions/comments";
+import { replyCommentAction, setCommentHiddenAction } from "@/server/actions/comments";
+import { hiddenReasonLabel } from "@/lib/comment-moderation";
 
 export interface CommentViewData {
   id: string;
@@ -28,7 +29,10 @@ export interface CommentViewData {
   channelType: ChannelType;
   conversationId: string | null;
   createdAtText: string;
+  hidden?: boolean;
+  hiddenReason?: string | null;
 }
+
 
 function StatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang }) {
   const bn = lang === "bn";
@@ -78,6 +82,20 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
   const canReplyPublic = !comment.publicReply;
   const canReplyInbox = !comment.inboxMessage;
   const canReply = canReplyPublic || canReplyInbox;
+  const canModerate = comment.channelType === "MESSENGER" || comment.channelType === "INSTAGRAM";
+
+  function handleToggleHidden() {
+    startTransition(async () => {
+      const res = await withTopLoader(() => setCommentHiddenAction({ commentId: comment.id, hidden: !comment.hidden }));
+      if (res.ok) {
+        toast.success(res.message);
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.message);
+      }
+    });
+  }
 
   function handleSendReply() {
     if (!publicReplyText.trim() && !inboxMessageText.trim()) {
@@ -130,6 +148,16 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
           </DialogHeader>
 
           <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm">
+            {comment.hidden && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-400/10 p-3.5 text-xs text-rose-100">
+                <EyeOff className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {bn
+                    ? `এই কমেন্টটি হাইড করা আছে (${hiddenReasonLabel(comment.hiddenReason, bn)})। কমেন্টকারী ছাড়া আর কেউ দেখতে পাচ্ছে না।`
+                    : `This comment is hidden (${hiddenReasonLabel(comment.hiddenReason, bn)}). Only the commenter can still see it.`}
+                </span>
+              </div>
+            )}
             <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {bn ? "কাস্টমারের কমেন্ট" : "Customer comment"}
@@ -191,6 +219,12 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
               {bn ? "বন্ধ করুন" : "Close"}
             </Button>
+            {canModerate && (
+              <Button type="button" variant="outline" onClick={handleToggleHidden} disabled={pending}>
+                {comment.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                {comment.hidden ? (bn ? "আনহাইড করুন" : "Unhide") : bn ? "হাইড করুন" : "Hide"}
+              </Button>
+            )}
             {comment.postId && comment.channelType === "MESSENGER" && (
               <Button asChild variant="outline">
                 <a href={`https://www.facebook.com/${comment.postId}`} target="_blank" rel="noreferrer">

@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_ALERTS_CHANNEL, ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@/lib/realtime-channels";
+import type { NotificationType } from "@/lib/notification-prefs";
 
 let pusherClient: Pusher | null = null;
 /** Server-side Pusher client, or null when Pusher is not configured. */
@@ -48,12 +49,15 @@ interface WebPushPayload {
   url: string;
 }
 
-/** Sends a Web Push to every matching subscription and prunes endpoints the browser has revoked. */
-async function sendWebPush(where: Prisma.PushSubscriptionWhereInput, payload: WebPushPayload): Promise<void> {
+/**
+ * Sends a Web Push to every matching subscription and prunes endpoints the browser has revoked.
+ * Skips workspaces that silenced this notification type in Settings → Notifications.
+ */
+async function sendWebPush(where: Prisma.PushSubscriptionWhereInput, payload: WebPushPayload, type: NotificationType): Promise<void> {
   if (!ensureWebPush()) return;
   try {
     const subs = await prisma.pushSubscription.findMany({
-      where,
+      where: { AND: [where, { workspace: { NOT: { mutedNotifications: { has: type } } } }] },
       select: { id: true, endpoint: true, p256dh: true, auth: true },
     });
     if (subs.length === 0) return;
@@ -109,6 +113,7 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
     sendWebPush(
       { workspaceId: input.workspaceId },
       { title, body, tag: `human-${input.conversationId}`, url: `/dashboard/inbox?c=${input.conversationId}` },
+      "human",
     ),
   ]);
 }
@@ -125,11 +130,23 @@ export async function sendAiOrderCreatedNotification(input: {
   orderCode: string;
   customerName: string;
 }): Promise<void> {
-  await triggerPusher(workspaceChannel(input.workspaceId), "ai-order", {
-    orderCode: input.orderCode,
-    customerName: input.customerName,
-    createdAt: new Date().toISOString(),
-  });
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "ai-order", {
+      orderCode: input.orderCode,
+      customerName: input.customerName,
+      createdAt: new Date().toISOString(),
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId },
+      {
+        title: `নতুন অর্ডার: ${input.orderCode}`,
+        body: `${input.customerName} এর অর্ডার AI নিয়েছে। কনফার্ম করতে দেখুন।`,
+        tag: `order-${input.orderCode}`,
+        url: "/dashboard/orders",
+      },
+      "orders",
+    ),
+  ]);
 }
 
 export async function sendAiBookingCreatedNotification(input: {
@@ -138,12 +155,24 @@ export async function sendAiBookingCreatedNotification(input: {
   customerName: string;
   serviceTitle: string;
 }): Promise<void> {
-  await triggerPusher(workspaceChannel(input.workspaceId), "ai-booking", {
-    bookingCode: input.bookingCode,
-    customerName: input.customerName,
-    serviceTitle: input.serviceTitle,
-    createdAt: new Date().toISOString(),
-  });
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "ai-booking", {
+      bookingCode: input.bookingCode,
+      customerName: input.customerName,
+      serviceTitle: input.serviceTitle,
+      createdAt: new Date().toISOString(),
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId },
+      {
+        title: `নতুন বুকিং: ${input.bookingCode}`,
+        body: `${input.customerName} — ${input.serviceTitle}`,
+        tag: `booking-${input.bookingCode}`,
+        url: "/dashboard/bookings",
+      },
+      "orders",
+    ),
+  ]);
 }
 
 /**
@@ -184,12 +213,13 @@ export async function sendWorkspaceTopupReviewedNotification(input: {
         tag: `topup-${input.requestId}`,
         url: "/dashboard/topup",
       },
+      "topup",
     ),
   ]);
 }
 
 /** Balance at or below which the merchant is warned that AI replies are about to stop. */
-export const LOW_CREDIT_THRESHOLD = 15;
+export const LOW_CREDIT_THRESHOLD = 30;
 
 /**
  * Warns the merchant (live toast + Web Push, even with the dashboard closed) when their balance
@@ -214,6 +244,7 @@ export async function sendLowCreditNotification(input: { workspaceId: string; ba
         tag: `credits-low-${input.workspaceId}`,
         url: "/dashboard/topup",
       },
+      "credits",
     ),
   ]);
 }
@@ -223,6 +254,37 @@ export async function sendWorkspaceCommentNotification(workspaceId: string): Pro
   await triggerPusher(workspaceChannel(workspaceId), "comment-unreplied", {
     createdAt: new Date().toISOString(),
   });
+}
+
+/** A comment was hidden automatically (abusive or spam): live toast + Web Push. */
+export async function sendCommentHiddenNotification(input: {
+  workspaceId: string;
+  commentId: string;
+  authorName: string | null;
+  text: string;
+  reason: "ABUSIVE" | "SPAM";
+}): Promise<void> {
+  const preview = input.text.replace(/\s+/g, " ").trim().slice(0, 120);
+  const who = input.authorName || "একজন";
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "comment-hidden", {
+      commentId: input.commentId,
+      authorName: input.authorName,
+      preview,
+      reason: input.reason,
+      createdAt: new Date().toISOString(),
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId },
+      {
+        title: input.reason === "SPAM" ? `স্প্যাম কমেন্ট হাইড করা হয়েছে: ${who}` : `খারাপ কমেন্ট হাইড করা হয়েছে: ${who}`,
+        body: preview || "কমেন্টটি অটো-হাইড করা হয়েছে",
+        tag: `comment-hidden-${input.commentId}`,
+        url: "/dashboard/comments?hidden=1",
+      },
+      "comments",
+    ),
+  ]);
 }
 
 /**
@@ -247,6 +309,7 @@ export async function sendSupportReplyPushNotification(params: {
         tag: `support-${params.workspaceId}`,
         url: "/dashboard",
       },
+      "support",
     ),
   ]);
 }
@@ -277,6 +340,7 @@ export async function sendAnnouncementNotification(input: {
         tag: `announcement-${input.id}`,
         url: "/dashboard/announcements",
       },
+      "announcements",
     ),
   ]);
 }

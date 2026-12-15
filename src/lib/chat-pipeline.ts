@@ -6,7 +6,7 @@ import { calculateReplyCreditCost, commitCredit, refundCredit, reserveCredit } f
 import { sendHumanAttentionNotifications } from "@/lib/notifications";
 
 export type InboundStatus =
-  | "REPLIED" // AI replied (1 credit spent)
+  | "REPLIED" // AI replied (credits spent)
   | "PAUSED_HUMAN" // human takeover active – no AI reply
   | "AI_DISABLED" // merchant switched AI off for the workspace
   | "SUSPENDED" // workspace suspended by a platform admin
@@ -62,7 +62,7 @@ export interface InboundResult {
 /**
  * Unified inbound pipeline shared by all channels:
  * persist customer message → check AI enabled / human takeover / credits →
- * run AI engine (with tool calling) → deliver → persist reply → charge 1 credit.
+ * run AI engine (with tool calling) → deliver → persist reply → charge credits.
  */
 export async function handleInboundMessage(input: InboundMessageInput): Promise<InboundResult> {
   // Voice notes are transcribed later, and only when the AI is actually going to reply, so we never
@@ -127,7 +127,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
 
   const workspace = await prisma.workspace.findUniqueOrThrow({
     where: { id: input.workspaceId },
-    select: { aiEnabled: true, status: true },
+    select: { aiEnabled: true, status: true, aiReadImages: true, aiReadVoice: true },
   });
   const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
   if (workspace.status === "SUSPENDED") return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
@@ -146,9 +146,36 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
   }
 
-  const hasImage = Boolean(input.imageUrls?.length);
+  // Cost controls: the merchant can stop the AI reading photos / voice notes (the dearer replies).
+  // The text part is still answered; a message that is only a photo or voice note waits for the team.
+  const imageUrls = workspace.aiReadImages ? input.imageUrls : undefined;
+  const audioUrls = workspace.aiReadVoice ? input.audioUrls : undefined;
+  const mediaSkipped = (input.imageUrls?.length && !imageUrls) || (input.audioUrls?.length && !audioUrls);
+  if (mediaSkipped && !text.replace(/\[Customer sent [^\]]*\]/g, "").trim()) {
+    await prisma.message.create({
+      data: {
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        role: "SYSTEM",
+        content: "AI auto-reply skipped: reading photos / voice messages is turned off in Settings. Please reply manually.",
+      },
+    });
+    if (!input.isSandbox) {
+      await sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: text,
+        eventKey: `${conversation.id}:${customerMessage.id}`,
+        isHandoff: true,
+      });
+    }
+    return { ...base, status: "PAUSED_HUMAN", humanTakeover: false };
+  }
+
+  const hasImage = Boolean(imageUrls?.length);
   let hasVoice = false;
-  if (input.audioUrls?.length) {
+  if (audioUrls?.length) {
     // Cheap pre-check so we do not transcribe for a workspace that cannot pay for the reply.
     const balance = await prisma.workspace.findUnique({
       where: { id: input.workspaceId },
@@ -156,7 +183,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     });
     const fullCost = calculateReplyCreditCost({ hasImage, hasVoice: true });
     if (balance && balance.freeCredits + balance.paidCredits >= fullCost) {
-      const transcripts = await transcribeAudioUrls(input.audioUrls);
+      const transcripts = await transcribeAudioUrls(audioUrls);
       if (transcripts.length > 0) {
         // The voice surcharge is only charged when the voice note was actually understood.
         hasVoice = true;
@@ -186,7 +213,7 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     const result = await runAiEngine({
       workspaceId: input.workspaceId,
       conversationId: conversation.id,
-      imageUrls: input.imageUrls,
+      imageUrls,
       postbackProductId: input.postbackProductId,
       pageUrl: input.pageUrl,
       pageTitle: input.pageTitle,

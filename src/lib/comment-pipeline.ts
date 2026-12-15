@@ -1,18 +1,34 @@
 import type { Channel, CommentReplyStatus, Prisma, Workspace } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
+import { classifyComment, evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
+import { quickCommentCategory, shouldAutoHide, type CommentCategory } from "@/lib/comment-moderation";
 import { enqueueCommentTask } from "@/lib/comment-queue";
-import { commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
-import { sendWorkspaceCommentNotification } from "@/lib/notifications";
+import { commitCredit, recordModerationCheck, refundCredit, reserveCredit } from "@/lib/credits";
+import { sendCommentHiddenNotification, sendWorkspaceCommentNotification } from "@/lib/notifications";
 import {
   fetchMetaPostContext,
+  likeMetaComment,
   MetaApiError,
   replyToMetaComment,
   sendMetaFileMessage,
   sendMetaImageMessage,
   sendMetaPrivateReply,
+  setMetaCommentHidden,
   type NormalizedMetaComment,
 } from "@/lib/meta";
+
+type FinishData = {
+  note?: string | null;
+  publicReply?: string | null;
+  publicReplyId?: string | null;
+  inboxMessage?: string | null;
+  conversationId?: string | null;
+  hidden?: boolean;
+  hiddenReason?: string | null;
+  liked?: boolean;
+};
+/** Stores the outcome. `seen` defaults to true only for fully replied comments (others raise the badge). */
+type Finish = (status: CommentReplyStatus, data?: FinishData, opts?: { seen?: boolean }) => Promise<unknown>;
 
 function firstName(fullName: string | null): string | null {
   const first = fullName?.trim().split(/\s+/)[0];
@@ -44,7 +60,7 @@ function addressByName(reply: string, comment: NormalizedMetaComment): string {
 /**
  * Comment automation for Facebook Page posts and Instagram posts:
  *   1. de-duplicate on the comment id
- *   2. AI writes a short public reply (addressed by name) and a full inbox message (1 credit)
+ *   2. AI writes a short public reply (addressed by name) and a full inbox message (one text-reply charge)
  *   3. post the public reply under the comment
  *   4. send the inbox message as a Private Reply, and file it in that customer's inbox
  *      conversation so the AI keeps the context when they answer in Messenger / Instagram.
@@ -68,9 +84,10 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     throw error;
   }
 
-  const finish = async (status: CommentReplyStatus, data: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null } = {}) => {
-    const updated = await prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: status === "REPLIED", ...data } });
-    if (status !== "REPLIED") {
+  const finish: Finish = async (status, data = {}, opts = {}) => {
+    const seen = opts.seen ?? status === "REPLIED";
+    const updated = await prisma.comment.update({ where: { id: record.id }, data: { status, seenByHuman: seen, ...data } });
+    if (!seen) {
       await sendWorkspaceCommentNotification(channel.workspaceId);
     }
     return updated;
@@ -79,6 +96,64 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
   await enqueueCommentTask(channel.id, async () => {
     const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });
     if (workspace.status === "SUSPENDED") return void (await finish("SKIPPED", { note: "Workspace suspended" }));
+
+    // --- 0. Comment settings: auto-hide, casual filter, like ---
+    const repliesOff = !workspace.commentPublicReply && !workspace.commentInboxMessage;
+    const needCategory = workspace.commentAutoHide || !workspace.commentReplyCasual || (workspace.commentLike && repliesOff);
+    let category: CommentCategory | null = null;
+    if (needCategory) {
+      category = quickCommentCategory(comment.text);
+      // The AI check is billed (1 credit per 10 checks), so it only runs while the workspace has credits.
+      if (!category && workspace.freeCredits + workspace.paidCredits > 0) {
+        try {
+          category = await classifyComment({ comment: comment.text });
+          await recordModerationCheck(workspace.id).catch((error) =>
+            console.error(`[comments] Could not bill moderation check for ${workspace.id}:`, error),
+          );
+        } catch (error) {
+          console.error(`[comments] Classification failed for ${comment.commentId}:`, error);
+        }
+      }
+    }
+
+    if (workspace.commentAutoHide && shouldAutoHide(category) && channel.accessToken) {
+      const reason = category;
+      try {
+        await setMetaCommentHidden({ channelType: comment.channelType, accessToken: channel.accessToken, commentId: comment.commentId, hidden: true });
+      } catch (error) {
+        return void (await finish("FAILED", { note: `Could not hide this ${reason === "SPAM" ? "spam" : "abusive"} comment: ${errorText(error).slice(0, 300)}` }));
+      }
+      await finish(
+        "SKIPPED",
+        { hidden: true, hiddenReason: reason, note: reason === "SPAM" ? "Hidden automatically: spam / ad" : "Hidden automatically: abusive or fraud claim" },
+        { seen: false },
+      );
+      await sendCommentHiddenNotification({
+        workspaceId: workspace.id,
+        commentId: record.id,
+        authorName: comment.authorName,
+        text: comment.text,
+        reason,
+      });
+      return;
+    }
+
+    const likeIfEnabled = async (): Promise<boolean> => {
+      if (!workspace.commentLike || comment.channelType !== "MESSENGER" || !channel.accessToken || shouldAutoHide(category)) return false;
+      try {
+        await likeMetaComment({ accessToken: channel.accessToken, commentId: comment.commentId });
+        return true;
+      } catch (error) {
+        console.error(`[comments] Like failed for ${comment.commentId}:`, error);
+        return false;
+      }
+    };
+
+    if (!workspace.commentReplyCasual && category === "CASUAL") {
+      const liked = await likeIfEnabled();
+      return void (await finish("SKIPPED", { note: "Casual comment: replies to casual comments are off", liked }, { seen: true }));
+    }
+
     if (!workspace.aiEnabled) return void (await finish("SKIPPED", { note: "AI auto-reply is off" }));
 
     if (workspace.businessType === "CONTENT_CREATOR" && comment.postId) {
@@ -92,13 +167,15 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
           comment,
           resource,
           finish,
+          likeIfEnabled,
         });
         return;
       }
     }
 
-    if (!workspace.commentPublicReply && !workspace.commentInboxMessage) {
-      return void (await finish("SKIPPED", { note: "Comment replies are turned off" }));
+    if (repliesOff) {
+      const liked = category ? await likeIfEnabled() : false;
+      return void (await finish("SKIPPED", { note: "Comment replies are turned off", liked }));
     }
     if (!channel.accessToken) return void (await finish("FAILED", { note: "Channel has no Page access token" }));
     const accessToken = channel.accessToken;
@@ -106,7 +183,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     const template = workspace.commentReplyTemplate?.trim() || null;
     const aiWritesPublic = workspace.commentPublicReply && !template;
 
-    // --- 1. Write the texts (AI costs 1 credit) ---
+    // --- 1. Write the texts (costs one text reply) ---
     let publicReply: string | null = null;
     let inboxMessage: string | null = null;
     let bucket: Awaited<ReturnType<typeof reserveCredit>> = null;
@@ -148,6 +225,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
       publicReply = template.replace(/\{name\}/gi, name ?? "").replace(/\s+([,!.?])/g, "$1").trim();
     }
     if (publicReply) publicReply = addressByName(publicReply, comment);
+    const liked = await likeIfEnabled();
 
     const errors: string[] = [];
     let sent = 0;
@@ -202,6 +280,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
       publicReplyId,
       inboxMessage,
       conversationId,
+      liked,
       note: errors.length ? errors.join(" · ").slice(0, 1000) : attempted === 0 ? "AI wrote no reply" : null,
     });
   });
@@ -212,12 +291,10 @@ async function handleCreatorPostResourceComment(params: {
   workspace: Workspace;
   comment: NormalizedMetaComment;
   resource: NonNullable<Awaited<ReturnType<typeof prisma.creatorPostResource.findFirst>>>;
-  finish: (
-    status: CommentReplyStatus,
-    data?: { note?: string | null; publicReply?: string | null; publicReplyId?: string | null; inboxMessage?: string | null; conversationId?: string | null },
-  ) => Promise<unknown>;
+  finish: Finish;
+  likeIfEnabled: () => Promise<boolean>;
 }) {
-  const { channel, workspace, comment, resource, finish } = params;
+  const { channel, workspace, comment, resource, finish, likeIfEnabled } = params;
   if (!channel.accessToken) return void (await finish("FAILED", { note: "Channel has no Page access token" }));
   const accessToken = channel.accessToken;
 
@@ -410,11 +487,13 @@ async function handleCreatorPostResourceComment(params: {
   }
 
   const status: CommentReplyStatus = attempted === 0 ? "SKIPPED" : sent === attempted ? "REPLIED" : sent > 0 ? "PARTIAL" : "FAILED";
+  const liked = sent > 0 ? await likeIfEnabled() : false;
   await finish(status, {
     publicReply,
     publicReplyId,
     inboxMessage: inboxText,
     conversationId,
+    liked,
     note: alreadyDelivered
       ? "Resource already sent to this user for this post"
       : errors.length

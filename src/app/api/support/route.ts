@@ -4,6 +4,7 @@ import { requireWorkspace } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 import { runSupportAi } from "@/lib/support-ai";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,18 @@ export async function POST(req: Request) {
   const parsed = sendSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid message" }, { status: 400 });
+  }
+
+  // Support AI is free for merchants, so cap it to stop someone burning platform AI budget.
+  const [perMinute, perDay] = await Promise.all([
+    rateLimit(`support:${workspace.id}`, 8, 60_000),
+    rateLimit(`support-day:${workspace.id}`, 100, 24 * 60 * 60_000),
+  ]);
+  if (!perMinute.allowed || !perDay.allowed) {
+    return NextResponse.json(
+      { error: "Too many messages. Please wait a little and try again." },
+      { status: 429 },
+    );
   }
 
   const text = parsed.data.text;

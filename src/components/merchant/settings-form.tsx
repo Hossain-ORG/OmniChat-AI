@@ -5,9 +5,13 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
+import { Bell, Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
+import { NOTIFICATION_LABELS, NOTIFICATION_TYPES } from "@/lib/notification-prefs";
+import { MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import type { Workspace } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
+import { localDigits } from "@/lib/i18n";
+import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -29,7 +33,7 @@ import { updateSettingsAction } from "@/server/actions/settings";
 import { offerEndToDateInput } from "@/lib/delivery";
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
 
-type TabKey = "profile" | "delivery" | "support" | "comments";
+type TabKey = "profile" | "delivery" | "support" | "comments" | "notifications";
 
 const FIELD_TAB: Record<string, TabKey> = {
   logoUrl: "profile",
@@ -55,6 +59,12 @@ const FIELD_TAB: Record<string, TabKey> = {
   commentPublicReply: "comments",
   commentReplyTemplate: "comments",
   commentInboxMessage: "comments",
+  commentReplyCasual: "comments",
+  commentLike: "comments",
+  commentAutoHide: "comments",
+  aiReadImages: "support",
+  aiReadVoice: "support",
+  mutedNotifications: "notifications",
 };
 
 export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: Lang }) {
@@ -98,6 +108,14 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       commentPublicReply: workspace.commentPublicReply ?? true,
       commentInboxMessage: workspace.commentInboxMessage ?? true,
       commentReplyTemplate: workspace.commentReplyTemplate ?? "",
+      commentReplyCasual: workspace.commentReplyCasual ?? true,
+      commentLike: workspace.commentLike ?? false,
+      commentAutoHide: workspace.commentAutoHide ?? false,
+      aiReadImages: workspace.aiReadImages ?? true,
+      aiReadVoice: workspace.aiReadVoice ?? true,
+      mutedNotifications: (workspace.mutedNotifications ?? []).filter((t): t is SettingsInput["mutedNotifications"][number] =>
+        (NOTIFICATION_TYPES as readonly string[]).includes(t),
+      ),
     },
   });
 
@@ -139,7 +157,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
     <Form {...form}>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <Tabs value={effectiveTab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
-          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 ${isCreator ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 ${isCreator ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
             <TabsTrigger value="profile" className="gap-1.5 py-2">
               <Store className="h-3.5 w-3.5" />
               {isCreator ? (bn ? "ক্রিয়েটর প্রোফাইল" : "Creator Profile") : bn ? "বিজনেস প্রোফাইল" : "Business Profile"}
@@ -171,6 +189,10 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
             <TabsTrigger value="comments" className="gap-1.5 py-2">
               <MessageSquareText className="h-3.5 w-3.5" />
               {bn ? "কমেন্ট রিপ্লাই" : "Comments"}
+            </TabsTrigger>
+            <TabsTrigger value="notifications" className="gap-1.5 py-2">
+              <Bell className="h-3.5 w-3.5" />
+              {bn ? "নোটিফিকেশন" : "Notifications"}
             </TabsTrigger>
           </TabsList>
 
@@ -769,6 +791,44 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     </FormItem>
                   )}
                 />
+                <FormField
+                  control={form.control}
+                  name="aiReadImages"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <FormLabel>{bn ? "কাস্টমারের ছবি দেখে উত্তর" : "Read customer photos"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? `চালু থাকলে ছবিসহ প্রতিটি উত্তরে ${localDigits(CREDIT_COSTS.IMAGE, "bn")} ক্রেডিট কাটে। বন্ধ রাখলে শুধু ছবি পাঠালে AI উত্তর দেবে না, আপনাকে নোটিফিকেশন দেবে (খরচ বাঁচবে)।`
+                            : `Each reply that reads a photo costs ${CREDIT_COSTS.IMAGE} credits. Off: photo-only messages wait for your team and you get notified (saves credits).`}
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="aiReadVoice"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <FormLabel>{bn ? "ভয়েস মেসেজ শুনে উত্তর" : "Listen to voice messages"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? `চালু থাকলে ভয়েসসহ প্রতিটি উত্তরে ${localDigits(CREDIT_COSTS.VOICE, "bn")} ক্রেডিট কাটে। বন্ধ রাখলে ভয়েস মেসেজের উত্তর আপনাকে দিতে হবে, আপনাকে নোটিফিকেশন দেবে (খরচ বাঁচবে)।`
+                            : `Each reply that transcribes a voice note costs ${CREDIT_COSTS.VOICE} credits. Off: voice messages wait for your team and you get notified (saves credits).`}
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
 
                 <FormField
                   control={form.control}
@@ -811,8 +871,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                 <CardTitle>{bn ? "Facebook ও Instagram কমেন্ট" : "Facebook & Instagram comments"}</CardTitle>
                 <CardDescription>
                   {bn
-                    ? "পোস্টে কেউ কমেন্ট করলে AI নাম ধরে কমেন্টে রিপ্লাই দেবে এবং ইনবক্সে বিস্তারিত পাঠাবে (প্রতি কমেন্টে ১ ক্রেডিট)।"
-                    : "When someone comments on your post, the AI replies under the comment by name and sends full details to their inbox (1 credit per comment)."}
+                    ? `পোস্টে কেউ কমেন্ট করলে AI নাম ধরে কমেন্টে রিপ্লাই দেবে এবং ইনবক্সে বিস্তারিত পাঠাবে (প্রতি কমেন্টে ${localDigits(CREDIT_COSTS.TEXT, "bn")} ক্রেডিট)।`
+                    : `When someone comments on your post, the AI replies under the comment by name and sends full details to their inbox (${CREDIT_COSTS.TEXT} credits per comment).`}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -898,6 +958,107 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                         <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
                     </FormItem>
+                  )}
+                />
+                <Separator />
+                <FormField
+                  control={form.control}
+                  name="commentReplyCasual"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <FormLabel>{bn ? "সাধারণ কমেন্টেও রিপ্লাই দিন" : "Reply to casual comments"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? `“Nice”, “Wow”, “সুন্দর” বা শুধু ইমোজির মতো কমেন্ট। বন্ধ রাখলে এসব কমেন্টে কোনো রিপ্লাই বা ইনবক্স মেসেজ যাবে না, ক্রেডিটও কাটবে না। (যেসব কমেন্ট নিজে থেকে বোঝা যায় না, সেগুলো চিনতে ছোট AI চেক লাগে: প্রতি ${localDigits(MODERATION_CHECKS_PER_CREDIT, "bn")}টি চেকে ১ ক্রেডিট।)`
+                            : `Comments like “Nice”, “Wow” or just emojis. Off: they get no reply or inbox message and cost no credits. (Unclear comments need a tiny AI check: 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.)`}
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="commentLike"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <FormLabel>{bn ? "কমেন্টে লাইক দিন" : "Like comments"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? "পেজ থেকে কমেন্টে লাইক দেবে (খারাপ বা স্প্যাম কমেন্টে নয়)। শুধু Facebook-এ, Instagram এটা সাপোর্ট করে না। ক্রেডিট লাগে না।"
+                            : "The Page likes each comment (never abusive or spam ones). Facebook only: Instagram does not allow it. Free."}
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="commentAutoHide"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <FormLabel>{bn ? "খারাপ ও স্প্যাম কমেন্ট অটো-হাইড" : "Auto-hide abusive & spam comments"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? `গালাগালি, পেজকে ভুয়া/ফ্রড/বাটপার বলা, অন্য সেলারের বিজ্ঞাপন বা লিংক অটো-হাইড হবে। আপনাকে নোটিফিকেশন দেবে, কমেন্ট পেজে “হাইড করা” দেখাবে, চাইলে আনহাইড করতে পারবেন। কমেন্টকারী নিজে দেখতে পাবে, অন্যরা না। খারাপ কমেন্ট চিনতে ছোট একটি AI চেক লাগে: প্রতি ${localDigits(MODERATION_CHECKS_PER_CREDIT, "bn")}টি চেকে মাত্র ১ ক্রেডিট।`
+                            : `Insults, calling your page fake/fraud, other sellers’ ads or links are hidden automatically. You get notified, the Comments page marks them “Hidden”, and you can unhide any. The commenter still sees it, others don’t. Spotting them takes a tiny AI check: just 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.`}
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Tab 5: Notifications */}
+          <TabsContent value="notifications" forceMount className="mt-0 data-[state=inactive]:hidden">
+            <Card>
+              <CardHeader>
+                <CardTitle>{bn ? "নোটিফিকেশন" : "Notifications"}</CardTitle>
+                <CardDescription>
+                  {bn
+                    ? "কোন নোটিফিকেশনে সাউন্ড আর ফোন/কম্পিউটারের সিস্টেম নোটিফিকেশন পাবেন তা বেছে নিন। বন্ধ করলেও নোটিফিকেশন অ্যাপের ভেতরে (বেল, ব্যাজ, পপআপ) দেখা যাবে, শুধু সাউন্ড আর সিস্টেম নোটিফিকেশন আসবে না।"
+                    : "Choose which notifications play a sound and show a system (phone/desktop) alert. Turned-off ones still appear inside the app (bell, badges, toasts), just without sound or a system alert."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="mutedNotifications"
+                  render={({ field }) => (
+                    <div className="space-y-4">
+                      {NOTIFICATION_TYPES.filter((t) => !(isCreator && t === "orders")).map((type) => {
+                        const label = NOTIFICATION_LABELS[type];
+                        const muted = field.value.includes(type);
+                        return (
+                          <div key={type} className="flex items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <p className="text-sm font-medium leading-none">{bn ? label.bn : label.en}</p>
+                              <p className="text-[0.8rem] text-muted-foreground">{bn ? label.bnHint : label.enHint}</p>
+                            </div>
+                            <Switch
+                              checked={!muted}
+                              aria-label={bn ? label.bn : label.en}
+                              onCheckedChange={(on) =>
+                                field.onChange(on ? field.value.filter((t) => t !== type) : [...field.value, type])
+                              }
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 />
               </CardContent>

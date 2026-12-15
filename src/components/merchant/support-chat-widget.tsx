@@ -5,6 +5,7 @@ import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
 import { workspaceChannel } from "@/lib/realtime-channels";
 import { Bot, Headset, Loader2, MessageCircle, Send, X } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { isMutedOnClient } from "@/lib/notification-mute-client";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -89,7 +90,8 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
               : "Reply from Support AI";
         const preview = latest.content.replace(/[*_`]/g, "").slice(0, 90);
 
-        playSupportChime();
+        const muted = isMutedOnClient("support");
+        if (!muted) playSupportChime();
         toast.info(senderLabel, {
           description: preview,
           action: {
@@ -99,6 +101,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
         });
 
         if (
+          !muted &&
           typeof Notification !== "undefined" &&
           Notification.permission === "granted" &&
           document.visibilityState !== "visible"
@@ -205,7 +208,20 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setDraft(text);
+        toast.error(
+          res.status === 429
+            ? bn
+              ? "অনেক বেশি মেসেজ পাঠানো হয়েছে। একটু পরে আবার চেষ্টা করুন।"
+              : "Too many messages. Please wait a little and try again."
+            : bn
+              ? "মেসেজ পাঠানো যায়নি। আবার চেষ্টা করুন।"
+              : "Message could not be sent. Please try again.",
+        );
+        return;
+      }
       const data = (await res.json()) as { needsAdmin: boolean; unreadByUser?: number; messages: SupportMsg[] };
       setNeedsAdmin(data.needsAdmin);
       setMessages(data.messages);

@@ -3,6 +3,8 @@
  * (read on the server with getLang() from "@/lib/i18n-server"). Safe to import from client code.
  */
 export type Lang = "bn" | "en";
+import { CREDIT_COSTS as CC } from "@/lib/credit-costs";
+
 export const LANGS: Lang[] = ["en", "bn"];
 export const DEFAULT_LANG: Lang = "bn";
 export const LANG_COOKIE = "lang";
@@ -10,6 +12,8 @@ export const LANG_COOKIE = "lang";
 export function isLang(v: unknown): v is Lang {
   return v === "bn" || v === "en";
 }
+
+const bnNum = (n: number) => String(n).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 
 const en = {
   nav: {
@@ -52,7 +56,7 @@ const en = {
     paid: "paid",
     creditsLeft: "credits left",
     creditsHint:
-      "Text reply = 1 credit · Image processing = 2 credits · Voice message = 3 credits.",
+      `Text reply = ${CC.TEXT} credits · Image processing = ${CC.IMAGE} credits · Voice message = ${CC.VOICE} credits.`,
     addTest: "Add 100 test credits",
     viewLedger: "View credit history",
     account: "Account settings",
@@ -178,7 +182,7 @@ const en = {
     enabled: "Enabled",
     disabled: "Disabled",
     creditsTitle: "Message credits",
-    creditsSub: "1 credit per AI reply that is successfully sent.",
+    creditsSub: `${CC.TEXT} credits per AI text reply that is successfully sent.`,
     none: "No channels connected yet",
     noneBody:
       "Follow the setup guide, then paste your Page ID and token in the Connect tab.",
@@ -238,7 +242,7 @@ const bn: Dict = {
     paid: "পেইড",
     creditsLeft: "ক্রেডিট বাকি",
     creditsHint:
-      "টেক্সট রিপ্লাই = ১ ক্রেডিট · ছবি প্রসেসিং = ২ ক্রেডিট · ভয়েস মেসেজ = ৩ ক্রেডিট।",
+      `টেক্সট রিপ্লাই = ${bnNum(CC.TEXT)} ক্রেডিট · ছবি প্রসেসিং = ${bnNum(CC.IMAGE)} ক্রেডিট · ভয়েস মেসেজ = ${bnNum(CC.VOICE)} ক্রেডিট।`,
     addTest: "১০০ টেস্ট ক্রেডিট যোগ করুন",
     viewLedger: "ক্রেডিট হিস্ট্রি দেখুন",
     account: "অ্যাকাউন্ট সেটিংস",
@@ -363,7 +367,7 @@ const bn: Dict = {
     enabled: "চালু",
     disabled: "বন্ধ",
     creditsTitle: "মেসেজ ক্রেডিট",
-    creditsSub: "সফলভাবে পাঠানো প্রতিটি AI রিপ্লাইতে ১ ক্রেডিট।",
+    creditsSub: `সফলভাবে পাঠানো প্রতিটি AI টেক্সট রিপ্লাইতে ${bnNum(CC.TEXT)} ক্রেডিট।`,
     none: "এখনো কোনো চ্যানেল কানেক্ট হয়নি",
     noneBody:
       "সেটআপ গাইড অনুসরণ করুন, তারপর Connect ট্যাবে Page ID ও টোকেন দিন।",

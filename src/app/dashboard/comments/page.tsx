@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { after } from "next/server";
-import { CheckCircle2, CircleSlash, Clock, MessageSquareText, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, CircleSlash, Clock, EyeOff, MessageSquareText, TriangleAlert, XCircle } from "lucide-react";
 import type { CommentReplyStatus, Prisma } from "@prisma/client";
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +16,7 @@ import { ChannelBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { CommentViewButton } from "@/components/merchant/comment-view-button";
+import { hiddenReasonLabel } from "@/lib/comment-moderation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -75,6 +76,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
     workspaceId: workspace.id,
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.channel ? { channel: { type: filters.channel } } : {}),
+    ...(filters.hidden === "1" ? { hidden: true } : filters.hidden === "0" ? { hidden: false } : {}),
     ...(filters.q
       ? {
           OR: [
@@ -85,7 +87,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
       : {}),
   };
 
-  const [comments, total, totalAll, repliedCount, partialCount, skippedOrFailedCount] = await Promise.all([
+  const [comments, total, totalAll, repliedCount, hiddenCount, skippedOrFailedCount] = await Promise.all([
     prisma.comment.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -96,8 +98,8 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
     prisma.comment.count({ where }),
     prisma.comment.count({ where: { workspaceId: workspace.id } }),
     prisma.comment.count({ where: { workspaceId: workspace.id, status: "REPLIED" } }),
-    prisma.comment.count({ where: { workspaceId: workspace.id, status: "PARTIAL" } }),
-    prisma.comment.count({ where: { workspaceId: workspace.id, status: { in: ["SKIPPED", "FAILED"] } } }),
+    prisma.comment.count({ where: { workspaceId: workspace.id, hidden: true } }),
+    prisma.comment.count({ where: { workspaceId: workspace.id, hidden: false, status: { in: ["SKIPPED", "FAILED", "PARTIAL"] } } }),
   ]);
   const off = !workspace.commentPublicReply && !workspace.commentInboxMessage;
 
@@ -116,8 +118,8 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
       <StatGrid cols={4}>
         <StatCard label={bn ? "মোট কমেন্ট" : "Total comments"} value={n(totalAll)} hint="Facebook & Instagram" icon={<MessageSquareText />} tone="violet" />
         <StatCard label={bn ? "সম্পূর্ণ রিপ্লাই" : "Fully replied"} value={n(repliedCount)} hint={bn ? "পাবলিক + ইনবক্স পাঠানো" : "Public + Inbox sent"} icon={<CheckCircle2 />} tone="emerald" />
-        <StatCard label={bn ? "আংশিক পাঠানো" : "Partly sent"} value={n(partialCount)} hint={bn ? "একটিতে সফল" : "One channel succeeded"} icon={<TriangleAlert />} tone="amber" />
-        <StatCard label={bn ? "বাদ / ব্যর্থ" : "Skipped / failed"} value={n(skippedOrFailedCount)} hint={bn ? "স্প্যাম বা এরর" : "Spam or delivery error"} icon={<CircleSlash />} tone={skippedOrFailedCount ? "rose" : "sky"} />
+        <StatCard label={bn ? "হাইড করা" : "Hidden"} value={n(hiddenCount)} hint={bn ? "খারাপ / স্প্যাম কমেন্ট" : "Abusive / spam comments"} icon={<EyeOff />} tone="rose" />
+        <StatCard label={bn ? "বাদ / ব্যর্থ" : "Skipped / failed"} value={n(skippedOrFailedCount)} hint={bn ? "সাধারণ কমেন্ট, আংশিক বা এরর" : "Casual, partly sent or error"} icon={<CircleSlash />} tone={skippedOrFailedCount ? "amber" : "sky"} />
       </StatGrid>
 
       {off && (
@@ -142,6 +144,15 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
               { value: "PARTIAL", label: bn ? "আংশিক পাঠানো" : "Partly sent" },
               { value: "FAILED", label: bn ? "ব্যর্থ" : "Failed" },
               { value: "SKIPPED", label: bn ? "বাদ দেওয়া" : "Skipped" },
+            ],
+          },
+          {
+            key: "hidden",
+            label: bn ? "হাইড" : "Visibility",
+            allLabel: bn ? "সব কমেন্ট" : "All comments",
+            options: [
+              { value: "1", label: bn ? "শুধু হাইড করা" : "Hidden only" },
+              { value: "0", label: bn ? "শুধু দৃশ্যমান" : "Visible only" },
             ],
           },
           {
@@ -192,7 +203,13 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
                     <ChannelBadge type={c.channel.type} />
                   </TableCell>
                   <TableCell>
-                    <CommentStatusBadge status={c.status} lang={lang} />
+                    {c.hidden ? (
+                      <Badge variant="destructive" title={hiddenReasonLabel(c.hiddenReason, bn)}>
+                        <EyeOff /> {bn ? "হাইড করা" : "Hidden"}
+                      </Badge>
+                    ) : (
+                      <CommentStatusBadge status={c.status} lang={lang} />
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <CommentViewButton
@@ -208,6 +225,8 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
                         channelType: c.channel.type,
                         conversationId: c.conversationId,
                         createdAtText: formatDateTime(c.createdAt),
+                        hidden: c.hidden,
+                        hiddenReason: c.hiddenReason,
                       }}
                       lang={lang}
                     />
@@ -221,7 +240,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
             pageSize={PAGE_SIZE}
             total={total}
             basePath="/dashboard/comments"
-            params={{ q: filters.q || undefined, status: filters.status, channel: filters.channel }}
+            params={{ q: filters.q || undefined, status: filters.status, channel: filters.channel, hidden: filters.hidden }}
             lang={lang}
           />
         </Card>

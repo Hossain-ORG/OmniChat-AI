@@ -65,6 +65,7 @@ export const commentFilterSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
   status: optionalEnum(z.enum(["REPLIED", "PARTIAL", "SKIPPED", "FAILED", "PENDING"])),
   channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM"])),
+  hidden: optionalEnum(z.enum(["1", "0"])),
   page,
 });
 

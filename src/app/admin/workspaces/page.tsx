@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Workspaces" };
-const LOW_CREDIT_THRESHOLD = 50;
+const LOW_CREDIT_THRESHOLD = 100;
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();

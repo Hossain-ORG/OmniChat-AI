@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
+import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { adminCreditLogFilterSchema } from "@/lib/validations/admin";
@@ -66,7 +67,11 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
         <StatCard
           label={bn ? "AI-তে ব্যবহৃত" : "Consumed by AI"}
           value={n(-sumOf("USAGE"))}
-          hint={bn ? "টেক্সট ১ · ছবি ২ · ভয়েস ৩ ক্রেডিট" : "1 text · 2 image · 3 voice credits"}
+          hint={
+            bn
+              ? `টেক্সট ${n(CREDIT_COSTS.TEXT)} · ছবি ${n(CREDIT_COSTS.IMAGE)} · ভয়েস ${n(CREDIT_COSTS.VOICE)} ক্রেডিট`
+              : `${CREDIT_COSTS.TEXT} text · ${CREDIT_COSTS.IMAGE} image · ${CREDIT_COSTS.VOICE} voice credits`
+          }
           icon={<Coins />}
           tone="amber"
         />

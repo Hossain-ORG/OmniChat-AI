@@ -3,6 +3,7 @@ import {
   WhatsappIcon,
   YoutubeIcon,
 } from "@/components/shared/brand-icons";
+import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { cn } from "@/lib/utils";
 import {
   BellRing,
@@ -133,17 +134,17 @@ export function Pricing({
     {
       icon: <MessageSquareText className="h-4 w-4 text-[#0A7CFF]" />,
       label: "টেক্সট ও কমেন্ট রিপ্লাই",
-      amount: "−১ ক্রেডিট",
+      amount: `−${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট`,
     },
     {
       icon: <ImageIcon className="h-4 w-4 text-[#9b1cff]" />,
       label: "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর",
-      amount: "−২ ক্রেডিট",
+      amount: `−${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট`,
     },
     {
       icon: <Mic className="h-4 w-4 text-[#FF4F8B]" />,
       label: "ভয়েস মেসেজ শুনে উত্তর",
-      amount: "−৩ ক্রেডিট",
+      amount: `−${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট`,
     },
     {
       icon: <UserRound className="h-4 w-4 text-emerald-300" />,
@@ -181,7 +182,7 @@ export function Pricing({
           kicker="খরচ ও প্যাকেজ"
           title="মাসিক সাবস্ক্রিপশন নেই,"
           accent="খরচ শুধু AI উত্তরে"
-          description="টেক্সটে ১ ক্রেডিট, ছবিতে ২ ক্রেডিট, আর ভয়েস মেসেজে ৩ ক্রেডিট। আপনার টিমের সব ম্যানুয়াল উত্তর সম্পূর্ণ ফ্রি।"
+          description={`টেক্সটে ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট, ছবিতে ${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট, আর ভয়েস মেসেজে ${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট। আপনার টিমের সব ম্যানুয়াল উত্তর সম্পূর্ণ ফ্রি।`}
         />
         <div className="mt-14 grid gap-5 lg:grid-cols-[1fr_1.15fr]">
           <div
@@ -473,7 +474,7 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
     },
     {
       q: "খরচের হিসাবটা কীভাবে হয়?",
-      a: `টেক্সট ও কমেন্ট রিপ্লাইয়ে ১ ক্রেডিট, ছবি প্রসেসিংসহ রিপ্লাইয়ে ২ ক্রেডিট এবং ভয়েস মেসেজে ৩ ক্রেডিট কাটে। শুরুতে ${toBn(freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের ম্যানুয়াল উত্তরে কোনো খরচ নেই।`,
+      a: `টেক্সট ও কমেন্ট রিপ্লাইয়ে ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট, ছবি প্রসেসিংসহ রিপ্লাইয়ে ${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট এবং ভয়েস মেসেজে ${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট কাটে। শুরুতে ${toBn(freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের ম্যানুয়াল উত্তরে কোনো খরচ নেই।`,
     },
     {
       q: "ক্রেডিট শেষ হয়ে গেলে কী হয়?",

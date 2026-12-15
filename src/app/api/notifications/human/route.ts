@@ -154,6 +154,7 @@ export async function GET(req: NextRequest) {
   const merged = [...humanAlerts, ...topupAlerts].sort(
     (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
   );
+  const prefs = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { mutedNotifications: true } });
   const alerts = merged.slice(offset, offset + limit);
   const hasMore = merged.length > offset + limit;
   const bellCount = humanUnreadCount + unseenTopups;
@@ -162,6 +163,7 @@ export async function GET(req: NextRequest) {
     workspaceId,
     pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
     vapidPublicKey: env.vapidPublicKey ?? null,
+    mutedNotifications: prefs?.mutedNotifications ?? [],
     totalUnread,
     humanUnreadCount,
     bellCount,

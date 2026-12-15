@@ -102,6 +102,8 @@ export async function POST(req: NextRequest) {
     rateLimit(`widget:${workspacePublicKey}:${visitorId}`, 12, 60_000),
     rateLimit(`widget-ip:${workspacePublicKey}:${ip}`, 30, 60_000),
     rateLimit(`widget-ws:${workspacePublicKey}`, 300, 60_000),
+    // A real shopper never sends 150 messages a day from one IP; this stops one person slowly draining the balance.
+    rateLimit(`widget-ip-day:${workspacePublicKey}:${ip}`, 150, 24 * 60 * 60_000),
   ]);
   const blocked = limits.find((l) => !l.allowed);
   if (blocked) {

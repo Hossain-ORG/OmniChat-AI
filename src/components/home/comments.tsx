@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import { AtSign, Ban, BadgeCheck, Coins, Globe2, History, ListChecks, MessageCircle, MoreHorizontal, PenLine, Send, Share2, ThumbsUp } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
+import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { cn } from "@/lib/utils";
 import { gsap, MOTION_OK, useGSAP } from "./gsap";
 import { Glow, SectionHead, toBn } from "./ui";
@@ -20,7 +21,7 @@ const POINTS = [
   { icon: Ban, text: "স্প্যাম, গালাগালি আর শুধু বন্ধুকে ট্যাগ করা কমেন্ট AI নিজেই এড়িয়ে যায়, ক্রেডিটও কাটে না।" },
   { icon: ListChecks, text: "পাবলিক রিপ্লাই আর ইনবক্স মেসেজ আলাদা করে চালু বা বন্ধ করা যায়।" },
   { icon: History, text: "Comments পেজে প্রতিটা কমেন্ট, কী উত্তর গেল আর তার চ্যাটের লিংক।" },
-  { icon: Coins, text: "পাবলিক রিপ্লাই আর ইনবক্স মেসেজ মিলিয়ে প্রতি কমেন্টে মাত্র ১ ক্রেডিট।" },
+  { icon: Coins, text: `পাবলিক রিপ্লাই আর ইনবক্স মেসেজ মিলিয়ে প্রতি কমেন্টে মাত্র ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট।` },
 ];
 
 export function CommentsFeature() {

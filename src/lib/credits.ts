@@ -2,15 +2,9 @@ import type { CreditBucket, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LOW_CREDIT_THRESHOLD, sendLowCreditNotification } from "@/lib/notifications";
 
-export const CREDIT_COSTS = {
-  TEXT: 1,
-  IMAGE: 2,
-  VOICE: 3,
-} as const;
+import { CREDIT_COSTS, MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 
-export function calculateReplyCreditCost(opts: { hasImage?: boolean; hasVoice?: boolean }): number {
-  return 1 + (opts.hasImage ? 1 : 0) + (opts.hasVoice ? 2 : 0);
-}
+export { CREDIT_COSTS, calculateReplyCreditCost } from "@/lib/credit-costs";
 
 export interface CreditReservation {
   free: number;
@@ -34,8 +28,8 @@ const STALE_RESERVATION_MS = 30 * 60 * 1000;
  *   3. Pending rows older than 30 minutes (crash, function timeout) are refunded automatically the
  *      next time the workspace reserves credits, so a customer never pays for a reply that never ran.
  */
-export async function reserveCredit(workspaceId: string, cost = 1, note = "AI reply (processing)"): Promise<CreditReservation | null> {
-  if (!Number.isInteger(cost) || cost <= 0) cost = 1;
+export async function reserveCredit(workspaceId: string, cost: number = CREDIT_COSTS.TEXT, note = "AI reply (processing)"): Promise<CreditReservation | null> {
+  if (!Number.isInteger(cost) || cost <= 0) cost = CREDIT_COSTS.TEXT;
 
   await refundStaleReservations(workspaceId).catch((err) =>
     console.error("[credits] stale reservation sweep failed:", err),
@@ -261,4 +255,26 @@ export async function adminAdjustCredits(params: {
     }
     return ws;
   });
+}
+
+/**
+ * Count one AI comment-moderation check and bill 1 credit for every MODERATION_CHECKS_PER_CREDIT
+ * checks. The batch is claimed with a conditional decrement, so concurrent checks never bill twice;
+ * if the balance is empty the batch is put back and billed after the next top-up.
+ */
+export async function recordModerationCheck(workspaceId: string): Promise<void> {
+  const n = MODERATION_CHECKS_PER_CREDIT;
+  await prisma.workspace.update({ where: { id: workspaceId }, data: { moderationChecks: { increment: 1 } } });
+  const claimed = await prisma.workspace.updateMany({
+    where: { id: workspaceId, moderationChecks: { gte: n } },
+    data: { moderationChecks: { decrement: n } },
+  });
+  if (claimed.count === 0) return;
+
+  const bucket = await reserveCredit(workspaceId, 1, "Comment moderation (processing)");
+  if (!bucket) {
+    await prisma.workspace.update({ where: { id: workspaceId }, data: { moderationChecks: { increment: n } } });
+    return;
+  }
+  await commitCredit(workspaceId, bucket, null, `Comment moderation: ${n} AI checks`);
 }

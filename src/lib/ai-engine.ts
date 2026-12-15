@@ -16,9 +16,11 @@ import { findLinkedProductForPost } from "@/lib/post-match";
 import { findVariantImageUrls, parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { sendAiBookingCreatedNotification, sendAiOrderCreatedNotification } from "@/lib/notifications";
 import { quoteForPrompt } from "@/lib/page-context";
+import { CREDIT_COSTS } from "@/lib/credit-costs";
+import { COMMENT_CATEGORIES, type CommentCategory } from "@/lib/comment-moderation";
 
 const MAX_TOOL_ROUNDS = 5;
-const HISTORY_LIMIT = 30;
+const HISTORY_LIMIT = 20;
 const MAX_PRODUCTS_IN_PROMPT = 150;
 /** Above this many items the prompt lists a compact catalog (no descriptions); details via searchCatalog. */
 const FULL_DETAIL_CATALOG_LIMIT = 30;
@@ -76,7 +78,7 @@ export function getLlm(): { client: OpenAI; model: string } {
   const baseURL = provider === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai/" : undefined;
   const cacheKey = `${provider}:${apiKey}`;
   if (!cachedClient || cachedClient.cacheKey !== cacheKey) {
-    cachedClient = { cacheKey, client: new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 2 }) };
+    cachedClient = { cacheKey, client: new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 1 }) };
   }
   return { client: cachedClient.client, model: provider === "gemini" ? env.geminiModel : env.openaiModel };
 }
@@ -759,6 +761,8 @@ function toChatHistory(
   postbackProductId?: string,
   products?: Product[],
   services?: Service[],
+  /** False when the merchant turned photo reading off: never send any customer photo to the model. */
+  readImages = true,
 ): ChatCompletionMessageParam[] {
   const history: ChatCompletionMessageParam[] = [];
   const lastIdx = messages.length - 1;
@@ -775,8 +779,9 @@ function toChatHistory(
           ? `${m.content} (Customer tapped button for ${isServicePostback ? "Service" : "Product"} ID: ${postbackProductId})`
           : m.content;
       const storedImgs = (m.metadata as { imageUrls?: string[] } | null)?.imageUrls;
-      const imgs =
-        i === lastIdx && latestImageUrls && latestImageUrls.length > 0
+      const imgs = !readImages
+        ? undefined
+        : i === lastIdx && latestImageUrls && latestImageUrls.length > 0
           ? latestImageUrls
           : storedImgs && storedImgs.length > 0 && m.createdAt.getTime() >= fiveMinAgo
             ? storedImgs
@@ -1091,7 +1096,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     },
     // Copy before reversing: for BOTH businesses filteredRecentMessages IS recentMessagesDesc, and an
     // in-place reverse made recentMessagesDesc[0] (used as the customer's latest text) the oldest message.
-    ...toChatHistory([...filteredRecentMessages].reverse(), input.imageUrls, input.postbackProductId, products, services),
+    ...toChatHistory([...filteredRecentMessages].reverse(), input.imageUrls, input.postbackProductId, products, services, workspace.aiReadImages),
   ];
 
   const { client, model } = getLlm();
@@ -1113,9 +1118,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     usage.completionTokens += c.usage?.completion_tokens ?? 0;
     return c;
   };
-  // Hard ceiling on what one reply may cost us: the charge is fixed (1 credit, more for image/voice),
+  // Hard ceiling on what one reply may cost us: the charge is fixed (text cost, more for image/voice),
   // so when another tool round would push past the budget, the AI must answer with what it has.
-  const tokenBudget = env.aiReplyTokenBudget * Math.max(1, input.creditCost ?? 1);
+  const tokenBudget = env.aiReplyTokenBudget * Math.max(1, (input.creditCost ?? CREDIT_COSTS.TEXT) / CREDIT_COSTS.TEXT);
   const createdOrderIds: string[] = [];
   let createdBookingCount = 0;
   const productCards: MetaProductCard[] = [];
@@ -2161,6 +2166,43 @@ export async function evaluateCreatorCommentIntent(params: {
     shouldSendInbox: parsed?.shouldSendInbox === true,
     isSpam: parsed?.isSpam === true,
   };
+}
+
+/**
+ * Classify a post comment for the comment settings (casual filter, auto-hide). A tiny prompt with no
+ * catalog (~300 tokens), so it is far cheaper than writing a reply; it runs only when one of those
+ * settings needs the answer and the local check could not tell.
+ */
+export async function classifyComment(params: { comment: string; postCaption?: string | null }): Promise<CommentCategory> {
+  const { client, model } = getLlm();
+  const completion = await createCompletionWithRetry(client, {
+    model,
+    temperature: 0,
+    max_tokens: 30,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content: [
+          "You moderate comments on a Bangladeshi online shop's Facebook / Instagram post. Comments may be in Bangla, Banglish or English.",
+          'Return ONLY JSON: {"category": "NORMAL" | "CASUAL" | "ABUSIVE" | "SPAM"}.',
+          "- NORMAL: a question, price/details request, order interest, a genuine complaint about an order or delivery, or anything the shop should answer.",
+          "- CASUAL: only praise or a reaction with nothing to answer (nice, wow, sundor, darun, MashaAllah, emojis, 'first').",
+          "- ABUSIVE: insults, slurs, vulgar or sexual words, threats, or calling the page/shop fake, fraud, scam, cheater or liar (e.g. 'vua page', 'batpar', 'fraud', 'protarok', 'চিটার', 'ভুয়া', 'বাটপার').",
+          "- SPAM: ads or links from other sellers or pages, money-making or betting schemes, crypto, 'follow back', or a comment that only tags other people.",
+          "A real customer complaining about a late or wrong order is NORMAL, not ABUSIVE, unless it uses insults.",
+        ].join("\n"),
+      },
+      {
+        role: "user",
+        content: `${params.postCaption ? `Post: ${params.postCaption.slice(0, 300)}\n` : ""}Comment: ${params.comment.slice(0, 500)}`,
+      },
+    ],
+  });
+  const raw = completion.choices[0]?.message?.content ?? "{}";
+  const parsed = safeJsonParse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { category?: unknown } | null;
+  const category = typeof parsed?.category === "string" ? parsed.category.toUpperCase() : "";
+  return (COMMENT_CATEGORIES as readonly string[]).includes(category) ? (category as CommentCategory) : "NORMAL";
 }
 
 function inferAudioExtAndMime(url: string, contentType: string | null): { ext: string; mime: string } {

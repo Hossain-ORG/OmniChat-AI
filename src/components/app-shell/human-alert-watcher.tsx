@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { localDigits, type Lang } from "@/lib/i18n";
+import { isMutedOnClient, setMutedNotifications } from "@/lib/notification-mute-client";
 
 interface HumanAlert {
   kind?: "human" | "topup";
@@ -56,6 +57,7 @@ interface HumanPollResponse {
   workspaceId?: string;
   pusher?: { key: string; cluster: string } | null;
   vapidPublicKey?: string | null;
+  mutedNotifications?: string[];
   totalUnread: number;
   humanUnreadCount: number;
   bellCount?: number;
@@ -219,7 +221,9 @@ export function HumanAlertWatcher({
       if (seenKeysRef.current.has(alert.eventKey)) return;
       seenKeysRef.current.add(alert.eventKey);
 
-      playNotificationChime();
+      // A silenced type still toasts, but makes no sound and raises no system notification.
+      const muted = isMutedOnClient(alert.kind === "topup" ? "topup" : "human");
+      if (!muted) playNotificationChime();
       const targetHref = alert.href ?? (alert.kind === "topup" ? "/dashboard/topup" : `/dashboard/inbox?c=${alert.id}`);
       const isTopup = alert.kind === "topup";
       const isApproved = alert.topupStatus === "APPROVED";
@@ -265,6 +269,7 @@ export function HumanAlertWatcher({
       });
 
       if (
+        !muted &&
         typeof document !== "undefined" &&
         document.visibilityState !== "visible" &&
         typeof window !== "undefined" &&
@@ -293,7 +298,7 @@ export function HumanAlertWatcher({
     (ann: AnnouncementAlert) => {
       if (seenAnnouncementIdsRef.current.has(ann.id)) return;
       seenAnnouncementIdsRef.current.add(ann.id);
-      playNotificationChime();
+      if (!isMutedOnClient("announcements")) playNotificationChime();
       toast.info(bn ? `নতুন ঘোষণা: ${ann.title}` : `New announcement: ${ann.title}`, {
         description: ann.preview,
         duration: 8000,
@@ -369,6 +374,7 @@ export function HumanAlertWatcher({
         if (!res.ok) return;
         const data = (await res.json()) as HumanPollResponse;
         if (!active) return;
+        setMutedNotifications(data.mutedNotifications);
 
         if (data.workspaceId) setWorkspaceId((prev) => (prev === data.workspaceId ? prev : data.workspaceId!));
         if (data.pusher) {
@@ -447,6 +453,7 @@ export function HumanAlertWatcher({
         .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
         .then((data) => {
           if (!data) return;
+          setMutedNotifications(data.mutedNotifications);
           setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
           setAlerts(data.alerts);
           setHasMore(Boolean(data.hasMore));
@@ -463,11 +470,42 @@ export function HumanAlertWatcher({
         syncCounts();
         triggerAlertRef.current({ ...payload, kind: "human", unread: true });
       },
-      "ai-order": () => {
+      "ai-order": (payload: { orderCode?: string; customerName?: string }) => {
         onAiOrderCreatedRef.current?.();
+        if (!isMutedOnClient("orders")) playNotificationChime();
+        toast.success(bn ? `নতুন অর্ডার: ${payload.orderCode ?? ""}` : `New order: ${payload.orderCode ?? ""}`, {
+          description: payload.customerName,
+          duration: 7000,
+          action: { label: bn ? "দেখুন" : "Open", onClick: () => router.push("/dashboard/orders") },
+        });
       },
-      "ai-booking": () => {
+      "ai-booking": (payload: { bookingCode?: string; customerName?: string; serviceTitle?: string }) => {
         onAiBookingCreatedRef.current?.();
+        if (!isMutedOnClient("orders")) playNotificationChime();
+        toast.success(bn ? `নতুন বুকিং: ${payload.bookingCode ?? ""}` : `New booking: ${payload.bookingCode ?? ""}`, {
+          description: [payload.customerName, payload.serviceTitle].filter(Boolean).join(" · "),
+          duration: 7000,
+          action: { label: bn ? "দেখুন" : "Open", onClick: () => router.push("/dashboard/bookings") },
+        });
+      },
+      "comment-hidden": (payload: { authorName?: string | null; preview?: string; reason?: "ABUSIVE" | "SPAM" }) => {
+        syncCounts();
+        if (!isMutedOnClient("comments")) playNotificationChime();
+        const who = payload.authorName || (bn ? "একজন" : "Someone");
+        toast.warning(
+          payload.reason === "SPAM"
+            ? bn
+              ? `স্প্যাম কমেন্ট হাইড করা হয়েছে: ${who}`
+              : `Spam comment hidden: ${who}`
+            : bn
+              ? `খারাপ কমেন্ট হাইড করা হয়েছে: ${who}`
+              : `Abusive comment hidden: ${who}`,
+          {
+            description: payload.preview,
+            duration: 8000,
+            action: { label: bn ? "দেখুন" : "View", onClick: () => router.push("/dashboard/comments?hidden=1") },
+          },
+        );
       },
       "topup-reviewed": (payload: {
         requestId: string;
@@ -497,7 +535,7 @@ export function HumanAlertWatcher({
       },
       "comment-unreplied": syncCounts,
       "credits-low": (payload: { balance: number; exhausted: boolean }) => {
-        playNotificationChime();
+        if (!isMutedOnClient("credits")) playNotificationChime();
         const title = payload.exhausted
           ? bn
             ? "ক্রেডিট শেষ — AI রিপ্লাই বন্ধ হয়ে গেছে"

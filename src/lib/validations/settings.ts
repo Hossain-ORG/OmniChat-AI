@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import type { Lang } from "@/lib/i18n";
 import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
@@ -61,6 +62,12 @@ export function getSettingsSchema(lang: Lang = "en") {
     commentPublicReply: z.boolean(),
     commentInboxMessage: z.boolean(),
     commentReplyTemplate: optionalText(300, "Reply template"),
+    commentReplyCasual: z.boolean(),
+    commentLike: z.boolean(),
+    commentAutoHide: z.boolean(),
+    aiReadImages: z.boolean(),
+    aiReadVoice: z.boolean(),
+    mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
   }).superRefine((v, ctx) => {
     if (v.deliveryDiscountType === "PERCENT" && v.deliveryDiscount > 100) {
       ctx.addIssue({

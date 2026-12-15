@@ -585,6 +585,27 @@ export async function replyToMetaComment(params: {
 }
 
 /**
+ * Hide or unhide a comment so only the commenter (and their friends, on Facebook) still see it.
+ * Facebook: POST /{comment-id}?is_hidden=true · Instagram: POST /{ig-comment-id}?hide=true
+ */
+export async function setMetaCommentHidden(params: {
+  channelType: "MESSENGER" | "INSTAGRAM";
+  accessToken: string;
+  commentId: string;
+  hidden: boolean;
+}): Promise<void> {
+  const key = params.channelType === "INSTAGRAM" ? "hide" : "is_hidden";
+  await graphFetch<{ success?: boolean }>(graphUrl(params.commentId, params.accessToken, { [key]: String(params.hidden) }), {
+    method: "POST",
+  });
+}
+
+/** Like a comment as the Page. Facebook only: the Instagram API has no way to like comments. */
+export async function likeMetaComment(params: { accessToken: string; commentId: string }): Promise<void> {
+  await graphFetch<{ success?: boolean }>(graphUrl(`${params.commentId}/likes`, params.accessToken), { method: "POST" });
+}
+
+/**
  * Send a Private Reply: a Messenger / Instagram DM to the person who wrote a comment.
  * Meta allows exactly ONE private reply per comment, within 7 days of the comment, so the text is
  * sent as a single message (truncated to the platform limit). Returns the recipient's
