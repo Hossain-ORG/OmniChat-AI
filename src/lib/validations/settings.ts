@@ -9,8 +9,23 @@ export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH", "CON
 export const CUSTOMER_TONES = ["FRIENDLY", "FORMAL"] as const;
 export const DISCOUNT_TYPES = ["AMOUNT", "PERCENT"] as const;
 
+/** Every multi-line text box in Settings allows at most this many characters. */
+export const SETTINGS_TEXT_MAX = 1500;
+/** Short one-message texts (public comment reply, change handoff message). */
+export const SHORT_TEXT_MAX = 300;
+
 export function getSettingsSchema(lang: Lang = "en") {
   const bn = lang === "bn";
+  const longText = (label: string) =>
+    z
+      .string()
+      .trim()
+      .max(SETTINGS_TEXT_MAX, bn ? `${label}: সর্বোচ্চ ১৫০০ অক্ষর লেখা যাবে` : `${label} must be at most ${SETTINGS_TEXT_MAX} characters`);
+  const shortText = (label: string) =>
+    z
+      .string()
+      .trim()
+      .max(SHORT_TEXT_MAX, bn ? `${label}: সর্বোচ্চ ৩০০ অক্ষর লেখা যাবে` : `${label} must be at most ${SHORT_TEXT_MAX} characters`);
   return z.object({
     name: z
       .string()
@@ -24,7 +39,7 @@ export function getSettingsSchema(lang: Lang = "en") {
     businessType: z.enum(BUSINESS_TYPES, { errorMap: () => ({ message: bn ? "বিজনেসের ধরন বেছে নিন" : "Choose your business type" }) }),
     customerTone: z.enum(CUSTOMER_TONES, { errorMap: () => ({ message: bn ? "সম্ভাষণের ধরন বেছে নিন" : "Choose a greeting tone" }) }),
     language: z.enum(LANGUAGES, { errorMap: () => ({ message: bn ? "রিপ্লাইয়ের ভাষা বেছে নিন" : "Choose a reply language" }) }),
-    businessDescription: optionalText(1500, "Description"),
+    businessDescription: longText(bn ? "বিজনেস সম্পর্কে" : "Description"),
     deliveryChargeInsideDhaka: wholeNumber(bn ? "ডেলিভারি চার্জ" : "Delivery charge", 100_000),
     deliveryChargeOutsideDhaka: wholeNumber(bn ? "ডেলিভারি চার্জ" : "Delivery charge", 100_000),
     deliveryOfferTitle: optionalText(80, bn ? "অফারের নাম" : "Offer title"),
@@ -48,8 +63,8 @@ export function getSettingsSchema(lang: Lang = "en") {
     serviceArea: optionalText(200, "Service area"),
     serviceHours: optionalText(120, "Service hours"),
     serviceOffDays: z.array(z.string().trim().min(1).max(20)).max(7),
-    paymentPolicy: optionalText(2000, "Payment policy"),
-    returnPolicy: optionalText(2000, "Return policy"),
+    paymentPolicy: longText(bn ? "পেমেন্ট নিয়ম" : "Payment policy"),
+    returnPolicy: longText(bn ? "রিটার্ন নিয়ম" : "Return policy"),
     supportPhone: optionalText(40, "Support phone").refine(
       (v) => v === "" || Boolean(normalizeBdPhone(v)),
       bn
@@ -57,16 +72,19 @@ export function getSettingsSchema(lang: Lang = "en") {
         : "Enter a valid Bangladeshi mobile number (e.g. 017XXXXXXXX or +88017XXXXXXXX)",
     ),
     fallbackMessage: optionalText(500, "Fallback message"),
-    aiInstructions: z.string().trim(),
+    aiInstructions: longText(bn ? "অতিরিক্ত নির্দেশনা" : "Extra instructions"),
     aiEnabled: z.boolean(),
     commentPublicReply: z.boolean(),
     commentInboxMessage: z.boolean(),
-    commentReplyTemplate: optionalText(300, "Reply template"),
+    commentReplyTemplate: shortText(bn ? "পাবলিক রিপ্লাই" : "Reply template"),
     commentReplyCasual: z.boolean(),
     commentLike: z.boolean(),
     commentAutoHide: z.boolean(),
     aiReadImages: z.boolean(),
     aiReadVoice: z.boolean(),
+    aiCanEditOrders: z.boolean(),
+    aiCanEditBookings: z.boolean(),
+    orderChangeHandoffMessage: shortText(bn ? "পরিবর্তনের মেসেজ" : "Order change message"),
     mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
   }).superRefine((v, ctx) => {
     if (v.deliveryDiscountType === "PERCENT" && v.deliveryDiscount > 100) {

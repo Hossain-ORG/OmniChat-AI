@@ -28,7 +28,7 @@ import { ImageUploader } from "@/components/shared/image-uploader";
 import { TimePicker12h } from "@/components/shared/time-picker-12h";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
-import { getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
+import { SETTINGS_TEXT_MAX, SHORT_TEXT_MAX, getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
 import { updateSettingsAction } from "@/server/actions/settings";
 import { offerEndToDateInput } from "@/lib/delivery";
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
@@ -64,6 +64,9 @@ const FIELD_TAB: Record<string, TabKey> = {
   commentAutoHide: "comments",
   aiReadImages: "support",
   aiReadVoice: "support",
+  aiCanEditOrders: "support",
+  aiCanEditBookings: "support",
+  orderChangeHandoffMessage: "support",
   mutedNotifications: "notifications",
 };
 
@@ -85,7 +88,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       logoUrl: workspace.logoUrl ?? "",
       businessType: workspace.businessType ?? "PRODUCT_STORE",
       customerTone: workspace.customerTone ?? "FRIENDLY",
-      language: workspace.language ?? "AUTO",
+      language: workspace.language ?? "BANGLA",
       businessDescription: workspace.businessDescription ?? "",
       deliveryChargeInsideDhaka: workspace.deliveryChargeInsideDhaka ?? 60,
       deliveryChargeOutsideDhaka: workspace.deliveryChargeOutsideDhaka ?? 120,
@@ -113,6 +116,9 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       commentAutoHide: workspace.commentAutoHide ?? false,
       aiReadImages: workspace.aiReadImages ?? true,
       aiReadVoice: workspace.aiReadVoice ?? true,
+      aiCanEditOrders: workspace.aiCanEditOrders ?? true,
+      aiCanEditBookings: workspace.aiCanEditBookings ?? true,
+      orderChangeHandoffMessage: workspace.orderChangeHandoffMessage ?? "",
       mutedNotifications: (workspace.mutedNotifications ?? []).filter((t): t is SettingsInput["mutedNotifications"][number] =>
         (NOTIFICATION_TYPES as readonly string[]).includes(t),
       ),
@@ -348,12 +354,17 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="AUTO">{bn ? "অটো (কাস্টমারের ভাষা অনুযায়ী)" : "Auto (Match customer language)"}</SelectItem>
-                            <SelectItem value="BANGLA">{bn ? "শুধু বাংলা" : "Bangla script"}</SelectItem>
-                            <SelectItem value="BANGLISH">{bn ? "বাংলিশ (ইংরেজি অক্ষরে বাংলা)" : "Banglish"}</SelectItem>
+                            <SelectItem value="AUTO">{bn ? "অটো" : "Auto"}</SelectItem>
+                            <SelectItem value="BANGLA">{bn ? "বাংলা" : "Bangla"}</SelectItem>
                             <SelectItem value="ENGLISH">{bn ? "ইংরেজি" : "English"}</SelectItem>
+                            <SelectItem value="BANGLISH">{bn ? "বাংলিশ" : "Banglish"}</SelectItem>
                           </SelectContent>
                         </Select>
+                        <FormDescription>
+                          {bn
+                            ? "AI সবসময় এই ভাষায় উত্তর দেবে, কাস্টমার যে ভাষাতেই লিখুক। অটো দিলে কাস্টমার যে ভাষায় লেখে, সেই ভাষায় উত্তর দেবে।"
+                            : "The AI always replies in this language, whatever the customer writes in. Auto replies in the customer's own language."}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -365,8 +376,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="businessDescription"
                   render={({ field }) => {
                     const len = (field.value ?? "").length;
-                    const isOver = len > 1500;
-                    const isNear = !isOver && len >= 1350;
+                    const isOver = len > SETTINGS_TEXT_MAX;
+                    const isNear = !isOver && len >= SETTINGS_TEXT_MAX * 0.9;
                     return (
                       <FormItem>
                         <FormLabel>
@@ -397,7 +408,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                               isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
                             }`}
                           >
-                            {len} / 1500
+                            {len} / {SETTINGS_TEXT_MAX}
                           </span>
                         </div>
                       </FormItem>
@@ -649,8 +660,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="paymentPolicy"
                   render={({ field }) => {
                     const len = (field.value ?? "").length;
-                    const isOver = len > 2000;
-                    const isNear = !isOver && len >= 1800;
+                    const isOver = len > SETTINGS_TEXT_MAX;
+                    const isNear = !isOver && len >= SETTINGS_TEXT_MAX * 0.9;
                     return (
                       <FormItem>
                         <FormLabel>{bn ? "পেমেন্ট ও অগ্রিম নিয়ম" : "Payment & advance policy"}</FormLabel>
@@ -674,7 +685,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                               isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
                             }`}
                           >
-                            {len} / 2000
+                            {len} / {SETTINGS_TEXT_MAX}
                           </span>
                         </div>
                       </FormItem>
@@ -686,8 +697,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="returnPolicy"
                   render={({ field }) => {
                     const len = (field.value ?? "").length;
-                    const isOver = len > 2000;
-                    const isNear = !isOver && len >= 1800;
+                    const isOver = len > SETTINGS_TEXT_MAX;
+                    const isNear = !isOver && len >= SETTINGS_TEXT_MAX * 0.9;
                     return (
                       <FormItem>
                         <FormLabel>{bn ? "রিটার্ন ও এক্সচেঞ্জ নিয়ম" : "Return / exchange policy"}</FormLabel>
@@ -711,7 +722,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                               isOver ? "font-medium text-rose-400" : isNear ? "text-amber-300" : "text-muted-foreground"
                             }`}
                           >
-                            {len} / 2000
+                            {len} / {SETTINGS_TEXT_MAX}
                           </span>
                         </div>
                       </FormItem>
@@ -830,6 +841,86 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   )}
                 />
 
+                {(hasProducts || hasServices) && (
+                  <>
+                    <Separator />
+                    {hasProducts && (
+                      <FormField
+                        control={form.control}
+                        name="aiCanEditOrders"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <FormLabel>{bn ? "AI অর্ডার পরিবর্তন করতে পারবে" : "AI can change orders"}</FormLabel>
+                              <FormDescription>
+                                {bn
+                                  ? "চালু থাকলে কাস্টমার চাইলে AI পেন্ডিং অর্ডারের পরিমাণ, প্রোডাক্ট, নাম, ফোন বা ঠিকানা বদলে দেবে। বন্ধ থাকলে AI কিছু বদলাবে না, আপনাকে জানিয়ে দেবে। কনফার্ম হওয়া অর্ডার AI কখনোই বদলায় না।"
+                                  : "On: the AI changes a pending order's quantity, product, name, phone or address when the customer asks. Off: the AI changes nothing and hands the request to your team. Confirmed orders are never changed by the AI."}
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Switch checked={field.value} onCheckedChange={field.onChange} />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    {hasServices && (
+                      <FormField
+                        control={form.control}
+                        name="aiCanEditBookings"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <FormLabel>{bn ? "AI বুকিং পরিবর্তন করতে পারবে" : "AI can change bookings"}</FormLabel>
+                              <FormDescription>
+                                {bn
+                                  ? "চালু থাকলে কাস্টমার চাইলে AI পেন্ডিং বুকিংয়ের সার্ভিস, প্যাকেজ, তারিখ, সময়, লোকেশন, নাম বা ফোন বদলে দেবে। বন্ধ থাকলে AI কিছু বদলাবে না, আপনাকে জানিয়ে দেবে। কনফার্ম হওয়া বুকিং AI কখনোই বদলায় না।"
+                                  : "On: the AI changes a pending booking's service, package, date, time, location, name or phone when the customer asks. Off: the AI changes nothing and hands the request to your team. Confirmed bookings are never changed by the AI."}
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Switch checked={field.value} onCheckedChange={field.onChange} />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    <FormField
+                      control={form.control}
+                      name="orderChangeHandoffMessage"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            {hasProducts
+                              ? bn ? "অর্ডার/বুকিং পরিবর্তনের অনুরোধে AI যা বলবে (ঐচ্ছিক)" : "What the AI says when it passes a change to your team (optional)"
+                              : bn ? "বুকিং পরিবর্তনের অনুরোধে AI যা বলবে (ঐচ্ছিক)" : "What the AI says when it passes a booking change to your team (optional)"}
+                          </FormLabel>
+                          <FormDescription>
+                            {bn
+                              ? "কনফার্ম হওয়া অর্ডার/বুকিং বদলাতে চাইলে (বা উপরের অপশন বন্ধ থাকলে) AI এই কথাটা বলে আপনাকে হ্যান্ডওভার করবে। খালি রাখলে ঘরের ভেতরের নমুনা লেখাটা ব্যবহার হবে।"
+                              : "Said when a customer wants to change a confirmed order/booking (or AI changes are off), then the chat is handed to your team. Leave empty to use the sample text in the box."}
+                          </FormDescription>
+                          <FormControl>
+                            <Textarea
+                              rows={2}
+                              maxCount={SHORT_TEXT_MAX}
+                              placeholder={
+                                bn
+                                  ? "আপনার অনুরোধটি এডমিনকে জানানো হয়েছে। এডমিন শীঘ্রই আপনাকে বিস্তারিত জানাবেন।"
+                                  : "Your request has been passed to our admin. They will contact you with the details shortly."
+                              }
+                              {...field}
+                              value={field.value ?? ""}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </>
+                )}
+
                 <FormField
                   control={form.control}
                   name="aiInstructions"
@@ -854,7 +945,13 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           <div className="min-w-0 flex-1">
                             <FormMessage />
                           </div>
-                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{len}</span>
+                          <span
+                            className={`shrink-0 text-[11px] tabular-nums ${
+                              len > SETTINGS_TEXT_MAX ? "font-medium text-rose-400" : len >= SETTINGS_TEXT_MAX * 0.9 ? "text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {len} / {SETTINGS_TEXT_MAX}
+                          </span>
                         </div>
                       </FormItem>
                     );
@@ -901,18 +998,6 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{bn ? "নির্দিষ্ট পাবলিক রিপ্লাই (ঐচ্ছিক)" : "Fixed public reply (optional)"}</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          rows={2}
-                          maxCount={300}
-                          placeholder={
-                            bn
-                              ? "যেমন: {name}, আপনার ইনবক্সে বিস্তারিত পাঠিয়ে দিয়েছি ✅ অনুগ্রহ করে চেক করুন।"
-                              : "e.g. {name}, we have sent the details to your inbox ✅ please check."
-                          }
-                          {...field}
-                        />
-                      </FormControl>
                       <FormDescription>
                         {bn ? (
                           <>
@@ -924,6 +1009,18 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                           </>
                         )}
                       </FormDescription>
+                      <FormControl>
+                        <Textarea
+                          rows={2}
+                          maxCount={SHORT_TEXT_MAX}
+                          placeholder={
+                            bn
+                              ? "যেমন: {name}, আপনার ইনবক্সে বিস্তারিত পাঠিয়ে দিয়েছি ✅ অনুগ্রহ করে চেক করুন।"
+                              : "e.g. {name}, we have sent the details to your inbox ✅ please check."
+                          }
+                          {...field}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}

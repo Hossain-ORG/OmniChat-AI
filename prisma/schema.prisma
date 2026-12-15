@@ -153,7 +153,7 @@ model Workspace {
 
   // Business profile
   logoUrl                    String?
-  language                   Language     @default(AUTO)
+  language                   Language     @default(BANGLA)
   businessType               BusinessType @default(PRODUCT_STORE)
   onboardingCompleted        Boolean      @default(true)
   customerTone               CustomerTone @default(FRIENDLY)
@@ -205,6 +205,14 @@ model Workspace {
   /// Let the AI listen to voice messages (costs more). Off → voice messages wait for the team.
   aiReadVoice  Boolean @default(true)
 
+  // Order / booking changes in chat
+  /// Let the AI change a PENDING order (quantity, product, name, phone, address). Off → every change goes to the team.
+  aiCanEditOrders           Boolean @default(true)
+  /// Let the AI change a PENDING booking (service, package, date, time, location, name, phone). Off → every change goes to the team.
+  aiCanEditBookings         Boolean @default(true)
+  /// What the AI tells the customer when it hands an order/booking change to the team. Null → built-in text.
+  orderChangeHandoffMessage String?
+
   /// Notification types with sound and system (push) alerts turned off. They still show in the app.
   mutedNotifications String[] @default([])
 
@@ -235,6 +243,7 @@ model Workspace {
   announcementReads  AnnouncementRead[]
   services             Service[]
   bookings             Booking[]
+  aiTrainingRules      AiTrainingRule[]
   creatorPostResources CreatorPostResource[]
   apiKeys              WorkspaceApiKey[]
 }
@@ -791,4 +800,19 @@ model RateLimitBucket {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+/// A rule the owner taught by correcting an AI reply in the test chat. Outranks Settings → extra instructions.
+model AiTrainingRule {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// The customer message the corrected reply answered, if any
+  question    String?
+  rule        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }

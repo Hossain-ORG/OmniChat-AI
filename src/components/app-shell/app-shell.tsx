@@ -35,6 +35,7 @@ import {
   UserRound,
   Wallet,
   type LucideIcon,
+  Images,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { WhatsappIcon } from "@/components/shared/brand-icons";
@@ -134,6 +135,7 @@ const ADMIN_NAV: NavSection[] = [
     key: "sectionAdminSystem",
     items: [
       { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#9b1cff]" },
+      { href: "/admin/media", key: "mediaLibrary", icon: Images, tint: "from-[#22d3ee] to-[#6366f1]" },
       { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
     ],
   },

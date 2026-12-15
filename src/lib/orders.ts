@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ChannelType, DeliveryArea, Product, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { baseDeliveryCharge, effectiveDeliveryCharge } from "@/lib/delivery";
-import { formatOrderCode, normalizeBdPhone } from "@/lib/utils";
+import { formatMoney, formatOrderCode, normalizeBdPhone } from "@/lib/utils";
 import type { CreateManualOrderInput } from "@/lib/validations/order";
 
 // ---------------------------------------------------------------------------
@@ -373,6 +373,12 @@ export async function updateOrderFromAi(params: {
   rawArgs: unknown;
 }): Promise<OrderToolResult> {
   const { workspace, conversationId } = params;
+  if (!workspace.aiCanEditOrders) {
+    return {
+      ok: false,
+      error: "Order NOT changed. The shop has turned off order changes by the assistant. Call requestHumanAgent with what the customer wants changed, and tell them the admin has been informed and will contact them with the details.",
+    };
+  }
   const parsed = updateOrderArgsSchema.safeParse(params.rawArgs);
   if (!parsed.success) {
     return {
@@ -414,7 +420,7 @@ export async function updateOrderFromAi(params: {
   if (target.status !== "PENDING") {
     return {
       ok: false,
-      error: `Order NOT changed. Order ${targetCode} is already ${target.status}, so it can no longer be changed in chat. Tell the customer and call requestHumanAgent so the team can help.`,
+      error: `Order NOT changed. Order ${targetCode} is already ${target.status}, so it can no longer be changed in chat. Call requestHumanAgent with what the customer wants changed, and tell them the admin has been informed and will contact them with the details.`,
     };
   }
 
@@ -719,6 +725,19 @@ export async function editOrder(
         note: input.note?.trim() || null,
       },
     });
-    return { orderCode: formatOrderCode(updated.orderNumber, updated.createdAt), total: updated.total };
+    const orderCode = formatOrderCode(updated.orderNumber, updated.createdAt);
+    // Leave a note in the chat the order came from, so the team sees the change in the inbox.
+    if (updated.conversationId) {
+      const itemsText = merged.map((m) => `${m.productTitle}${m.variant ? ` (${m.variant})` : ""} x${m.quantity}`).join(", ");
+      await tx.message.create({
+        data: {
+          workspaceId: workspace.id,
+          conversationId: updated.conversationId,
+          role: "SYSTEM",
+          content: `Order ${orderCode} edited by the shop — now: ${itemsText}; total ${formatMoney(updated.total, workspace.currency)}`,
+        },
+      });
+    }
+    return { orderCode, total: updated.total };
   }, ORDER_TX_OPTIONS);
 }

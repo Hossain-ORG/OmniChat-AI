@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
-import { normalizeBdPhone } from "@/lib/utils";
+import { formatBookingCode, formatMoney, normalizeBdPhone } from "@/lib/utils";
 import { idSchema } from "@/lib/validations/common";
 
 const bookingStatusSchema = z.object({
@@ -114,7 +114,7 @@ export async function editBookingAction(bookingId: unknown, input: unknown): Pro
   const service = await prisma.service.findFirst({ where: { id: v.data.serviceId, workspaceId: workspace.id } });
   if (!service) return fail(bn ? "নির্বাচিত সার্ভিসটি পাওয়া যায়নি" : "Selected service was not found");
 
-  await prisma.booking.update({
+  const updated = await prisma.booking.update({
     where: { id: existing.id },
     data: {
       serviceId: service.id,
@@ -132,6 +132,19 @@ export async function editBookingAction(bookingId: unknown, input: unknown): Pro
       seenByHuman: true,
     },
   });
+
+  // Leave a note in the chat the booking came from, so the team sees the change in the inbox.
+  if (updated.conversationId) {
+    const when = [updated.preferredDate, updated.preferredTime].filter(Boolean).join(" ");
+    await prisma.message.create({
+      data: {
+        workspaceId: workspace.id,
+        conversationId: updated.conversationId,
+        role: "SYSTEM",
+        content: `Booking ${formatBookingCode(updated.bookingNumber, updated.createdAt)} edited by the business — now: ${updated.serviceTitle}${updated.packageName ? ` (${updated.packageName})` : ""}${when ? `, ${when}` : ""}; fee ${formatMoney(updated.price, workspace.currency)}`,
+      },
+    });
+  }
 
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");

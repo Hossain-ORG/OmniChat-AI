@@ -7,7 +7,7 @@ import type {
 import type { Booking, ChannelType, Language, Message, Order, OrderItem, Product, Service, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { createBookingFromAi } from "@/lib/bookings";
+import { createBookingFromAi, updateBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi, updateOrderFromAi } from "@/lib/orders";
 import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
 import type { MetaProductCard } from "@/lib/meta";
@@ -185,6 +185,29 @@ export const AI_TOOLS: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "updateBooking",
+      description:
+        "Change a PENDING booking the customer already made in this chat (service, package, date, time, location, name, phone or note). Use this instead of createBooking whenever they want to change an existing booking. Send only the fields that change.",
+      parameters: {
+        type: "object",
+        properties: {
+          bookingCode: { type: "string", description: "Booking number to change. Omit to change their latest pending booking." },
+          serviceId: { type: "string", description: "New service id, only if the service changes" },
+          serviceTitle: { type: "string", description: "New service title, if id is unknown" },
+          packageName: { type: "string", description: "New package/tier" },
+          preferredDate: { type: "string", description: "New date as YYYY-MM-DD (resolve 'kal', weekdays etc. using today's date)" },
+          preferredTime: { type: "string", description: "New time slot" },
+          location: { type: "string", description: "New location/address" },
+          customerName: { type: "string", description: "Corrected full name" },
+          phone: { type: "string", description: "New mobile number, e.g. 01712345678" },
+          note: { type: "string", description: "Extra note from the customer" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "requestHumanAgent",
       description:
         "Hand the conversation over to a human team member. Use when the customer asks to talk to a human/agent/owner, is angry, has a complaint, wants a refund/return processed, or asks something you cannot answer from the provided information.",
@@ -326,7 +349,9 @@ function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
   const hasServices = ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH";
   return AI_TOOLS.filter((tool) => {
     const name = tool.type === "function" ? tool.function.name : "";
-    if (name === "createOrder" || name === "updateOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
+    if (name === "updateOrder") return hasProducts && ws.aiCanEditOrders;
+    if (name === "updateBooking") return hasServices && ws.aiCanEditBookings;
+    if (name === "createOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
     if (name === "createBooking" || name === "showServiceCards" || name === "sendServicePhotos") return hasServices;
     if (name === "searchCatalog") return hasProducts || hasServices;
     return true;
@@ -338,10 +363,17 @@ function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
 // ---------------------------------------------------------------------------
 
 const LANGUAGE_RULES: Record<Language, string> = {
-  AUTO: "Reply in the same language/style the customer uses: Bangla script (বাংলা) → reply in Bangla; Banglish (Bangla written in English letters, e.g. 'dam koto?') → reply in Banglish; English → reply in English.",
-  BANGLA: "Always reply in Bangla script (বাংলা), even if the customer writes in Banglish or English, unless they explicitly ask for another language.",
-  BANGLISH: "Always reply in Banglish (Bangla language written with English letters, e.g. 'Apnar order confirm hoyeche'), unless the customer explicitly asks for another language.",
-  ENGLISH: "Always reply in simple, friendly English, unless the customer explicitly asks for another language.",
+  AUTO: "- REPLY LANGUAGE (STRICT): Reply in the language/style of the customer's LATEST message: Bangla script (বাংলা) → reply in Bangla script; Banglish (Bangla written in English letters, e.g. 'dam koto?', 'koita ache?') → reply in Banglish; English → reply in English. If the latest message is only an emoji, photo, sticker or button tap, use the language of their previous text message.",
+  BANGLA: "- REPLY LANGUAGE (STRICT, set by the shop): ALWAYS reply in Bangla script (বাংলা), even when the customer writes in Banglish or English. Product names, prices and order numbers stay as they are.",
+  BANGLISH: "- REPLY LANGUAGE (STRICT, set by the shop): ALWAYS reply in Banglish (Bangla written with English letters, e.g. 'Apnar order confirm hoyeche'), even when the customer writes in Bangla script or English. Never write Bangla script (বাংলা অক্ষর) in your reply.",
+  ENGLISH: "- REPLY LANGUAGE (STRICT, set by the shop): ALWAYS reply in simple, friendly English, even when the customer writes in Bangla or Banglish. Never write Bangla script or Banglish in your reply.",
+};
+
+const LANGUAGE_NAME: Record<Language, string> = {
+  AUTO: "the language/style of the customer's latest message (Bangla script, Banglish or English)",
+  BANGLA: "Bangla script (বাংলা)",
+  BANGLISH: "Banglish (Bangla in English letters)",
+  ENGLISH: "English",
 };
 
 function formatProduct(p: Product, currency: string): string {
@@ -407,9 +439,18 @@ const BOOKING_STATUS_MEANING: Record<Booking["status"], string> = {
   CANCELLED: "CANCELLED — this booking was cancelled",
 };
 
-function formatBooking(b: Booking): string {
-  const when = [b.preferredDate, b.preferredTime].filter(Boolean).join(" ");
-  return `- Booking ${formatBookingCode(b.bookingNumber, b.createdAt)} — STATUS: ${BOOKING_STATUS_MEANING[b.status]}. Service: ${b.serviceTitle}${b.packageName ? ` — ${b.packageName}` : ""}${when ? `; requested for ${when}` : ""}; booked on ${b.createdAt.toISOString().slice(0, 10)}`;
+function formatBooking(b: Booking, currency: string): string {
+  // Changed after it was made (by the business from the dashboard, or by an earlier updateBooking).
+  const changed = b.updatedAt.getTime() - b.createdAt.getTime() > 60_000;
+  return [
+    `- Booking ${formatBookingCode(b.bookingNumber, b.createdAt)} made on ${b.createdAt.toISOString().slice(0, 10)} — STATUS: ${BOOKING_STATUS_MEANING[b.status]}.`,
+    `  Service NOW: ${b.serviceTitle}${b.packageName ? ` — package ${b.packageName}` : ""}; fee ${formatMoney(b.price, currency)}.`,
+    `  Date: ${b.preferredDate ?? "not set"}; time: ${b.preferredTime ?? "not set"}${b.location ? `; location: ${b.location}` : ""}.`,
+    `  Customer: ${b.customerName}, ${b.phone}${b.note ? `; note: ${b.note}` : ""}.`,
+    changed ? "  (This booking was CHANGED after it was made: older chat messages about it are OUT OF DATE.)" : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** Today's date/time in Bangladesh, so the AI can resolve "kal"/"shukrobar" and respect off days. */
@@ -460,8 +501,30 @@ function deliveryRules(ws: Workspace, now: Date): string[] {
 }
 
 function formatOrder(order: Order & { items: OrderItem[] }, currency: string): string {
-  const items = order.items.map((i) => `${i.productTitle} x${i.quantity}`).join(", ");
-  return `- Order ${formatOrderCode(order.orderNumber, order.createdAt)} on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}. Items: ${items}; total ${formatMoney(order.total, currency)}; deliver to ${order.address}`;
+  const items = order.items
+    .map((i) => `${i.productTitle}${i.variant ? ` (${i.variant})` : ""} — quantity ${i.quantity} x ${formatMoney(i.unitPrice, currency)} = ${formatMoney(i.lineTotal, currency)}`)
+    .join("; ");
+  // Changed after it was placed (by the shop from the dashboard, or by an earlier updateOrder).
+  const changed = order.updatedAt.getTime() - order.createdAt.getTime() > 60_000;
+  return [
+    `- Order ${formatOrderCode(order.orderNumber, order.createdAt)} placed on ${order.createdAt.toISOString().slice(0, 10)} — STATUS: ${ORDER_STATUS_MEANING[order.status]}.`,
+    `  Items NOW: ${items}.`,
+    `  Subtotal ${formatMoney(order.subtotal, currency)} + delivery ${formatMoney(order.deliveryCharge, currency)} = total ${formatMoney(order.total, currency)}.`,
+    `  Customer: ${order.customerName}, ${order.phone}; deliver to ${order.address}${order.note ? `; note: ${order.note}` : ""}.`,
+    changed ? "  (This order was CHANGED after it was placed: older chat messages about it are OUT OF DATE.)" : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Built-in line for handing an order/booking change to the team (the merchant can set their own). */
+const DEFAULT_CHANGE_HANDOFF =
+  "আপনার অনুরোধটি এডমিনকে জানানো হয়েছে। এডমিন শীঘ্রই আপনার সাথে যোগাযোগ করে বিস্তারিত জানাবেন।";
+
+function changeHandoffLine(ws: Workspace): string {
+  return ws.orderChangeHandoffMessage?.trim()
+    ? `say exactly: "${ws.orderChangeHandoffMessage.trim()}"`
+    : `tell them (in their language): "${DEFAULT_CHANGE_HANDOFF}"`;
 }
 
 const FEMALE_NAME_HINTS = new Set([
@@ -531,6 +594,44 @@ function sanitizeGenderedSlash(text: string, customerName: string | null | undef
     .trim();
 }
 
+export interface TrainingRule {
+  question: string | null;
+  rule: string;
+}
+
+/** Taught rules the AI reads on every reply (newest are kept when there are more). */
+export const TRAINING_RULES_IN_PROMPT = 60;
+
+/**
+ * Corrections the owner made to real replies in the test chat. They come after the general
+ * instructions and win over them: each one is the owner fixing a specific mistake.
+ */
+export function formatTrainingRulesSection(rules: TrainingRule[]): string[] {
+  if (rules.length === 0) return [];
+  return [
+    "",
+    "## CORRECTIONS TAUGHT BY THE OWNER (HIGHEST PRIORITY — ALWAYS FOLLOW)",
+    "The owner wrote these while correcting your replies. Follow every one of them exactly. If one conflicts with the instructions above, the catalog wording or older chat history, the correction below wins. When a correction names a customer message, apply it to that message and to messages that mean the same thing.",
+    ...rules.map((r) => (r.question ? `- When the customer says "${r.question}": ${r.rule}` : `- ${r.rule}`)),
+  ];
+}
+
+/** Never blocks a reply: a failed lookup just means no taught rules this time. */
+async function loadTrainingRules(workspaceId: string): Promise<TrainingRule[]> {
+  try {
+    const rows = await prisma.aiTrainingRule.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+      take: TRAINING_RULES_IN_PROMPT,
+      select: { question: true, rule: true },
+    });
+    return rows.reverse();
+  } catch (error) {
+    console.warn("[ai-engine] Training rules unavailable:", error);
+    return [];
+  }
+}
+
 export function buildSystemPrompt(params: {
   workspace: Workspace;
   products: Product[];
@@ -545,6 +646,8 @@ export function buildSystemPrompt(params: {
   now?: Date;
   /** The owner's own past replies, used as tone/wording examples (never as facts). */
   ownerStyle?: OwnerStyleExample[];
+  /** Rules taught by correcting replies in the test chat. Outrank Settings → extra instructions. */
+  trainingRules?: TrainingRule[];
   /** Item(s) the customer is focused on (tapped card / linked post): always listed with full details. */
   focusedItems?: { products: Product[]; services: Service[] };
   pageContext?: {
@@ -554,7 +657,7 @@ export function buildSystemPrompt(params: {
     matchedServices: Service[];
   };
 }): string {
-  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems, ownerStyle = [] } = params;
+  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems, ownerStyle = [], trainingRules = [] } = params;
   const isCreator = ws.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH");
   const hasServices = !isCreator && (ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH");
@@ -616,6 +719,7 @@ export function buildSystemPrompt(params: {
     "",
     "## Language & Tone",
     LANGUAGE_RULES[ws.language],
+    "- Example sentences, fixed messages and tool results in this prompt may be written in Bangla or English: always TRANSLATE them into the reply language above. This includes card intros, handoff messages and order summaries.",
     "- How to address this customer and whether to welcome them is given in the CURRENT CONVERSATION section at the end.",
     ...(hasProducts
       ? [
@@ -684,11 +788,12 @@ export function buildSystemPrompt(params: {
     ...(ws.aiInstructions
       ? [
           "",
-          `## STRICT ${isCreator ? "CREATOR" : "MERCHANT"} TRAINING RULES (HIGHEST PRIORITY — MUST FOLLOW)`,
-          "Follow every custom rule trained by the page owner below strictly, overriding any older chat history or default spelling/wording:",
+          `## ${isCreator ? "CREATOR" : "MERCHANT"} INSTRUCTIONS (MUST FOLLOW)`,
+          "Follow every instruction the page owner wrote below, overriding any older chat history or default spelling/wording:",
           ws.aiInstructions,
         ]
       : []),
+    ...formatTrainingRulesSection(trainingRules),
     ...formatOwnerStyleSection(ownerStyle),
     "",
     isCreator
@@ -705,7 +810,9 @@ export function buildSystemPrompt(params: {
       ? [
           "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
           "2. To book a product order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options). Ask for missing details in one short message; infer INSIDE_DHAKA vs OUTSIDE_DHAKA from their address. Call `createOrder` ONLY after you have every required detail, and never claim an order is booked unless `createOrder` returned ok=true.",
-          "2b. CHANGING AN ORDER (STRICT): If the customer wants to change an order they already placed (quantity, product, variant, name, phone or address), call `updateOrder` (for items, send the COMPLETE new item list with final quantities). NEVER book a second order for a change. NEVER say an order was changed, increased or updated unless `updateOrder` returned ok=true in THIS reply; show the totals exactly from its result. If it fails because the order is already confirmed or cancelled, say so and call `requestHumanAgent`. You cannot cancel orders: if they want to cancel, call `requestHumanAgent`.",
+          ws.aiCanEditOrders
+            ? `2b. CHANGING AN ORDER (STRICT): You may change ONLY a PENDING order. If the customer wants to change a PENDING order they already placed (quantity, product, variant, name, phone or address), call \`updateOrder\` (for items, send the COMPLETE new item list with final quantities). NEVER book a second order for a change. NEVER say an order was changed, increased or updated unless \`updateOrder\` returned ok=true in THIS reply; show the totals exactly from its result. If the order is CONFIRMED or CANCELLED (or \`updateOrder\` says it can no longer be changed), do NOT call \`updateOrder\`: call \`requestHumanAgent\` and ${changeHandoffLine(ws)}. You cannot cancel orders: if they want to cancel, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`
+            : `2b. CHANGING AN ORDER (STRICT): You can NOT change or cancel any order yourself. If the customer wants to change (quantity, product, variant, name, phone, address) or cancel an order they already placed, NEVER book a second order and NEVER say it was changed: note exactly what they want in the reason, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`,
         ]
       : []),
     ...(hasServices
@@ -719,6 +826,11 @@ export function buildSystemPrompt(params: {
     "- Be warm, polite and concise (chat style, usually 1–4 short sentences). Use the currency symbol ৳.",
     "- Plain text only: no markdown tables, no headings, no asterisks for bold.",
     "- Tone & clarity: Be concise, polite, and natural. Never repeat 'ক্যাশ অন ডেলিভারি' explanations in parentheses like '(পণ্য হাতে পেয়ে মূল্য পরিশোধ)' — customers already understand Cash on Delivery.",
+    ...(hasProducts || hasServices
+      ? [
+          "- WHEN TO SHOW CARDS (STRICT): Call `showProductCards` / `showServiceCards` ONLY when the customer asks to see items: what you have ('ki ki ache?', 'product dekhao'), a kind of item ('ghori ache?'), or one specific product/service they have NOT been shown yet. NEVER show cards for a greeting ('hello', 'salam'), small talk, thanks, order/booking details, payment, delivery or policy questions. NEVER show the same cards again if they were already sent in the last few messages; answer in text and refer to the cards above. Show them again only if the customer asks to see them again.",
+        ]
+      : []),
     ...(hasProducts
       ? [
           "- Product cards, raw photos & quick replies (IMPORTANT): When the customer browses products ('ki ki product ache', 'dekhao'), call `showProductCards` (up to 10 products) and write ONLY 1 short intro sentence. If they ask about a KIND of item ('ghori ki ki ache', 'earphone ache?', 'watch dekhao'), pass ONLY the IDs of products of that kind — never unrelated products; if none exist, say so and show no cards. Whenever your text names specific products, call `showProductCards` with exactly those products (e.g. 'আমাদের পণ্যগুলো নিচে দেখানো হলো:') — NEVER list product names or prices as bullet points or numbered lines in text because the cards below already display them. Do NOT call `showProductCards` again when the customer is already choosing a variant/size/color (e.g. 'M', 'L', 'Black') or when asking for order details (name, phone, address). When the customer specifically asks for photos of a product they are already discussing ('ei product er kichu photo dao', 'photo dao'), call `sendProductPhotos` (NOT `showProductCards`), and if the product only has 1 photo, honestly say only 1 photo is available. If you just showed multiple products and the customer says 'eta'/'এটা' without naming one or tapping a card button, clarify which product they mean before assuming. When asking the customer to pick a variant/color/size, call `setQuickReplies` using ONLY the exact variants listed for that product in the catalog.",
@@ -777,12 +889,17 @@ export function buildSystemPrompt(params: {
       : []),
 
     !isCreator && recentOrders.length > 0
-      ? `\n## This customer's recent orders (LIVE status from the shop's system)\n${recentOrders.map((o) => formatOrder(o, ws.currency)).join("\n")}\n- ORDER STATUS RULE (STRICT): When the customer asks about an order ('order confirm hoyeche?', 'order er ki obostha?'), answer ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat (an order booked earlier may have been cancelled or confirmed since). PENDING = say it is received and the team will call to confirm (never say it is confirmed). CONFIRMED = say it is confirmed. CANCELLED = clearly say it was cancelled (never say it is confirmed or on its way) and offer to place a new order or connect them with the team.`
+      ? `\n## This customer's recent orders (LIVE status from the shop's system)\n${recentOrders.map((o) => formatOrder(o, ws.currency)).join("\n")}\n- ORDER STATUS RULE (STRICT): When the customer asks about an order ('order confirm hoyeche?', 'order er ki obostha?'), answer ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat (an order booked earlier may have been cancelled or confirmed since). PENDING = say it is received and the team will call to confirm (never say it is confirmed). CONFIRMED = say it is confirmed. CANCELLED = clearly say it was cancelled (never say it is confirmed or on its way) and offer to place a new order or connect them with the team.\n- ORDER DETAILS RULE (STRICT): The items, quantities, prices, totals, name, phone and address above are the LIVE values. The shop may have edited the order since it was placed, so when the customer asks what is in their order ('koita quantity ache?', 'total koto?', 'address ki dewa ache?'), answer ONLY from the values above and NEVER from earlier chat messages, even your own earlier replies.`
       : "",
     hasServices && recentBookings.length > 0
-      ? `\n## This customer's recent bookings (LIVE status from the business's system)\n${recentBookings.map(formatBooking).join("\n")}\n- BOOKING STATUS RULE (STRICT): Answer questions about a booking ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat. Never call a PENDING or CANCELLED booking confirmed.`
+      ? `\n## This customer's recent bookings (LIVE status from the business's system)\n${recentBookings.map((b) => formatBooking(b, ws.currency)).join("\n")}\n- BOOKING STATUS RULE (STRICT): Answer questions about a booking ONLY from the STATUS above. It is the live, current status and OVERRIDES anything said earlier in this chat. Never call a PENDING or CANCELLED booking confirmed.\n- BOOKING DETAILS RULE (STRICT): The service, package, fee, date, time, location, name and phone above are the LIVE values. The business may have edited the booking since it was made, so when the customer asks about their booking ('kobe appointment?', 'koyta baje?', 'fee koto?'), answer ONLY from the values above and NEVER from earlier chat messages, even your own earlier replies.\n${
+          ws.aiCanEditBookings
+            ? `- BOOKING CHANGE RULE (STRICT): You may change ONLY a PENDING booking. If the customer wants to change a PENDING booking (service, package, date, time, location, name or phone), call \`updateBooking\` with only what changes. NEVER make a second booking for a change, and NEVER say it was changed unless \`updateBooking\` returned ok=true in THIS reply. If the booking is CONFIRMED, COMPLETED or CANCELLED (or \`updateBooking\` says it can no longer be changed), or they want to cancel, do NOT call \`updateBooking\`: note exactly what they want in the reason, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`
+            : `- BOOKING CHANGE RULE (STRICT): You can NOT change, reschedule or cancel a booking yourself. If the customer wants to, NEVER make a second booking and NEVER say it was changed: note exactly what they want in the reason, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`
+        }`
       : "",
     // Kept last so the long static part of the prompt stays identical between messages.
+    `\nREMINDER: write this reply in ${LANGUAGE_NAME[ws.language]}.`,
     !isCreator ? `\n${currentDateLine(now)}` : "",
   ]
     .filter((line) => line !== "")
@@ -1012,7 +1129,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
   const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
 
-  const [preloadedProducts, preloadedServices, pageMatches, creatorResources, recentMessagesDesc, recentOrders, recentBookings, ownerStyle] = await Promise.all([
+  const [preloadedProducts, preloadedServices, pageMatches, creatorResources, recentMessagesDesc, recentOrders, recentBookings, ownerStyle, trainingRules] = await Promise.all([
     hasProducts
       ? prisma.product.findMany({
           where: { workspaceId: workspace.id, isActive: true },
@@ -1066,6 +1183,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       console.warn("[ai-engine] Owner style examples unavailable:", error);
       return [];
     }),
+    loadTrainingRules(workspace.id),
   ]);
 
   const products: Product[] = [
@@ -1077,6 +1195,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     ...preloadedServices.filter((s) => !pageMatches.matchedServices.some((m) => m.id === s.id)),
   ];
 
+  const recentlyShownCardIds = cardIdsShownRecently(recentMessagesDesc);
   const lastReplyMsg = recentMessagesDesc.find((m) => m.role === "AI" || m.role === "AGENT");
   const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
   const shouldWelcome = !lastReplyMsg || Date.now() - lastReplyMsg.createdAt.getTime() >= TWO_DAYS_MS;
@@ -1107,6 +1226,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       content: buildSystemPrompt({
         workspace,
         ownerStyle,
+        trainingRules,
         // The preloaded list keeps a stable order (cache-friendly); page matches have their own section.
         products: preloadedProducts,
         services: preloadedServices,
@@ -1186,6 +1306,8 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       if (!rawReply) throw new Error("LLM returned an empty reply");
       return withUsage(finalizeReply({
         rawReply,
+        trainingRules,
+        recentlyShownCardIds,
         userText: recentMessagesDesc[0]?.content ?? "",
         postbackProductId: input.postbackProductId,
         conversation,
@@ -1285,6 +1407,21 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           result = bookingResult;
           break;
         }
+        case "updateBooking": {
+          const updateResult = await updateBookingFromAi({ workspace, conversationId: conversation.id, rawArgs: args });
+          if (updateResult.ok) {
+            await prisma.message.create({
+              data: {
+                workspaceId: workspace.id,
+                conversationId: conversation.id,
+                role: "SYSTEM",
+                content: `Booking ${updateResult.bookingCode} changed by the customer via AI — ${updateResult.serviceTitle}${updateResult.preferredDate ? `, ${updateResult.preferredDate}` : ""}${updateResult.preferredTime ? ` ${updateResult.preferredTime}` : ""}`,
+              },
+            });
+          }
+          result = updateResult;
+          break;
+        }
         case "requestHumanAgent": {
           const reason =
             args && typeof args === "object" && "reason" in args && typeof (args as { reason: unknown }).reason === "string"
@@ -1308,7 +1445,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
           result = {
             ok: true,
             message:
-              "A representative has been notified and AI auto-replies are now paused. Tell the customer politely that 'আমাদের একজন প্রতিনিধি শীঘ্রই আপনার সাথে যোগাযোগ করবেন' (matching their language). NEVER use the word 'human' or 'হিউম্যান'.",
+              "A representative has been notified and AI auto-replies are now paused. Tell the customer politely that 'আমাদের একজন প্রতিনিধি শীঘ্রই আপনার সাথে যোগাযোগ করবেন' (matching their language); if this handoff is for changing or cancelling an order/booking, use the order/booking change message from your rules instead. NEVER use the word 'human' or 'হিউম্যান'.",
           };
           break;
         }
@@ -1550,6 +1687,8 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   if (!rawReply) throw new Error("LLM did not produce a final reply");
   return withUsage(finalizeReply({
     rawReply,
+    trainingRules,
+    recentlyShownCardIds,
     userText: recentMessagesDesc[0]?.content ?? "",
     postbackProductId: input.postbackProductId,
     conversation,
@@ -1581,10 +1720,13 @@ export function leaksOutOfScope(
     workspace: Pick<Workspace, "aiInstructions" | "businessDescription" | "paymentPolicy" | "returnPolicy" | "fallbackMessage">;
     createdOrderIds: string[];
     createdBookingCount: number;
+    /** Taught rules: the owner's own wording too. */
+    trainingRules?: TrainingRule[];
   },
 ): boolean {
   if (ctx.createdOrderIds.length > 0 || ctx.createdBookingCount > 0) return false;
   const ownText = [
+    ...(ctx.trainingRules ?? []).map((r) => r.rule),
     ctx.workspace.aiInstructions,
     ctx.workspace.businessDescription,
     ctx.workspace.paymentPolicy,
@@ -1632,6 +1774,9 @@ function finalizeReply(params: {
   imageUrls: string[];
   quickReplies: string[];
   model: string;
+  trainingRules?: TrainingRule[];
+  /** Product/service ids whose cards went out in the last few replies. */
+  recentlyShownCardIds?: Set<string>;
 }): AiEngineResult {
   const isCreator = params.workspace.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (params.workspace.businessType === "PRODUCT_STORE" || params.workspace.businessType === "BOTH");
@@ -1767,6 +1912,17 @@ function finalizeReply(params: {
         }
       }
     }
+    // Never send the same cards twice in a row: the customer is already looking at them. They come back
+    // only when the customer asks to see items again ("abar dekhao", "ki ki ache?").
+    const shown = params.recentlyShownCardIds;
+    if (shown && shown.size > 0 && productCards.length > 0 && !asksToSeeItemsAgain(params.userText)) {
+      const before = productCards.length;
+      const fresh = productCards.filter((c) => !shown.has(c.id));
+      productCards.length = 0;
+      productCards.push(...fresh);
+      if (before > 0 && fresh.length === 0) reply = pointToCardsAbove(reply);
+    }
+
     const inferredQuickReplies = autoAttachQuickReplies(
       reply,
       params.products,
@@ -1945,10 +2101,50 @@ const GENERIC_BROWSE_WORDS = new Set(
   ).split(/\s+/),
 );
 
+/** Greetings and polite filler: on their own they are not a request to see anything. */
+const GREETING_WORDS = new Set(
+  (
+    "hello hi hey hlw helo hii salam slm assalamu assalamualaikum assalamu alaikum alaikum walaikum asslamualaikum " +
+    "hai bhai vai vaiya bhaiya apu please plz pls ji jee ok okay thanks thank you good morning evening " +
+    "হ্যালো হাই সালাম আসসালামু আলাইকুম ওয়ালাইকুম ভাই ভাইয়া আপু প্লিজ জি ধন্যবাদ"
+  ).split(/\s+/),
+);
+
 /** True when the customer only asked to browse ("ki ki ache?") without naming a kind of item ("ghori ki ki ache?"). */
 function isPureGenericBrowse(userText: string): boolean {
-  const tokens = userText.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-  return tokens.length > 0 && tokens.every((t) => t.length < 2 || GENERIC_BROWSE_WORDS.has(t));
+  const tokens = (userText.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((t) => t.length >= 2);
+  if (tokens.length === 0 || !tokens.every((t) => GENERIC_BROWSE_WORDS.has(t))) return false;
+  // "hello", "assalamu alaikum bhai": a greeting, not a browse request.
+  return tokens.some((t) => !GREETING_WORDS.has(t));
+}
+
+/** The customer asks to see items (again): the only time cards already shown may be sent again. */
+function asksToSeeItemsAgain(userText: string): boolean {
+  return /(dekhao|dekhan|dekhai|dekhte chai|show|again|abar|aber|ki ki|kiki|ki ache|ki ase|list|catalog|collection|card|দেখান|দেখাও|দেখাই|দেখতে চাই|আবার|কী কী|কি কি|কী আছে|কি আছে|কালেকশন|লিস্ট|কার্ড)/i.test(
+    userText,
+  );
+}
+
+/** Ids of the product/service cards sent with the last few AI replies (stored in message metadata). */
+function cardIdsShownRecently(recentMessagesDesc: Array<Pick<Message, "role" | "metadata">>, lookback = 6): Set<string> {
+  const ids = new Set<string>();
+  for (const m of recentMessagesDesc.slice(0, lookback)) {
+    if (m.role !== "AI") continue;
+    const cards = (m.metadata as { productCards?: Array<{ id?: unknown }> } | null)?.productCards;
+    if (!Array.isArray(cards)) continue;
+    for (const c of cards) if (typeof c?.id === "string") ids.add(c.id);
+  }
+  return ids;
+}
+
+/** The reply promised cards "below", but they were already sent: point to them above instead. */
+function pointToCardsAbove(reply: string): string {
+  return reply
+    .replace(/নিচে(\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন))/g, "উপরে$1")
+    .replace(/দেখুন\s*👇/g, "উপরে দেখুন 👆")
+    .replace(/\bshown below\b/gi, "shown above")
+    .replace(/\bsee below\b/gi, "see above")
+    .replace(/\bniche (dekhano|dilam)/gi, "upore $1");
 }
 
 const TITLE_STOP_WORDS = new Set(["with", "from", "original", "for", "and", "the", "new", "best", "high", "quality", "premium"]);
@@ -2106,7 +2302,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
   const inbox = channelType === "INSTAGRAM" ? "Instagram DM" : "Messenger inbox";
 
   const system = [
-    buildSystemPrompt({ workspace, products, services, creatorResources, channelType, customerName: name, recentOrders: [] }),
+    buildSystemPrompt({ workspace, products, services, creatorResources, channelType, customerName: name, recentOrders: [], trainingRules: await loadTrainingRules(workspace.id) }),
     "",
     "## COMMENT MODE (overrides the chat instructions above)",
     isCreator

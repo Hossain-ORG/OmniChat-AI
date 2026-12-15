@@ -148,7 +148,6 @@ export default async function OverviewPage() {
               publicKey={workspace.publicKey}
               workspaceName={workspace.name}
               businessType={workspace.businessType}
-              initialAiInstructions={workspace.aiInstructions}
               lang={lang}
             />
             <Button asChild>

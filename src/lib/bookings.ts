@@ -286,3 +286,156 @@ export async function createBookingFromAi(params: {
     paymentPolicy: params.workspace.paymentPolicy,
   };
 }
+
+// ---------------------------------------------------------------------------
+// updateBooking tool: the customer changes a PENDING booking they made in this chat
+// ---------------------------------------------------------------------------
+
+export const updateBookingArgsSchema = z
+  .object({
+    bookingCode: z.string().trim().max(40).nullish(),
+    serviceId: z.string().trim().nullish(),
+    serviceTitle: z.string().trim().nullish(),
+    packageName: z.string().trim().max(120).nullish(),
+    preferredDate: z.string().trim().max(80).nullish(),
+    preferredTime: z.string().trim().max(80).nullish(),
+    location: z.string().trim().max(300).nullish(),
+    customerName: z.string().trim().min(2).nullish(),
+    phone: z.string().trim().min(6).nullish(),
+    note: z.string().trim().max(500).nullish(),
+  })
+  .refine(
+    (v) =>
+      Boolean(
+        v.serviceId || v.serviceTitle || v.packageName || v.preferredDate || v.preferredTime || v.location || v.customerName || v.phone || v.note,
+      ),
+    { message: "nothing to change" },
+  );
+
+const BOOKING_HANDOFF_HINT =
+  "Call requestHumanAgent with what the customer wants changed, and tell them the admin has been informed and will contact them with the details.";
+
+export async function updateBookingFromAi(params: {
+  workspace: Workspace;
+  conversationId: string;
+  rawArgs: unknown;
+}): Promise<BookingToolResult & { instructions?: string }> {
+  const { workspace, conversationId } = params;
+  if (!workspace.aiCanEditBookings) {
+    return { ok: false, error: `Booking NOT changed. The business has turned off booking changes by the assistant. ${BOOKING_HANDOFF_HINT}` };
+  }
+  const parsed = updateBookingArgsSchema.safeParse(params.rawArgs);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Booking NOT changed. Say what should change (service, package, date, time, location, name or phone), then try again.",
+      missingOrInvalid: parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`),
+    };
+  }
+  const args = parsed.data;
+
+  const phone = args.phone ? normalizeBdPhone(args.phone) : null;
+  if (args.phone && !phone) {
+    return {
+      ok: false,
+      error: "Booking NOT changed. The new phone number is invalid. Ask for a valid 11-digit Bangladeshi mobile number (01XXXXXXXXX).",
+      missingOrInvalid: ["phone"],
+    };
+  }
+
+  // Only bookings made in THIS chat can be changed here.
+  const bookings = await prisma.booking.findMany({
+    where: { workspaceId: workspace.id, conversationId },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  });
+  const wanted = args.bookingCode?.replace(/\D/g, "");
+  const target = wanted
+    ? bookings.find((b) => formatBookingCode(b.bookingNumber, b.createdAt).replace(/\D/g, "") === wanted)
+    : bookings.find((b) => b.status === "PENDING");
+  if (!target) {
+    return {
+      ok: false,
+      error: wanted
+        ? `Booking NOT changed. No booking ${args.bookingCode} was made in this chat. Check the booking number with the customer.`
+        : "Booking NOT changed. This customer has no pending booking in this chat. If they want to book, use createBooking.",
+    };
+  }
+  const targetCode = formatBookingCode(target.bookingNumber, target.createdAt);
+  if (target.status !== "PENDING") {
+    return {
+      ok: false,
+      error: `Booking NOT changed. Booking ${targetCode} is already ${target.status}, so it can no longer be changed in chat. ${BOOKING_HANDOFF_HINT}`,
+    };
+  }
+
+  // A new service or package also means a new price.
+  let serviceId = target.serviceId;
+  let serviceTitle = target.serviceTitle;
+  let price = target.price;
+  const packageName = args.packageName ?? target.packageName;
+  if (args.serviceId || args.serviceTitle || args.packageName) {
+    const services = await prisma.service.findMany({ where: { workspaceId: workspace.id, isActive: true }, orderBy: { createdAt: "desc" } });
+    const matched =
+      args.serviceId || args.serviceTitle
+        ? findMatchingService(services, args.serviceId, args.serviceTitle)
+        : services.find((s) => s.id === target.serviceId) ?? null;
+    if (!matched) {
+      return {
+        ok: false,
+        error: "Booking NOT changed. Could not match the requested service. Ask the customer which service they want.",
+        availableServices: services.map((s) => ({ id: s.id, title: s.title, price: s.price, duration: s.duration })),
+      };
+    }
+    serviceId = matched.id;
+    if (matched.id !== target.serviceId) serviceTitle = matched.title;
+    price = resolvePackagePrice(matched.packages, packageName) ?? matched.price;
+  }
+
+  if (args.preferredDate) {
+    const dateCheck = checkBookingDate(args.preferredDate, workspace.serviceOffDays ?? []);
+    if (!dateCheck.ok) return { ok: false, error: `Booking NOT changed. ${dateCheck.error}`, missingOrInvalid: ["preferredDate"] };
+  }
+
+  // Only while still PENDING: the team may confirm it at the same moment.
+  const changed = await prisma.booking.updateMany({
+    where: { id: target.id, workspaceId: workspace.id, status: "PENDING" },
+    data: {
+      serviceId,
+      serviceTitle,
+      packageName: packageName?.trim() || null,
+      price,
+      customerName: args.customerName ?? target.customerName,
+      phone: phone ?? target.phone,
+      location: args.location ?? target.location,
+      preferredDate: args.preferredDate ?? target.preferredDate,
+      preferredTime: args.preferredTime ?? target.preferredTime,
+      note: args.note ?? target.note,
+      // Raise the Bookings badge so the team sees the change before they call.
+      seenByHuman: false,
+    },
+  });
+  if (changed.count !== 1) {
+    return { ok: false, error: `Booking NOT changed. Booking ${targetCode} is no longer pending. ${BOOKING_HANDOFF_HINT}` };
+  }
+  const updated = await prisma.booking.findUniqueOrThrow({ where: { id: target.id } });
+
+  return {
+    ok: true,
+    alreadyExisted: true,
+    bookingId: updated.id,
+    bookingNumber: updated.bookingNumber,
+    bookingCode: targetCode,
+    serviceTitle: updated.serviceTitle,
+    packageName: updated.packageName,
+    price: updated.price,
+    customerName: updated.customerName,
+    phone: updated.phone,
+    preferredDate: updated.preferredDate,
+    preferredTime: updated.preferredTime,
+    location: updated.location,
+    currency: workspace.currency,
+    paymentPolicy: workspace.paymentPolicy,
+    instructions: `Booking ${targetCode} was UPDATED (same booking number, no new booking). Tell the customer briefly what changed and show the updated service, package, date, time, location and fee exactly as in this result. Say the team will contact them to confirm.`,
+  };
+}

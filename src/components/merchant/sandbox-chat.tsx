@@ -2,17 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpenCheck, Bot, Loader2, PencilLine, Send, Sparkles, UserRound, X } from "lucide-react";
+import { BookOpenCheck, Bot, Check, Loader2, Pencil, PencilLine, Send, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import type { Lang } from "@/lib/i18n";
+import { localDigits, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { LinkifiedText, SandboxReplyExtras, pickSandboxExtras, type SandboxExtras } from "@/components/merchant/sandbox-chat-extras";
-import { addAiTrainingRuleAction, getOwnerStyleExamplesAction, updateAiTrainingInstructionsAction } from "@/server/actions/ai-training";
+import {
+  addAiTrainingRuleAction,
+  deleteAiTrainingRuleAction,
+  getOwnerStyleExamplesAction,
+  listAiTrainingRulesAction,
+  updateAiTrainingRuleAction,
+  type TrainingRuleView,
+} from "@/server/actions/ai-training";
 
 type BusinessType = "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
 
@@ -26,6 +34,8 @@ interface ChatMsg {
 }
 
 const SANDBOX_PAGE_SIZE = 15;
+/** Each taught rule is one short correction (same cap as the server). */
+const RULE_MAX = 300;
 
 function getSamplePrompts(businessType: BusinessType, bn: boolean): string[] {
   if (businessType === "CONTENT_CREATOR") {
@@ -68,13 +78,11 @@ function SandboxChatBody({
   publicKey,
   workspaceName,
   businessType = "PRODUCT_STORE",
-  initialAiInstructions = "",
   lang = "en",
 }: {
   publicKey: string;
   workspaceName: string;
   businessType?: BusinessType;
-  initialAiInstructions?: string | null;
   lang?: Lang;
 }) {
   const bn = lang === "bn";
@@ -89,13 +97,16 @@ function SandboxChatBody({
     },
   ]);
 
-  // AI Training state
-  const [trainOpen, setTrainOpen] = useState(false);
-  const [trainTarget, setTrainTarget] = useState<{ wrongReply?: string; question?: string } | null>(null);
+  // Teaching: a rule written while correcting one reply, and the list of everything taught so far.
+  const [trainTarget, setTrainTarget] = useState<{ wrongReply: string; question?: string } | null>(null);
   const [newRule, setNewRule] = useState("");
-  const [savedInstructions, setSavedInstructions] = useState(initialAiInstructions ?? "");
-  const [editingAll, setEditingAll] = useState(false);
   const [savingTrain, setSavingTrain] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rules, setRules] = useState<TrainingRuleView[] | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TrainingRuleView | null>(null);
   const [styleExamples, setStyleExamples] = useState<Array<{ customer: string; owner: string }> | null>(null);
   const [loadingStyle, setLoadingStyle] = useState(false);
 
@@ -109,6 +120,16 @@ function SandboxChatBody({
       setLoadingStyle(false);
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    void listAiTrainingRulesAction().then((res) => {
+      if (!cancelled) setRules(res.ok && res.data ? res.data.rules : []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visitorIdRef = useRef(`sandbox_${publicKey.slice(-12)}`);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -216,7 +237,7 @@ function SandboxChatBody({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, sending, trainOpen, loadingHistory]);
+  }, [messages, sending, rulesOpen, trainTarget, loadingHistory]);
 
   async function sendMessage(text: string) {
     const trimmed = text.trim();
@@ -289,57 +310,74 @@ function SandboxChatBody({
   }
 
   async function handleSaveNewRule() {
-    if (newRule.trim().length < 3) {
+    const rule = newRule.trim();
+    if (rule.length < 3) {
       toast.error(bn ? "কমপক্ষে ৩ অক্ষরের একটি নির্দেশনা লিখুন" : "Write at least 3 characters");
       return;
     }
     setSavingTrain(true);
     try {
-      const res = await addAiTrainingRuleAction({
-        rule: newRule.trim(),
-        customerQuestion: trainTarget?.question,
-      });
-      if (res.ok) {
-        if (res.data?.instructions !== undefined) {
-          setSavedInstructions(res.data.instructions);
-        }
-        toast.success(res.message);
-        setNewRule("");
-        setTrainTarget(null);
-        setTrainOpen(false);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `trn_${Date.now()}`,
-            role: "SYSTEM",
-            content: bn
-              ? "নতুন নির্দেশনা সেভ হয়েছে! এখন আবার মেসেজ পাঠিয়ে পরীক্ষা করে দেখুন।"
-              : "Training rule saved! Send a message below to test the updated AI.",
-          },
-        ]);
-        router.refresh();
-      } else {
+      const res = await addAiTrainingRuleAction({ rule, customerQuestion: trainTarget?.question?.slice(0, 300) });
+      if (!res.ok || !res.data) {
         toast.error(res.message);
+        return;
       }
+      const created = res.data.rule;
+      setRules((prev) => [created, ...(prev ?? [])]);
+      toast.success(res.message);
+      setNewRule("");
+      setTrainTarget(null);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `trn_${Date.now()}`,
+          role: "SYSTEM",
+          content: bn
+            ? "নতুন নির্দেশনা সেভ হয়েছে! এখন আবার মেসেজ পাঠিয়ে পরীক্ষা করে দেখুন।"
+            : "Training rule saved! Send a message below to test the updated AI.",
+        },
+      ]);
     } finally {
       setSavingTrain(false);
     }
   }
 
-  async function handleSaveAllInstructions() {
-    setSavingTrain(true);
+  async function handleUpdateRule(id: string) {
+    const rule = editText.trim();
+    if (rule.length < 3) {
+      toast.error(bn ? "কমপক্ষে ৩ অক্ষরের একটি নির্দেশনা লিখুন" : "Write at least 3 characters");
+      return;
+    }
+    setBusyRuleId(id);
     try {
-      const res = await updateAiTrainingInstructionsAction({ instructions: savedInstructions });
-      if (res.ok) {
-        toast.success(res.message);
-        setEditingAll(false);
-        setTrainOpen(false);
-        router.refresh();
-      } else {
+      const res = await updateAiTrainingRuleAction({ id, rule });
+      if (!res.ok || !res.data) {
         toast.error(res.message);
+        return;
       }
+      const updated = res.data.rule;
+      setRules((prev) => (prev ?? []).map((r) => (r.id === id ? updated : r)));
+      setEditingId(null);
+      toast.success(res.message);
     } finally {
-      setSavingTrain(false);
+      setBusyRuleId(null);
+    }
+  }
+
+  async function handleDeleteRule(id: string) {
+    setBusyRuleId(id);
+    try {
+      const res = await deleteAiTrainingRuleAction({ id });
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      setRules((prev) => (prev ?? []).filter((r) => r.id !== id));
+      if (editingId === id) setEditingId(null);
+      setDeleteTarget(null);
+      toast.success(res.message);
+    } finally {
+      setBusyRuleId(null);
     }
   }
 
@@ -350,118 +388,175 @@ function SandboxChatBody({
 
   return (
     <div className="flex h-full flex-col">
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={bn ? "এই নিয়মটি মুছে ফেলবেন?" : "Delete this rule?"}
+        description={
+          deleteTarget && (
+            <>
+              <span className="mb-2 block">
+                {bn ? "মুছে ফেললে AI আর এই নিয়ম মানবে না।" : "The AI will stop following this rule."}
+              </span>
+              <span className="line-clamp-3 block rounded-md bg-white/[0.04] px-2.5 py-1.5 text-xs text-slate-300">{deleteTarget.rule}</span>
+            </>
+          )
+        }
+        cancelLabel={bn ? "বাতিল" : "Cancel"}
+        confirmLabel={bn ? "মুছে ফেলুন" : "Delete"}
+        destructive
+        pending={deleteTarget !== null && busyRuleId === deleteTarget.id}
+        onConfirm={() => deleteTarget && void handleDeleteRule(deleteTarget.id)}
+      />
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.02] px-3 py-2">
         <span className="text-[11px] text-muted-foreground">
-          {bn ? "AI ভুল করলে বা উত্তর বদলাতে চাইলে:" : "Want to adjust how AI replies?"}
+          {bn ? "উত্তরের নিচে \"ভুল হয়েছে\" চেপে AI-কে শেখান" : "Tap \"Fix\" under a reply to teach the AI"}
         </span>
         <Button
           type="button"
           size="sm"
-          variant={trainOpen ? "secondary" : "outline"}
+          variant={rulesOpen ? "secondary" : "outline"}
           className="h-7 gap-1.5 px-2.5 text-xs"
-          onClick={() => {
-            setTrainTarget(null);
-            setEditingAll(false);
-            setTrainOpen((o) => !o);
-          }}
+          onClick={() => setRulesOpen((o) => !o)}
         >
           <BookOpenCheck className="h-3.5 w-3.5 text-indigo-400" />
-          {bn ? "AI-কে শেখান" : "Train AI"}
+          {bn ? "শেখানো নিয়ম" : "Taught rules"}
+          {rules !== null && (
+            <span className="rounded-full bg-indigo-500/20 px-1.5 text-[10px] tabular-nums text-indigo-200">
+              {bn ? localDigits(rules.length, "bn") : rules.length}
+            </span>
+          )}
         </Button>
       </div>
 
-      {trainOpen && (
+      {trainTarget && (
+        <div className="space-y-2.5 border-b border-indigo-500/25 bg-indigo-500/[0.07] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-white">{bn ? "ভুল উত্তর ঠিক করুন / AI-কে শেখান" : "Fix reply / Teach AI"}</p>
+            <button type="button" onClick={() => setTrainTarget(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-2 text-[11px] text-slate-300">
+            {trainTarget.question && (
+              <p className="truncate text-indigo-300">
+                {bn ? "প্রশ্ন:" : "Asked:"} {trainTarget.question}
+              </p>
+            )}
+            <p className="line-clamp-2 text-slate-400">
+              {bn ? "AI বলেছে:" : "AI said:"} {trainTarget.wrongReply}
+            </p>
+          </div>
+          <Textarea
+            rows={2}
+            markdown={false}
+            maxLength={RULE_MAX}
+            value={newRule}
+            onChange={(e) => setNewRule(e.target.value)}
+            placeholder={
+              bn
+                ? "AI-এর কী বলা উচিত ছিল? যেমন: দাম জানতে চাইলে আগে প্যাকেজ দেখাবে, অথবা 'ভাইয়া' না বলে 'স্যার' বলবে…"
+                : "What should the AI have said? e.g. Share the package breakdown first, or never mention discounts…"
+            }
+            className="text-xs"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-3 text-xs" onClick={() => setTrainTarget(null)}>
+              {bn ? "বাতিল" : "Cancel"}
+            </Button>
+            <Button type="button" size="sm" className="h-7 px-3 text-xs" onClick={handleSaveNewRule} disabled={savingTrain}>
+              {savingTrain && <Loader2 className="h-3 w-3 animate-spin" />}
+              {bn ? "শেখান ও সেভ করুন" : "Save & Train"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {rulesOpen && (
         <div className="scrollbar-thin max-h-[58vh] space-y-2.5 overflow-y-auto border-b border-indigo-500/25 bg-indigo-500/[0.07] p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-white">
-              {trainTarget?.wrongReply
-                ? bn ? "ভুল উত্তর ঠিক করুন / AI-কে শেখান" : "Fix reply / Teach AI"
-                : bn ? "AI-কে নতুন নিয়ম শেখান" : "Teach AI a new rule"}
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setEditingAll((v) => !v)}
-                className="text-[11px] text-indigo-300 hover:underline"
-              >
-                {editingAll
-                  ? bn ? "নতুন নিয়ম যোগ করুন" : "Add single rule"
-                  : bn ? "সব নিয়ম দেখুন/এডিট করুন" : "Edit all rules"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTrainOpen(false);
-                  setTrainTarget(null);
-                }}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <p className="text-xs font-semibold text-white">{bn ? "AI-কে যা শেখানো হয়েছে" : "What the AI has been taught"}</p>
+            <button type="button" onClick={() => setRulesOpen(false)} className="text-slate-400 hover:text-white" aria-label="Close">
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
 
-          {!editingAll ? (
-            <>
-              {trainTarget?.wrongReply && (
-                <div className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-2 text-[11px] text-slate-300">
-                  {trainTarget.question && (
-                    <p className="truncate text-indigo-300">
-                      {bn ? "প্রশ্ন:" : "Asked:"} {trainTarget.question}
+          {rules === null ? (
+            <p className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <Loader2 className="h-3 w-3 animate-spin" /> {bn ? "লোড হচ্ছে…" : "Loading…"}
+            </p>
+          ) : rules.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-white/10 px-2.5 py-3 text-center text-[11px] text-slate-400">
+              {bn
+                ? "এখনো কিছু শেখানো হয়নি। কোনো উত্তরের নিচে \"ভুল হয়েছে / AI-কে শেখান\" চাপুন।"
+                : "Nothing taught yet. Tap \"Fix / Teach AI\" under any reply."}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {rules.map((r) => (
+                <li key={r.id} className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 text-[11px]">
+                  {r.question && (
+                    <p className="mb-1 truncate text-indigo-300" title={r.question}>
+                      {bn ? "প্রশ্ন:" : "Asked:"} {r.question}
                     </p>
                   )}
-                  <p className="line-clamp-2 text-slate-400">
-                    {bn ? "AI বলেছে:" : "AI said:"} {trainTarget.wrongReply}
-                  </p>
-                </div>
-              )}
-              <Textarea
-                rows={2}
-                value={newRule}
-                onChange={(e) => setNewRule(e.target.value)}
-                placeholder={
-                  bn
-                    ? "যেমন: কেউ দাম জানতে চাইলে আগে প্যাকেজ দেখাবে, অথবা 'ভাইয়া' না বলে 'স্যার' বলবে…"
-                    : "e.g. Always share package breakdown first, or never mention discounts…"
-                }
-                className="text-xs"
-              />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 px-3 text-xs"
-                  onClick={handleSaveNewRule}
-                  disabled={savingTrain}
-                >
-                  {savingTrain && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {bn ? "শেখান ও সেভ করুন" : "Save & Train"}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <Textarea
-                rows={4}
-                showCount={false}
-                value={savedInstructions}
-                onChange={(e) => setSavedInstructions(e.target.value)}
-                placeholder={bn ? "AI-এর সব নিয়ম এখানে লিখুন বা এডিট করুন…" : "Edit all AI training rules…"}
-                className="max-h-[36vh] overflow-y-auto text-xs"
-              />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 px-3 text-xs"
-                  onClick={handleSaveAllInstructions}
-                  disabled={savingTrain}
-                >
-                  {savingTrain && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {bn ? "সেভ করুন" : "Save rules"}
-                </Button>
-              </div>
-            </>
+                  {editingId === r.id ? (
+                    <div className="space-y-1.5">
+                      <Textarea
+                        rows={2}
+                        markdown={false}
+                        maxLength={RULE_MAX}
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        className="text-xs"
+                        autoFocus
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setEditingId(null)}>
+                          {bn ? "বাতিল" : "Cancel"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-6 px-2 text-[11px]"
+                          disabled={busyRuleId === r.id}
+                          onClick={() => void handleUpdateRule(r.id)}
+                        >
+                          {busyRuleId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                          {bn ? "সেভ" : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-slate-200">{r.rule}</p>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(r.id);
+                            setEditText(r.rule);
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white"
+                          aria-label={bn ? "এডিট" : "Edit"}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyRuleId === r.id}
+                          onClick={() => setDeleteTarget(r)}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                          aria-label={bn ? "মুছুন" : "Delete"}
+                        >
+                          {busyRuleId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
 
           <details
@@ -564,8 +659,7 @@ function SandboxChatBody({
                       type="button"
                       onClick={() => {
                         setTrainTarget({ wrongReply: m.content, question: m.promptBefore });
-                        setEditingAll(false);
-                        setTrainOpen(true);
+                        setNewRule("");
                       }}
                       className="inline-flex items-center gap-1 px-1 text-[11px] text-indigo-300/90 hover:text-indigo-200 hover:underline"
                     >
@@ -636,13 +730,11 @@ export function SandboxChatPanel({
   publicKey,
   workspaceName,
   businessType = "PRODUCT_STORE",
-  initialAiInstructions = "",
   lang = "en",
 }: {
   publicKey: string;
   workspaceName: string;
   businessType?: BusinessType;
-  initialAiInstructions?: string | null;
   lang?: Lang;
 }) {
   const bn = lang === "bn";
@@ -666,7 +758,6 @@ export function SandboxChatPanel({
           publicKey={publicKey}
           workspaceName={workspaceName}
           businessType={businessType}
-          initialAiInstructions={initialAiInstructions}
           lang={lang}
         />
       </CardContent>
@@ -679,14 +770,12 @@ export function SandboxChat({
   publicKey,
   workspaceName,
   businessType = "PRODUCT_STORE",
-  initialAiInstructions = "",
   lang = "en",
   trigger,
 }: {
   publicKey: string;
   workspaceName: string;
   businessType?: BusinessType;
-  initialAiInstructions?: string | null;
   lang?: Lang;
   trigger?: React.ReactNode;
 }) {
@@ -721,8 +810,7 @@ export function SandboxChat({
             publicKey={publicKey}
             workspaceName={workspaceName}
             businessType={businessType}
-            initialAiInstructions={initialAiInstructions}
-            lang={lang}
+              lang={lang}
           />
         </div>
       </SheetContent>
