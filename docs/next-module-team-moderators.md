@@ -1,6 +1,6 @@
 # Next module: Team / Moderators
 
-Status: **planned, not started.** Agreed to build this after launch (2026-12-15).
+Status: **in progress (started 2026-12-15).** Agreed to build this after launch (2026-12-15).
 When work starts, read this file first, then check the "current state" facts below against the code before you rely on them.
 
 ## Goal
@@ -206,9 +206,42 @@ Migration: write SQL in prisma/migrations/<timestamp>_team_members/ (migrations 
    - removing a moderator takes effect at once
    - a switch in one tab is caught in the other tab.
 
-## Open questions (ask the user before building)
+## Decisions (answered 2026-12-15)
 
-1. Is on/off per module enough, or is "view only" also needed (for example see orders but not change status)?
-2. Can a moderator see the credit balance without `billing` access?
-3. Should the moderator limit (5) be the same for every package, or depend on the package?
-4. Should team inbox replies show which person replied (needs `actorUserId`)?
+1. On/off per module is enough. No "view only" for now.
+2. Without `billing`, a moderator sees the credit balance but no top-up link.
+3. The moderator limit is 5 for every package (one constant).
+4. Yes: team inbox replies show who replied (`actorUserId` on Message; also on Order/Booking status changes).
+
+## Implementation notes (2026-12-15)
+
+Built: steps 1–6 of the build order. Still to do: apply the migration, a manual two-account test, and a 360px check in the browser.
+
+Where things are:
+- Schema + migration: `prisma/migrations/20261215190000_team_members/` (adds `MODERATOR`, `Membership.permissions/invitedById/mutedNotifications`, `MemberInvite`, `actorUserId` on Message/Order/Booking; copies workspace mutes to owners).
+- `src/lib/permissions.ts` (modules, presets, `MAX_MODERATORS`, route map, notification → module).
+- Guards in `src/lib/auth.ts`: `requireModule` / `requireOwner` (pages), `requireModuleAction` / `requireOwnerAction` (actions), `requireModuleApi` / `getApiMember` (API routes); pending-invite cookie helpers.
+- Invites: `src/lib/team.ts`, `src/server/actions/team.ts`, `/invite/[token]` (+ `/continue` route that stores the invite in a signed cookie before login / sign-up / Google).
+- UI: `/dashboard/team`, `/dashboard/no-access`, `components/team/*`, `components/app-shell/workspace-switcher.tsx`, `workspace-tab-guard.tsx`; per-member notification settings on the Account page.
+- Guard test: `tests/team-permissions.test.ts`.
+
+Differences from the plan above:
+- **Cross-tab switching** is handled in the browser, not by passing `workspaceId` to every action: tabs announce their business (BroadcastChannel + storage event), and a tab showing an old business is covered by a "reload" overlay.
+- **Realtime (Pusher) events** still go to one workspace channel; the browser ignores events for modules the member lacks. Web Push is filtered on the server per member (module + mute).
+- **Invite links can't be shown again** (only the hash is stored). "New link" rotates the token and extends the expiry; the old link stops working.
+- Legacy `ADMIN` / `AGENT` enum values are kept (Postgres can't drop enum values easily) and are treated as `MODERATOR`.
+- **Joining needs a proven email** (user decision, 2026-12-15): an email/password sign-up from an invite creates an unconfirmed account with no workspace and does NOT accept the invite; `confirmEmailAction` (or a later login with a confirmed email) accepts the newest valid invite for that email via `src/lib/team-join.ts`. Google sign-in with the invited email joins straight away. Until Resend has a verified domain, invitees should use **Google**.
+- A moderator can leave a team from the Account page.
+- Orders/bookings show "last changed by"; inbox replies show the sender's name.
+
+### Follow-up round (2026-12-15, migration `20261215200000_team_extras`, applied)
+- **Conversation assignment:** `Conversation.assignedToId`; `assignConversationAction`; an agent reply auto-assigns an unassigned chat; inbox filter chips (mine / unassigned) and an assignee picker, shown only when more than one member can use the inbox. The assignee gets a push.
+- **Typing indicator:** `agentTypingAction` (throttled to one call per 3 s) → Pusher `agent-typing` → `<TypingIndicator>` in the reply box.
+- **Activity log:** `ActivityLog` model, `logActivity()` (never throws), labels in `src/lib/activity-labels.ts`, owner-only page `/dashboard/activity`.
+- **Member stats** (30 days) and **last active** (`Membership.lastActiveAt`, written at most every 5 min) on the team page.
+- **Owner is notified** when someone joins (`team` notification type, owner-only).
+- **View-only access:** a permission value is `module` (full) or `module:view`. `hasModule` = may open pages / read; `canEditModule` = may change. `requireModuleAction` needs full access unless called with `{ view: true }`; `requireModuleApi` needs view unless called with `{ edit: true }`; upload and channel-connect routes check `canEditModule`. Pages hide add/edit/delete/status controls for viewers (`readOnly` props; settings uses a disabled `<fieldset>`; inbox hides the reply box), new/edit/top-up pages use `requireModule(key, { edit: true })`, and AppShell shows a "view-only" banner. Chat assignees must have full inbox access.
+- **Moderator limit per workspace:** `Workspace.maxModerators` (null = `MAX_MODERATORS`), read through `moderatorLimit()` in `src/lib/team.ts`; super admins set it on `/admin/workspaces/[id]`.
+- **Ownership transfer:** `transferOwnershipAction` (owner types the business name). The moderator becomes OWNER; the old owner becomes a MODERATOR with full access to every module. Logged as `team.transfer`.
+- **Dashboard and announcements are permissions** (2026-12-15): modules `dashboard` (the `/dashboard` home) and `announcements`, on/off only (`TOGGLE_MODULES`, no view level). Without `dashboard` a member lands on `firstAllowedPath()`. Nobody gets them automatically: the owner turns them on per moderator (the presets include them).
+- **Google sign-in without the invite cookie** still joins: the callback looks up a pending invite for the Google email (and doesn't create a business for a new account in that case).

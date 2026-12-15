@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction, requireOwnerAction } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
@@ -15,7 +15,10 @@ const onboardingSchema = z.object({
 });
 
 export async function completeOnboardingAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  // Choosing the business type is OWNER only.
+  const [guard, lang] = await Promise.all([requireOwnerAction(), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(onboardingSchema, input);
   if (!v.success) return v.result;
@@ -74,7 +77,9 @@ const creatorResourceUpdateSchema = creatorResourceBaseSchema.merge(selectedPost
 });
 
 export async function createCreatorResourceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("creator"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(creatorResourceCreateSchema, input);
   if (!v.success) return v.result;
@@ -141,7 +146,9 @@ export async function createCreatorResourceAction(input: unknown): Promise<Actio
 }
 
 export async function updateCreatorResourceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("creator"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(creatorResourceUpdateSchema, input);
   if (!v.success) return v.result;
@@ -188,7 +195,9 @@ export async function updateCreatorResourceAction(input: unknown): Promise<Actio
 }
 
 export async function toggleCreatorResourceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("creator"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(z.object({ id: idSchema, isActive: z.boolean() }), input);
   if (!v.success) return v.result;
@@ -213,7 +222,9 @@ export async function toggleCreatorResourceAction(input: unknown): Promise<Actio
 }
 
 export async function deleteCreatorResourceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("creator"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(z.object({ id: idSchema }), input);
   if (!v.success) return v.result;

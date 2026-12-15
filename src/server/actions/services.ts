@@ -3,7 +3,8 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getLang } from "@/lib/i18n-server";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { parseProductImages } from "@/lib/product-variants";
@@ -50,7 +51,9 @@ function normalizeServicePayload(v: {
 }
 
 export async function createServiceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("services"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(serviceSchema, input);
   if (!v.success) return v.result;
@@ -59,11 +62,14 @@ export async function createServiceAction(input: unknown): Promise<ActionResult>
     data: { workspaceId: workspace.id, ...normalizeServicePayload(v.data) },
   });
   revalidatePath("/dashboard/services");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "service.create", summary: v.data.title, targetType: "service" });
   return { ok: true, message: bn ? "সার্ভিস যোগ হয়েছে" : "Service added" };
 }
 
 export async function updateServiceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("services"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(serviceUpdateSchema, input);
   if (!v.success) return v.result;
@@ -90,11 +96,14 @@ export async function updateServiceAction(input: unknown): Promise<ActionResult>
   }
 
   revalidatePath("/dashboard/services");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "service.update", summary: existing.title, targetType: "service", targetId: id });
   return { ok: true, message: bn ? "সার্ভিস আপডেট হয়েছে" : "Service updated" };
 }
 
 export async function setServiceActiveAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("services"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(serviceToggleSchema, input);
   if (!v.success) return v.result;
@@ -117,7 +126,9 @@ export async function setServiceActiveAction(input: unknown): Promise<ActionResu
 }
 
 export async function deleteServiceAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("services"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(serviceIdSchema, input);
   if (!v.success) return v.result;
@@ -130,11 +141,14 @@ export async function deleteServiceAction(input: unknown): Promise<ActionResult>
     await deleteCloudinaryImageByUrl(img.url);
   }
   revalidatePath("/dashboard/services");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "service.delete", summary: existing.title, targetType: "service", targetId: v.data.id });
   return { ok: true, message: bn ? "সার্ভিস ডিলিট হয়েছে" : "Service deleted" };
 }
 
 export async function updateServicePostLinksAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("services"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(servicePostLinksSchema, input);
   if (!v.success) return v.result;

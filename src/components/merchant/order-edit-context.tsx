@@ -12,7 +12,8 @@ export interface OrderEditContextValue {
 const OrderEditContext = createContext<OrderEditContextValue | null>(null);
 
 /** Shares the product list once for the whole orders table, so each row's edit dialog does not carry its own copy. */
-export function OrderEditProvider({ value, children }: { value: OrderEditContextValue; children: ReactNode }) {
+/** `value: null` = read-only (view-only orders access): the view dialog shows no edit button. */
+export function OrderEditProvider({ value, children }: { value: OrderEditContextValue | null; children: ReactNode }) {
   return <OrderEditContext.Provider value={value}>{children}</OrderEditContext.Provider>;
 }
 

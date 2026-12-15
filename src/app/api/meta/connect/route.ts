@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { getActiveWorkspaceIdForUser, getCurrentUser, storeMetaOAuthState } from "@/lib/auth";
+import { getApiMember, getCurrentUser, storeMetaOAuthState } from "@/lib/auth";
+import { canEditModule } from "@/lib/permissions";
 import { createMetaAuthorizationUrl } from "@/lib/meta";
 import { randomToken } from "@/lib/tokens";
 
@@ -26,10 +27,14 @@ export async function GET() {
     return NextResponse.redirect(new URL("/login", env.appUrl));
   }
 
-  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
-  if (!workspaceId) {
+  const member = await getApiMember();
+  if (!member) {
     return toChannels("no_workspace");
   }
+  if (!canEditModule(member.access, "channels")) {
+    return NextResponse.redirect(new URL("/dashboard/no-access?m=channels", env.appUrl));
+  }
+  const { workspaceId } = member;
 
   const state = randomToken(24);
   await storeMetaOAuthState(state, workspaceId, user.id);

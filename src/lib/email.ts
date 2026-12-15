@@ -72,7 +72,7 @@ function actionEmail(p: ActionEmailParams): Pick<EmailMessage, "subject" | "html
   const link = escapeHtml(p.link);
   const subject = p.subject;
 
-  const text = [`হ্যালো ${first},`, "", p.intro, "", p.link, "", p.validity, p.ignoreNote, "", "— Aialap টিম"].join("\n");
+  const text = [first ? `হ্যালো ${first},` : "হ্যালো,", "", p.intro, "", p.link, "", p.validity, p.ignoreNote, "", "— Aialap টিম"].join("\n");
 
   const html = `<!doctype html>
 <html lang="bn">
@@ -91,7 +91,7 @@ function actionEmail(p: ActionEmailParams): Pick<EmailMessage, "subject" | "html
             </tr>
             <tr>
               <td style="padding:8px 32px 0;font-size:16px;line-height:1.7;">
-                <p style="margin:0 0 12px;">হ্যালো ${name},</p>
+                <p style="margin:0 0 12px;">${name ? `হ্যালো ${name},` : "হ্যালো,"}</p>
                 <p style="margin:0 0 20px;">${escapeHtml(p.intro)}</p>
               </td>
             </tr>
@@ -142,5 +142,17 @@ export function verifyEmailEmail(params: { name: string; link: string; hours: nu
     link: params.link,
     validity: `লিংকটি ${params.hours} ঘণ্টা পর্যন্ত কাজ করবে।`,
     ignoreNote: "আপনি Aialap-এ অ্যাকাউন্ট না খুলে থাকলে ইমেইলটি উপেক্ষা করুন।",
+  });
+}
+
+export function teamInviteEmail(params: { inviterName: string; workspaceName: string; link: string; days: number }) {
+  return actionEmail({
+    name: "",
+    subject: `${params.workspaceName} আপনাকে Aialap-এ মডারেটর হিসেবে যুক্ত করতে চায়`,
+    intro: `${params.inviterName} আপনাকে “${params.workspaceName}”-এর টিমে মডারেটর হিসেবে আমন্ত্রণ জানিয়েছেন। যোগ দিতে নিচের বাটনে ক্লিক করুন।`,
+    button: "ইনভাইট গ্রহণ করুন",
+    link: params.link,
+    validity: `লিংকটি ${params.days} দিন পর্যন্ত কাজ করবে এবং একবারই ব্যবহার করা যাবে।`,
+    ignoreNote: "আপনি এই ব্যবসাকে না চিনলে ইমেইলটি উপেক্ষা করুন।",
   });
 }

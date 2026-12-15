@@ -1,7 +1,8 @@
+import { canEditModule } from "@/lib/permissions";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Package, PackageX, Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -23,7 +24,8 @@ import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 export const metadata = { title: "Products" };
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace, access }, { lang }] = await Promise.all([requireModule("products"), getI18n()]);
+  const canEdit = canEditModule(access, "products");
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const filters = merchantProductFilterSchema.parse(await searchParams);
@@ -75,7 +77,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     .map((r) => r.category?.trim())
     .filter((c): c is string => Boolean(c));
 
-  const addButton = (
+  const addButton = !canEdit ? undefined : (
     <div className="flex flex-wrap items-center gap-2">
       <CsvImportDialog lang={lang} />
       <Button asChild>
@@ -211,10 +213,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                   </TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">{localDigits(p._count.orderItems, lang)}</TableCell>
                   <TableCell>
-                    <ProductActiveSwitch id={p.id} isActive={p.isActive} title={p.title} lang={lang} />
+                    <ProductActiveSwitch id={p.id} isActive={p.isActive} title={p.title} lang={lang} readOnly={!canEdit} />
                   </TableCell>
                   <TableCell>
                     <ProductRowActions
+                      readOnly={!canEdit}
                       product={p}
                       existingCategories={existingCategories}
                       currency={workspace.currency}

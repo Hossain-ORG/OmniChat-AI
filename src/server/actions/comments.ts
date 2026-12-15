@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getLang } from "@/lib/i18n-server";
 import { replyToCommentManually } from "@/lib/comment-pipeline";
 import { sendWorkspaceCommentNotification } from "@/lib/notifications";
@@ -23,7 +24,9 @@ const replyCommentSchema = z
   });
 
 export async function replyCommentAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("comments"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(replyCommentSchema, input);
   if (!v.success) return v.result;
@@ -50,6 +53,7 @@ export async function replyCommentAction(input: unknown): Promise<ActionResult> 
 
   revalidatePath("/dashboard/comments");
   revalidatePath("/dashboard/inbox");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "comment.reply", summary: "" });
   return {
     ok: true,
     message: bn ? "কমেন্টের রিপ্লাই পাঠানো হয়েছে" : "Comment reply sent",
@@ -60,7 +64,9 @@ const hideCommentSchema = z.object({ commentId: idSchema, hidden: z.boolean() })
 
 /** Hide or unhide a comment on Facebook / Instagram (also undoes an automatic hide). */
 export async function setCommentHiddenAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("comments"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(hideCommentSchema, input);
   if (!v.success) return v.result;
@@ -97,6 +103,7 @@ export async function setCommentHiddenAction(input: unknown): Promise<ActionResu
   });
   after(() => sendWorkspaceCommentNotification(workspace.id));
   revalidatePath("/dashboard/comments");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "comment.hide", summary: v.data.hidden ? "hidden" : "visible", targetType: "comment", targetId: v.data.commentId });
   return {
     ok: true,
     message: v.data.hidden

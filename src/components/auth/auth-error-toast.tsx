@@ -31,8 +31,8 @@ const MESSAGES: Record<string, { bn: string; en: string }> = {
     en: "Your Google email address is not verified.",
   },
   no_workspace: {
-    bn: "আপনার অ্যাকাউন্ট এখনো কোনো ওয়ার্কস্পেসের সাথে যুক্ত নয়।",
-    en: "Your account is not linked to a workspace yet.",
+    bn: "আপনি এখনো কোনো টিমে নেই। ব্যবসার মালিকের পাঠানো ইনভাইট লিংক খুলে যোগ দিন।",
+    en: "You\'re not on any team yet. Open the invite link the business owner sent you.",
   },
 };
 

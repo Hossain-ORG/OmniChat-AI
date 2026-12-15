@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, requireUser, verifyPassword } from "@/lib/auth";
+import { z } from "zod";
+import { hashPassword, requireUser, requireWorkspace, verifyPassword } from "@/lib/auth";
+import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -70,4 +72,22 @@ export async function changePasswordAction(input: unknown): Promise<ActionResult
         ? "পাসওয়ার্ড সেট করা হয়েছে"
         : "Password set",
   };
+}
+
+const myNotificationsSchema = z.object({
+  mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
+});
+
+/** The signed-in member's own sound / push choices for the active business (any member, any module). */
+export async function updateMyNotificationsAction(input: unknown): Promise<ActionResult> {
+  const [{ membership }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const bn = lang === "bn";
+  const v = validate(myNotificationsSchema, input);
+  if (!v.success) return v.result;
+  await prisma.membership.update({
+    where: { id: membership.id },
+    data: { mutedNotifications: [...new Set(v.data.mutedNotifications)] },
+  });
+  revalidatePath("/dashboard/account");
+  return { ok: true, message: bn ? "নোটিফিকেশন সেটিংস সেভ হয়েছে" : "Notification settings saved" };
 }

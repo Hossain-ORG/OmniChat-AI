@@ -1,6 +1,7 @@
+import { canEditModule } from "@/lib/permissions";
 import { Suspense } from "react";
 import { CheckCircle2, MessagesSquare, Plug, Radio, Sparkles, Trash2 } from "lucide-react";
-import { getMetaPickPages, requireWorkspace } from "@/lib/auth";
+import { getMetaPickPages, requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { fetchInstagramProfilePicture, type MetaManagedPage } from "@/lib/meta";
@@ -25,7 +26,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 export const metadata = { title: "Channels" };
 
 export default async function ChannelsPage() {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("channels");
+  const canEdit = canEditModule(access, "channels");
   const { lang, t } = await getI18n();
   const bn = lang === "bn";
   const c = t.channels;
@@ -100,7 +102,7 @@ export default async function ChannelsPage() {
         />
       </StatGrid>
 
-      {pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} lang={lang} />}
+      {canEdit && pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} lang={lang} />}
 
       {/* Hero 1-Click OAuth Connect Card */}
       <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-500/15 via-card to-card">
@@ -147,7 +149,11 @@ export default async function ChannelsPage() {
           </ol>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            {oauthReady ? (
+            {!canEdit ? (
+              <p className="text-sm text-muted-foreground">
+                {bn ? "আপনার শুধু দেখার অনুমতি আছে, তাই নতুন চ্যানেল কানেক্ট করা যাবে না।" : "You have view-only access, so you can't connect channels."}
+              </p>
+            ) : oauthReady ? (
               <Button asChild size="lg" className="bg-[#1877F2] text-white hover:bg-[#166FE5]">
                 <a href="/api/meta/connect">
                   <FacebookIcon className="h-5 w-5" /> {bn ? "Facebook দিয়ে কানেক্ট করুন" : "Continue with Facebook"}
@@ -244,7 +250,9 @@ export default async function ChannelsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <ChannelActiveSwitch id={ch.id} name={ch.name} isActive={ch.isActive} lang={lang} />
+                  <ChannelActiveSwitch id={ch.id} name={ch.name} isActive={ch.isActive} lang={lang} readOnly={!canEdit} />
+                  {canEdit && (
+                    <>
                   <ActionButton action={verifyChannelTokenAction} payload={{ id: ch.id }} variant="outline" size="sm">
                     {c.test}
                   </ActionButton>
@@ -265,6 +273,8 @@ export default async function ChannelsPage() {
                   >
                     <Trash2 className="h-4 w-4" /> {c.remove}
                   </ActionButton>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

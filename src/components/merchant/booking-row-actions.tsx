@@ -34,12 +34,15 @@ export function BookingRowActions({
   currency = "BDT",
   lang = "en",
   services = [],
+  readOnly = false,
 }: {
   booking: Booking;
   currency?: string;
   lang?: Lang;
   /** The workspace's services; when given, the details dialog offers an Edit button. */
   services?: ManualBookingServiceOption[];
+  /** View-only bookings access: no status change, no edit. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -51,7 +54,7 @@ export function BookingRowActions({
 
   // Editable unless cancelled, or its service was deleted.
   const edit = useMemo((): ManualBookingEdit | null => {
-    if (booking.status === "CANCELLED" || !booking.serviceId) return null;
+    if (readOnly || booking.status === "CANCELLED" || !booking.serviceId) return null;
     if (!services.some((s) => s.id === booking.serviceId)) return null;
     return {
       bookingId: booking.id,
@@ -71,7 +74,7 @@ export function BookingRowActions({
         status: booking.status,
       },
     };
-  }, [booking, bookingCode, services]);
+  }, [booking, bookingCode, services, readOnly]);
 
   const statusLabel = (s: BookingStatus) => {
     switch (s) {
@@ -106,7 +109,7 @@ export function BookingRowActions({
       <div className="flex items-center justify-end gap-2">
         <Select
           value={booking.status}
-          disabled={pending}
+          disabled={pending || readOnly}
           onValueChange={(v) => {
             const next = v as BookingStatus;
             if (next !== booking.status) setConfirmNext(next);

@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast";
 import {
   Briefcase,
   Building2,
+  Eye,
   CalendarCheck2,
   ChevronDown,
   Code2,
@@ -36,6 +37,7 @@ import {
   Wallet,
   type LucideIcon,
   Images,
+  UsersRound,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { WhatsappIcon } from "@/components/shared/brand-icons";
@@ -56,6 +58,9 @@ import { DICTS, localDigits, type Dict, type Lang } from "@/lib/i18n";
 import { cn, initials } from "@/lib/utils";
 import { logoutAction } from "@/server/actions/auth";
 import { setLanguageAction } from "@/server/actions/lang";
+import { accessLevel, canAccessPath, hasModule, moduleForPath, type MemberAccess } from "@/lib/permissions";
+import { WorkspaceSwitcher, type SwitchableWorkspace } from "@/components/app-shell/workspace-switcher";
+import { WorkspaceTabGuard } from "@/components/app-shell/workspace-tab-guard";
 
 type NavKey = keyof Dict["nav"];
 
@@ -108,6 +113,8 @@ const MERCHANT_NAV: NavSection[] = [
     key: "sectionSettings",
     items: [
       { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
+      { href: "/dashboard/team", key: "team", icon: UsersRound, tint: "from-[#22d3a6] to-[#1f5bff]" },
+      { href: "/dashboard/activity", key: "activity", icon: History, tint: "from-[#f59e0b] to-[#9b1cff]" },
       { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#9b1cff]" },
     ],
@@ -150,7 +157,12 @@ export interface ShellUser {
 }
 
 export interface ShellWorkspace {
+  id?: string;
   name: string;
+  /** The signed-in member's role + modules here. Missing = full access (owner). */
+  access?: MemberAccess;
+  /** Every business this user belongs to; the header switcher shows when there are 2 or more. */
+  switchable?: SwitchableWorkspace[];
   logoUrl?: string | null;
   freeCredits: number;
   paidCredits: number;
@@ -184,6 +196,7 @@ interface AppShellProps {
 
 function NavLinks({
   sections,
+  access,
   businessType = "PRODUCT_STORE",
   unread,
   unseenOrders,
@@ -198,6 +211,7 @@ function NavLinks({
   onNavigate,
 }: {
   sections: NavSection[];
+  access?: MemberAccess;
   businessType?: "PRODUCT_STORE" | "SERVICE_BUSINESS" | "BOTH" | "CONTENT_CREATOR";
   unread: number;
   unseenOrders: number;
@@ -217,18 +231,25 @@ function NavLinks({
   const showCreator = businessType === "CONTENT_CREATOR";
   return (
     <nav className="flex flex-col gap-4">
-      {sections.map((section, idx) => (
+      {sections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => {
+            // A moderator only sees the modules the owner gave them (pages check it again on the server).
+            if (access && !canAccessPath(access, item.href)) return false;
+            if (item.scope === "products") return showProducts;
+            if (item.scope === "services") return showServices;
+            if (item.scope === "creator") return showCreator;
+            if (item.scope === "business") return showProducts || showServices;
+            return true;
+          }),
+        }))
+        .filter((section) => section.items.length > 0)
+        .map((section, idx) => (
         <div key={section.key} className={cn(idx > 0 && "border-t border-white/[0.06] pt-4")}>
           <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">{t.nav[section.key]}</p>
           <div className="flex flex-col gap-0.5">
             {section.items
-              .filter((item) => {
-                if (item.scope === "products") return showProducts;
-                if (item.scope === "services") return showServices;
-                if (item.scope === "creator") return showCreator;
-                if (item.scope === "business") return showProducts || showServices;
-                return true;
-              })
               .map((item) => {
               const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -390,13 +411,20 @@ function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenB
           <span className="rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#9b1cff] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">{t.bar.admin}</span>
         )}
       </div>
+      {/* On small screens the header has no room for the business switcher, so it lives in the menu. */}
+      {variant === "merchant" && workspace?.id && (workspace.switchable?.length ?? 0) > 1 && (
+        <div className="shrink-0 px-4 pb-1 lg:hidden">
+          <WorkspaceSwitcher activeId={workspace.id} workspaces={workspace.switchable!} lang={lang} block />
+        </div>
+      )}
 
       <div className="scrollbar-dark flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-3">
-      <NavLinks sections={sections} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
-
-      <div className="mt-auto space-y-3 border-t border-white/[0.06] pt-4">
-        <LanguageToggle lang={lang} />
+        <NavLinks sections={sections} access={variant === "merchant" ? workspace?.access : undefined} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
       </div>
+
+      {/* Language switch stays pinned to the bottom; only the nav above scrolls. */}
+      <div className="shrink-0 border-t border-white/[0.06] px-4 pb-4 pt-3">
+        <LanguageToggle lang={lang} />
       </div>
     </div>
   );
@@ -486,18 +514,23 @@ function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lan
           </div>
         </div>
         <p className="px-1 py-2 text-[11px] leading-relaxed text-slate-400">{t.bar.creditsHint}</p>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/dashboard/credits">
-            <CreditCard /> {t.bar.viewLedger}
-          </Link>
-        </DropdownMenuItem>
+        {/* Moderators without billing see the balance only, with no link to the ledger or top-up. */}
+        {(!workspace.access || hasModule(workspace.access, "billing")) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/dashboard/credits">
+                <CreditCard /> {t.bar.viewLedger}
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function AccountMenu({ user, variant, lang }: { user: ShellUser; variant: "merchant" | "admin"; lang: Lang }) {
+function AccountMenu({ user, variant, lang, access }: { user: ShellUser; variant: "merchant" | "admin"; lang: Lang; access?: MemberAccess }) {
   const t = DICTS[lang];
   const [pending, startTransition] = useTransition();
   return (
@@ -527,7 +560,7 @@ function AccountMenu({ user, variant, lang }: { user: ShellUser; variant: "merch
             </Link>
           </DropdownMenuItem>
         )}
-        {variant === "merchant" && (
+        {variant === "merchant" && (!access || hasModule(access, "settings")) && (
           <DropdownMenuItem asChild>
             <Link href="/dashboard/settings">
               <Settings /> {t.bar.business}
@@ -587,13 +620,17 @@ function TopBar(
               <ShieldCheck className="h-4 w-4 text-[#a78bff]" /> {t.bar.adminPanel}
             </span>
           ) : (
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            workspace?.id && (workspace.switchable?.length ?? 0) > 1 ? (
+              <WorkspaceSwitcher activeId={workspace.id} workspaces={workspace.switchable!} lang={lang} />
+            ) : (
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                </span>
+                <span className="truncate font-medium text-white">{workspace?.name}</span>
               </span>
-              <span className="truncate font-medium text-white">{workspace?.name}</span>
-            </span>
+            )
           )}
         </div>
 
@@ -620,7 +657,7 @@ function TopBar(
           )}
           {variant === "merchant" && supportContact && <SupportContactMenu contact={supportContact} lang={lang} />}
           {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} />}
-          <AccountMenu user={user} variant={variant} lang={lang} />
+          <AccountMenu user={user} variant={variant} lang={lang} access={workspace?.access} />
         </div>
       </div>
     </header>
@@ -634,6 +671,9 @@ export function AppShell(props: AppShellProps) {
   const onCommentsPage = pathname === "/dashboard/comments" || pathname.startsWith("/dashboard/comments/");
   const onAnnouncementsPage = pathname === "/dashboard/announcements" || pathname.startsWith("/dashboard/announcements/");
   const onTopupPage = pathname === "/dashboard/topup" || pathname.startsWith("/dashboard/topup/");
+  const pageModule = moduleForPath(pathname);
+  const viewOnlyHere =
+    props.variant === "merchant" && !!props.workspace?.access && !!pageModule && accessLevel(props.workspace.access, pageModule) === "view";
   const [open, setOpen] = useState(false);
   const [liveUnread, setLiveUnread] = useState(props.unread ?? 0);
   const [liveUnseenOrders, setLiveUnseenOrders] = useState(props.unseenOrders ?? 0);
@@ -727,9 +767,28 @@ export function AppShell(props: AppShellProps) {
             if (!onBookingsPage) setLiveUnseenBookings((prev) => prev + 1);
           }}
         />
-        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 pb-20 pt-5 sm:px-6 sm:py-6 lg:px-10 lg:py-8">{props.children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 pb-20 pt-5 sm:px-6 sm:py-6 lg:px-10 lg:py-8">
+          {viewOnlyHere && (
+            <div className="relative mb-5 flex items-center gap-3 overflow-hidden rounded-2xl border border-amber-400/20 bg-gradient-to-r from-amber-500/[0.12] via-amber-500/[0.05] to-transparent px-4 py-3 shadow-[0_8px_30px_-16px_rgb(245_158_11/0.6)]">
+              <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-amber-300 to-orange-500" aria-hidden />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md">
+                <Eye className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-amber-100">{props.lang === "bn" ? "শুধু দেখার অনুমতি" : "View-only access"}</p>
+                <p className="text-xs text-amber-100/70">
+                  {props.lang === "bn"
+                    ? "এই পেজে আপনি সব দেখতে পারবেন, কিন্তু কিছু বদলাতে পারবেন না। দরকার হলে মালিককে পূর্ণ অনুমতি দিতে বলুন।"
+                    : "You can see everything on this page but can't change anything. Ask the owner for full access if you need it."}
+                </p>
+              </div>
+            </div>
+          )}
+          {props.children}
+        </main>
       </div>
       {props.variant === "merchant" && <SupportChatWidget lang={props.lang} />}
+      {props.variant === "merchant" && props.workspace?.id && <WorkspaceTabGuard workspaceId={props.workspace.id} lang={props.lang} />}
     </div>
   );
 }

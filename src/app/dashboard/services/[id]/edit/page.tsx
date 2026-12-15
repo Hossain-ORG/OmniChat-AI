@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { idSchema } from "@/lib/validations/common";
@@ -14,7 +14,7 @@ export default async function EditServicePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace }, { lang }] = await Promise.all([requireModule("services", { edit: true }), getI18n()]);
   const bn = lang === "bn";
   const parsed = idSchema.safeParse((await params).id);
   if (!parsed.success) notFound();

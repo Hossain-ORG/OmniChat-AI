@@ -94,6 +94,7 @@ export function MerchantTopupActions({
   createdAt,
   adminNote,
   lang = "en",
+  readOnly = false,
 }: {
   requestId: string;
   status: TopupRequestStatus;
@@ -105,6 +106,8 @@ export function MerchantTopupActions({
   createdAt: string;
   adminNote?: string | null;
   lang?: Lang;
+  /** View-only billing access: no cancel button. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
@@ -125,7 +128,7 @@ export function MerchantTopupActions({
         >
           <Eye className="h-4 w-4" />
         </Button>
-        {status === "PENDING" && (
+        {status === "PENDING" && !readOnly && (
           <CancelTopupButton requestId={requestId} transactionId={transactionId} lang={lang} />
         )}
       </div>

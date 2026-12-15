@@ -16,10 +16,13 @@ export function TakeoverSwitch({
   conversationId,
   enabled,
   lang = "en",
+  readOnly = false,
 }: {
   conversationId: string;
   enabled: boolean;
   lang?: Lang;
+  /** View-only inbox access: shows the state, can't change it. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   // `enabled` prop represents humanTakeover/AI-paused; the switch represents AI auto-reply ON/OFF.
@@ -63,7 +66,7 @@ export function TakeoverSwitch({
         {aiActive ? (bn ? "AI অটো-রিপ্লাই চালু" : "Auto-reply on") : bn ? "AI অটো-রিপ্লাই বন্ধ" : "Auto-reply off"}
         <Switch
           checked={aiActive}
-          disabled={pending}
+          disabled={pending || readOnly}
           aria-label={bn ? "AI অটো-রিপ্লাই" : "AI auto-reply"}
           onCheckedChange={(nextAi) => setConfirmAiNext(nextAi)}
         />

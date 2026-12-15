@@ -1,7 +1,8 @@
 import { effectiveDeliveryCharge } from "@/lib/delivery";
 import { CheckCircle2, CircleDollarSign, Clock, Phone, ReceiptText } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
+import { canEditModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -10,7 +11,7 @@ import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ChannelBadge, OrderSourceBadge, TestOrderBadge } from "@/components/shared/status-badges";
+import { ChannelBadge, OrderSourceBadge, OrderStatusBadge, TestOrderBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
@@ -24,7 +25,8 @@ import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 export const metadata = { title: "Orders" };
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace, access }, { lang }] = await Promise.all([requireModule("orders"), getI18n()]);
+  const canEdit = canEditModule(access, "orders");
   await prisma.order.updateMany({
     where: { workspaceId: workspace.id, seenByHuman: false },
     data: { seenByHuman: true },
@@ -67,7 +69,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       orderBy: { createdAt: "desc" },
       take: PAGE_SIZE,
       skip: (filters.page - 1) * PAGE_SIZE,
-      include: { items: true, conversation: { select: { externalUserId: true } } },
+      include: { items: true, conversation: { select: { externalUserId: true } }, actor: { select: { name: true } } },
     }),
     prisma.order.count({ where }),
     prisma.order.count({ where: { workspaceId: workspace.id } }),
@@ -105,13 +107,15 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             : "AI and manual orders across all channels. Cancelling an order restores stock automatically."
         }
         actions={
-          <ManualOrderDialog
-            products={products}
-            currency={workspace.currency}
-            defaultInsideDhaka={defaultInsideDhaka}
-            defaultOutsideDhaka={defaultOutsideDhaka}
-            lang={lang}
-          />
+          canEdit ? (
+            <ManualOrderDialog
+              products={products}
+              currency={workspace.currency}
+              defaultInsideDhaka={defaultInsideDhaka}
+              defaultOutsideDhaka={defaultOutsideDhaka}
+              lang={lang}
+            />
+          ) : undefined
         }
       />
 
@@ -179,7 +183,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         />
       ) : (
         <Card className="overflow-hidden">
-          <OrderEditProvider value={{ products: [...products, ...extraProducts], defaultInsideDhaka, defaultOutsideDhaka }}>
+          <OrderEditProvider value={canEdit ? { products: [...products, ...extraProducts], defaultInsideDhaka, defaultOutsideDhaka } : null}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -223,7 +227,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     </div>
                   </TableCell>
                   <TableCell>
-                    <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} />
+                    {canEdit ? <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} /> : <OrderStatusBadge status={o.status} />}
+                    {o.actor && (
+                      <p className="mt-1 max-w-[140px] truncate text-[11px] text-muted-foreground" title={o.actor.name}>
+                        {lang === "bn" ? `শেষ পরিবর্তন: ${o.actor.name}` : `Last change: ${o.actor.name}`}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <OrderViewButton

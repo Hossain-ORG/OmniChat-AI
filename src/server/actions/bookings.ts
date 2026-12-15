@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { requireModuleAction } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { formatBookingCode, formatMoney, normalizeBdPhone } from "@/lib/utils";
@@ -15,7 +16,9 @@ const bookingStatusSchema = z.object({
 });
 
 export async function updateBookingStatusAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("bookings"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(bookingStatusSchema, input);
   if (!v.success) return v.result;
@@ -27,9 +30,17 @@ export async function updateBookingStatusAction(input: unknown): Promise<ActionR
 
   await prisma.booking.update({
     where: { id: existing.id },
-    data: { status: v.data.status, seenByHuman: true },
+    data: { status: v.data.status, seenByHuman: true, actorUserId: user.id },
   });
 
+  await logActivity({
+    workspaceId: workspace.id,
+    actorUserId: user.id,
+    action: "booking.status",
+    summary: `${formatBookingCode(existing.bookingNumber, existing.createdAt)} → ${v.data.status}`,
+    targetType: "booking",
+    targetId: existing.id,
+  });
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");
   return { ok: true, message: bn ? "বুকিং স্ট্যাটাস আপডেট হয়েছে" : "Booking status updated" };
@@ -50,7 +61,9 @@ const manualBookingSchema = z.object({
 });
 
 export async function createManualBookingAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("bookings"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(manualBookingSchema, input);
   if (!v.success) return v.result;
@@ -72,6 +85,7 @@ export async function createManualBookingAction(input: unknown): Promise<ActionR
 
   await prisma.booking.create({
     data: {
+      actorUserId: user.id,
       bookingNumber: nextNumber,
       workspaceId: workspace.id,
       serviceId: service.id,
@@ -91,6 +105,13 @@ export async function createManualBookingAction(input: unknown): Promise<ActionR
     },
   });
 
+  await logActivity({
+    workspaceId: workspace.id,
+    actorUserId: user.id,
+    action: "booking.create",
+    summary: `${formatBookingCode(nextNumber, new Date())} · ${service.title}`,
+    targetType: "booking",
+  });
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");
   return { ok: true, message: bn ? "ম্যানুয়াল বুকিং তৈরি হয়েছে" : "Manual booking created" };
@@ -98,7 +119,9 @@ export async function createManualBookingAction(input: unknown): Promise<ActionR
 
 /** Edit a booking's details. Status is changed separately (with its own confirm), so it is not touched here. */
 export async function editBookingAction(bookingId: unknown, input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("bookings"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const id = idSchema.safeParse(bookingId);
   if (!id.success) return fail(bn ? "বুকিং পাওয়া যায়নি" : "Booking not found");
@@ -117,6 +140,7 @@ export async function editBookingAction(bookingId: unknown, input: unknown): Pro
   const updated = await prisma.booking.update({
     where: { id: existing.id },
     data: {
+      actorUserId: user.id,
       serviceId: service.id,
       // Keep the original title snapshot unless the service itself changed.
       serviceTitle: service.id === existing.serviceId ? existing.serviceTitle : service.title,
@@ -146,6 +170,14 @@ export async function editBookingAction(bookingId: unknown, input: unknown): Pro
     });
   }
 
+  await logActivity({
+    workspaceId: workspace.id,
+    actorUserId: user.id,
+    action: "booking.edit",
+    summary: formatBookingCode(updated.bookingNumber, updated.createdAt),
+    targetType: "booking",
+    targetId: updated.id,
+  });
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");
   return { ok: true, message: bn ? "বুকিং আপডেট হয়েছে" : "Booking updated" };

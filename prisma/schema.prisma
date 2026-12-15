@@ -49,8 +49,11 @@ enum WorkspaceStatus {
 
 enum MembershipRole {
   OWNER
+  /// Legacy values, never assigned; treated the same as MODERATOR.
   ADMIN
   AGENT
+  /// Team member with access to the modules in Membership.permissions only
+  MODERATOR
 }
 
 enum ChannelType {
@@ -137,6 +140,12 @@ model User {
   passwordResetTokens PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   memberships       Membership[]
+  sentInvites       MemberInvite[]
+  sentMessages      Message[]   @relation("MessageActor")
+  orderChanges      Order[]     @relation("OrderActor")
+  bookingChanges    Booking[]   @relation("BookingActor")
+  assignedChats     Conversation[] @relation("ConversationAssignee")
+  activityLogs      ActivityLog[]
   creditAdjustments CreditTransaction[]
   pushSubscriptions PushSubscription[]
   topupRequests     CreditTopupRequest[] @relation("TopupRequester")
@@ -215,8 +224,12 @@ model Workspace {
   /// What the AI tells the customer when it hands an order/booking change to the team. Null → built-in text.
   orderChangeHandoffMessage String?
 
-  /// Notification types with sound and system (push) alerts turned off. They still show in the app.
+  /// DEPRECATED: no longer read. Mutes are per member now (Membership.mutedNotifications); copied to owners
+  /// by the 20261215190000_team_members migration. Drop in a later migration.
   mutedNotifications String[] @default([])
+
+  /// Most moderators this workspace may have; null = the platform default (MAX_MODERATORS). Set by a platform admin.
+  maxModerators   Int?
 
   // Platform moderation
   status          WorkspaceStatus @default(ACTIVE)
@@ -232,6 +245,8 @@ model Workspace {
   updatedAt DateTime @updatedAt
 
   memberships        Membership[]
+  memberInvites      MemberInvite[]
+  activityLogs       ActivityLog[]
   channels           Channel[]
   products           Product[]
   conversations      Conversation[]
@@ -300,6 +315,13 @@ model Membership {
   userId      String
   workspaceId String
   role        MembershipRole @default(OWNER)
+  /// Module keys (src/lib/permissions.ts) a MODERATOR may use. Ignored for OWNER, who has every module.
+  permissions String[]       @default([])
+  invitedById String?
+  /// Notification types this member silenced (sound + system push). Moved here from Workspace.
+  mutedNotifications String[] @default([])
+  /// Last time this member opened the dashboard (updated at most every few minutes)
+  lastActiveAt DateTime?
   createdAt   DateTime       @default(now())
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -307,6 +329,26 @@ model Membership {
 
   @@unique([userId, workspaceId])
   @@index([workspaceId])
+}
+
+/// A pending invite to join a workspace as a MODERATOR. Only the SHA-256 hash of the token is stored.
+model MemberInvite {
+  id          String    @id @default(cuid())
+  workspaceId String
+  email       String
+  permissions String[]
+  tokenHash   String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
 }
 
 model Channel {
@@ -372,11 +414,14 @@ model Conversation {
   takeoverReason String?
   aiPausedUntil  DateTime?
   unreadCount    Int       @default(0)
+  /// Team member this chat is assigned to (null = unassigned)
+  assignedToId   String?
   lastMessageAt  DateTime @default(now())
   createdAt      DateTime @default(now())
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  assignedTo User?     @relation("ConversationAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   messages  Message[]
   orders    Order[]
   bookings  Booking[]
@@ -384,6 +429,7 @@ model Conversation {
 
   @@unique([channelId, externalUserId])
   @@index([workspaceId, lastMessageAt])
+  @@index([workspaceId, assignedToId])
   @@index([lastMessageAt])
 }
 
@@ -399,10 +445,13 @@ model Message {
   deliveryStatus String?
   /// Optional structured attachments (product cards, quick replies)
   metadata       Json?
+  /// Team member who sent this AGENT reply (null for AI/customer/system and older replies)
+  actorUserId    String?
   createdAt      DateTime    @default(now())
 
   workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation("MessageActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt])
   @@index([workspaceId, createdAt])
@@ -426,11 +475,14 @@ model Order {
   isTest         Boolean      @default(false)
   seenByHuman    Boolean      @default(true)
   note           String?
+  /// Team member who last changed this order (status or details); null = AI / never changed
+  actorUserId    String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  actor        User?         @relation("OrderActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   items        OrderItem[]
 
   @@unique([workspaceId, orderNumber])
@@ -764,12 +816,15 @@ model Booking {
   status         BookingStatus @default(PENDING)
   isTest         Boolean       @default(false)
   seenByHuman    Boolean       @default(true)
+  /// Team member who last changed this booking (status or details); null = AI / never changed
+  actorUserId    String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   service      Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  actor        User?         @relation("BookingActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, bookingNumber])
   @@index([workspaceId, createdAt])
@@ -817,4 +872,25 @@ model AiTrainingRule {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt])
+}
+
+/// Who did what in a workspace (orders, bookings, settings, team, catalog, channels). Shown to the OWNER.
+model ActivityLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// Null when the actor's account was deleted
+  actorUserId String?
+  /// Dotted action key, e.g. "order.status", "team.invite" (see src/lib/activity.ts)
+  action      String
+  targetType  String?
+  targetId    String?
+  /// Short human-readable description, already in the language of the person who did it
+  summary     String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, actorUserId, createdAt])
 }

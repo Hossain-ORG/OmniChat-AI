@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveWorkspaceIdForUser, getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireModuleApi } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const subscriptionSchema = z.object({
@@ -29,11 +29,9 @@ const subscriptionSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
-  if (!workspaceId) return NextResponse.json({ error: "No workspace" }, { status: 400 });
+  const guard = await requireModuleApi(null);
+  if (guard.denied) return guard.denied;
+  const { user, workspaceId } = guard.ctx;
 
   const json = await req.json().catch(() => null);
   const parsed = subscriptionSchema.safeParse(json);

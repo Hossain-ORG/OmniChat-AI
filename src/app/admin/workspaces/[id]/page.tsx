@@ -14,6 +14,8 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { ChannelBadge, CreditTxBadge, OrderStatusBadge, WorkspaceStatusBadge } from "@/components/shared/status-badges";
 import { WorkspaceHeaderActions } from "@/components/admin/workspace-actions";
+import { ModeratorLimitForm } from "@/components/admin/moderator-limit-form";
+import { moderatorSeatsUsed } from "@/lib/team";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +54,7 @@ export default async function AdminWorkspaceDetailPage({
   });
   if (!workspace) notFound();
 
-  const [products, transactions, txTotal, aiReplies, revenue, usage, lang] = await Promise.all([
+  const [products, transactions, txTotal, aiReplies, revenue, usage, lang, seatsUsed] = await Promise.all([
     prisma.product.findMany({
       where: { workspaceId: workspace.id },
       orderBy: { createdAt: "desc" },
@@ -71,6 +73,7 @@ export default async function AdminWorkspaceDetailPage({
     prisma.order.aggregate({ where: { workspaceId: workspace.id, status: "CONFIRMED" }, _sum: { total: true } }),
     prisma.creditTransaction.aggregate({ where: { workspaceId: workspace.id, type: "USAGE" }, _sum: { amount: true } }),
     getLang(),
+    moderatorSeatsUsed(workspace.id),
   ]);
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
@@ -258,6 +261,7 @@ export default async function AdminWorkspaceDetailPage({
                   <Badge variant="brand">{m.role}</Badge>
                 </div>
               ))}
+              <ModeratorLimitForm workspaceId={workspace.id} current={workspace.maxModerators} used={seatsUsed} lang={lang} />
               {workspace.supportPhone && (
                 <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-xs text-slate-200">
                   <Phone className="h-3.5 w-3.5 text-emerald-400" />

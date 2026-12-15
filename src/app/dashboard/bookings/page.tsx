@@ -1,6 +1,7 @@
+import { canEditModule } from "@/lib/permissions";
 import { CalendarCheck2, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import type { BookingStatus, Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -23,7 +24,8 @@ export default async function BookingsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("bookings");
+  const canEdit = canEditModule(access, "bookings");
   const sp = await searchParams;
   const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
@@ -65,6 +67,7 @@ export default async function BookingsPage({
       orderBy: { createdAt: "desc" },
       take: PAGE_SIZE,
       skip: (page - 1) * PAGE_SIZE,
+      include: { actor: { select: { name: true } } },
     }),
     prisma.booking.count({ where }),
     prisma.booking.count({ where: { workspaceId: workspace.id, isTest: false, status: "PENDING" } }),
@@ -87,7 +90,7 @@ export default async function BookingsPage({
             ? "চ্যাট থেকে AI যেসব সার্ভিস বুকিং নিয়েছে সেগুলো এখান থেকে কনফার্ম ও ম্যানেজ করুন।"
             : "Review and manage service bookings & appointments scheduled through AI chat."
         }
-        actions={<ManualBookingDialog services={services} lang={lang} currency={workspace.currency} />}
+        actions={canEdit ? <ManualBookingDialog services={services} lang={lang} currency={workspace.currency} /> : undefined}
       />
 
       <StatGrid cols={3}>
@@ -163,9 +166,14 @@ export default async function BookingsPage({
                     </TableCell>
                     <TableCell>
                       <BookingStatusBadge status={b.status} lang={lang} />
+                      {b.actor && (
+                        <p className="mt-1 max-w-[140px] truncate text-[11px] text-muted-foreground" title={b.actor.name}>
+                          {lang === "bn" ? `শেষ পরিবর্তন: ${b.actor.name}` : `Last change: ${b.actor.name}`}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <BookingRowActions booking={b} currency={workspace.currency} lang={lang} services={services} />
+                      <BookingRowActions booking={b} currency={workspace.currency} lang={lang} services={services} readOnly={!canEdit} />
                     </TableCell>
                   </TableRow>
                 ))}

@@ -1,4 +1,4 @@
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shared/page-header";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Add service" };
 
 export default async function NewServicePage() {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace }, { lang }] = await Promise.all([requireModule("services", { edit: true }), getI18n()]);
   const bn = lang === "bn";
 
   const categoryRows = await prisma.service.findMany({

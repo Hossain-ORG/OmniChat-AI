@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { generateWorkspaceApiKey } from "@/lib/api-keys";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { getLang } from "@/lib/i18n-server";
@@ -16,7 +17,9 @@ const createKeySchema = z.object({
 export async function createWorkspaceApiKeyAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string; name: string; keyPrefix: string; rawKey: string }>> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("developer"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
 
   if (workspace.businessType === "CONTENT_CREATOR") {
@@ -45,6 +48,7 @@ export async function createWorkspaceApiKeyAction(
   });
 
   revalidatePath("/dashboard/developer-api");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "apikey.create", summary: created.name, targetType: "apikey", targetId: created.id });
   return {
     ok: true,
     message: bn ? "নতুন API Key তৈরি হয়েছে।" : "API key created.",
@@ -53,7 +57,9 @@ export async function createWorkspaceApiKeyAction(
 }
 
 export async function revokeWorkspaceApiKeyAction(id: string): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("developer"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return fail(bn ? "অবৈধ আইডি।" : "Invalid ID.");
@@ -67,5 +73,6 @@ export async function revokeWorkspaceApiKeyAction(id: string): Promise<ActionRes
   }
 
   revalidatePath("/dashboard/developer-api");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "apikey.revoke", summary: parsed.data, targetType: "apikey", targetId: parsed.data });
   return { ok: true, message: bn ? "API Key বাতিল করা হয়েছে।" : "API key revoked." };
 }

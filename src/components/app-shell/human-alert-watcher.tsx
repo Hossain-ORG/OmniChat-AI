@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { localDigits, type Lang } from "@/lib/i18n";
-import { isMutedOnClient, setMutedNotifications } from "@/lib/notification-mute-client";
+import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications } from "@/lib/notification-mute-client";
 
 interface HumanAlert {
   kind?: "human" | "topup";
@@ -58,6 +58,9 @@ interface HumanPollResponse {
   pusher?: { key: string; cluster: string } | null;
   vapidPublicKey?: string | null;
   mutedNotifications?: string[];
+  modules?: string[];
+  role?: string;
+  userId?: string;
   totalUnread: number;
   humanUnreadCount: number;
   bellCount?: number;
@@ -298,6 +301,7 @@ export function HumanAlertWatcher({
     (ann: AnnouncementAlert) => {
       if (seenAnnouncementIdsRef.current.has(ann.id)) return;
       seenAnnouncementIdsRef.current.add(ann.id);
+      if (!clientHasModule("announcements")) return;
       if (!isMutedOnClient("announcements")) playNotificationChime();
       toast.info(bn ? `নতুন ঘোষণা: ${ann.title}` : `New announcement: ${ann.title}`, {
         description: ann.preview,
@@ -375,6 +379,9 @@ export function HumanAlertWatcher({
         const data = (await res.json()) as HumanPollResponse;
         if (!active) return;
         setMutedNotifications(data.mutedNotifications);
+          setAllowedModules(data.modules);
+          setClientRole(data.role);
+          setClientUserId(data.userId);
 
         if (data.workspaceId) setWorkspaceId((prev) => (prev === data.workspaceId ? prev : data.workspaceId!));
         if (data.pusher) {
@@ -454,6 +461,9 @@ export function HumanAlertWatcher({
         .then((data) => {
           if (!data) return;
           setMutedNotifications(data.mutedNotifications);
+          setAllowedModules(data.modules);
+          setClientRole(data.role);
+          setClientUserId(data.userId);
           setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
           setAlerts(data.alerts);
           setHasMore(Boolean(data.hasMore));
@@ -468,9 +478,11 @@ export function HumanAlertWatcher({
     const offWorkspace = subscribeChannel(pusherCfg, workspaceChannel(workspaceId), {
       "human-alert": (payload: HumanAlert) => {
         syncCounts();
+        if (!clientHasModule("inbox")) return;
         triggerAlertRef.current({ ...payload, kind: "human", unread: true });
       },
       "ai-order": (payload: { orderCode?: string; customerName?: string }) => {
+        if (!clientHasModule("orders")) return;
         onAiOrderCreatedRef.current?.();
         if (!isMutedOnClient("orders")) playNotificationChime();
         toast.success(bn ? `নতুন অর্ডার: ${payload.orderCode ?? ""}` : `New order: ${payload.orderCode ?? ""}`, {
@@ -480,6 +492,7 @@ export function HumanAlertWatcher({
         });
       },
       "ai-booking": (payload: { bookingCode?: string; customerName?: string; serviceTitle?: string }) => {
+        if (!clientHasModule("bookings")) return;
         onAiBookingCreatedRef.current?.();
         if (!isMutedOnClient("orders")) playNotificationChime();
         toast.success(bn ? `নতুন বুকিং: ${payload.bookingCode ?? ""}` : `New booking: ${payload.bookingCode ?? ""}`, {
@@ -490,6 +503,7 @@ export function HumanAlertWatcher({
       },
       "comment-hidden": (payload: { authorName?: string | null; preview?: string; reason?: "ABUSIVE" | "SPAM" }) => {
         syncCounts();
+        if (!clientHasModule("comments")) return;
         if (!isMutedOnClient("comments")) playNotificationChime();
         const who = payload.authorName || (bn ? "একজন" : "Someone");
         toast.warning(
@@ -517,6 +531,7 @@ export function HumanAlertWatcher({
         reviewedAt?: string;
       }) => {
         syncCounts();
+        if (!clientHasModule("billing")) return;
         triggerAlertRef.current({
           kind: "topup",
           id: `topup:${payload.requestId}`,
@@ -533,8 +548,41 @@ export function HumanAlertWatcher({
           lastMessageAt: payload.reviewedAt ?? new Date().toISOString(),
         });
       },
+      "chat-assigned": (payload: { conversationId: string; assigneeId: string; customerName?: string; byName?: string }) => {
+        if (payload.assigneeId !== clientUserId() || !clientHasModule("inbox")) return;
+        if (!isMutedOnClient("human")) playNotificationChime();
+        toast.info(
+          bn ? `${payload.byName ?? ""} আপনাকে একটি চ্যাট দিয়েছেন` : `${payload.byName ?? "Someone"} assigned you a chat`,
+          {
+            description: payload.customerName,
+            duration: 8000,
+            action: { label: bn ? "খুলুন" : "Open", onClick: () => router.push(`/dashboard/inbox?c=${payload.conversationId}`) },
+          },
+        );
+      },
+      // Teammate typing: handed to the open chat (TypingIndicator) through a window event.
+      "agent-typing": (payload: { conversationId: string; userId: string; name: string }) => {
+        if (payload.userId === clientUserId()) return;
+        window.dispatchEvent(new CustomEvent("oc-agent-typing", { detail: payload }));
+      },
+      "team-joined": (payload: { memberName?: string }) => {
+        if (!clientIsOwner()) return;
+        if (!isMutedOnClient("team")) playNotificationChime();
+        toast.success(
+          bn ? `${payload.memberName ?? "নতুন মেম্বার"} টিমে যোগ দিয়েছেন` : `${payload.memberName ?? "A new member"} joined your team`,
+          {
+            duration: 8000,
+            action: { label: bn ? "টিম" : "Team", onClick: () => router.push("/dashboard/team") },
+          },
+        );
+        router.refresh();
+      },
       "comment-unreplied": syncCounts,
       "credits-low": (payload: { balance: number; exhausted: boolean }) => {
+        if (!clientHasModule("billing")) {
+          router.refresh();
+          return;
+        }
         if (!isMutedOnClient("credits")) playNotificationChime();
         const title = payload.exhausted
           ? bn

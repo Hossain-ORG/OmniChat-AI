@@ -49,6 +49,7 @@ export function DeveloperApiClient({
   keys,
   syncedProducts,
   syncedServices,
+  readOnly = false,
 }: {
   lang: Lang;
   baseUrl: string;
@@ -58,6 +59,8 @@ export function DeveloperApiClient({
   keys: ApiKeyItem[];
   syncedProducts: number;
   syncedServices: number;
+  /** View-only developer access: no creating or revoking keys. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
@@ -375,10 +378,12 @@ curl_close($ch);`;
                 : "Give this key to your website developer to automatically sync products/services from your site."}
             </CardDescription>
           </div>
-          <Button onClick={() => setCreateOpen(true)} disabled={activeKeys.length >= 5}>
-            <Plus className="h-4 w-4" />
-            {bn ? "নতুন API Key তৈরি করুন" : "Create API Key"}
-          </Button>
+          {!readOnly && (
+            <Button onClick={() => setCreateOpen(true)} disabled={activeKeys.length >= 5}>
+              <Plus className="h-4 w-4" />
+              {bn ? "নতুন API Key তৈরি করুন" : "Create API Key"}
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {keys.length === 0 ? (
@@ -417,7 +422,7 @@ curl_close($ch);`;
                       </span>
                     </div>
                   </div>
-                  {!k.revokedAt && (
+                  {!k.revokedAt && !readOnly && (
                     <Button
                       type="button"
                       variant="ghost"

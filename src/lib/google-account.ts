@@ -15,7 +15,10 @@ export class GoogleSignInError extends Error {
  *  2. existing user with the same verified email → link Google to it
  *  3. brand new user → create User + default Workspace + OWNER membership + free credits
  */
-export async function signInWithGoogleProfile(profile: GoogleUserInfo): Promise<{ user: User; isNew: boolean }> {
+export async function signInWithGoogleProfile(
+  profile: GoogleUserInfo,
+  opts: { inviteEmail?: string | null } = {},
+): Promise<{ user: User; isNew: boolean }> {
   if (!profile.email_verified) throw new GoogleSignInError("email_unverified");
   const email = profile.email.trim().toLowerCase();
 
@@ -44,7 +47,10 @@ export async function signInWithGoogleProfile(profile: GoogleUserInfo): Promise<
     const created = await tx.user.create({
       data: { email, name, googleId: profile.sub, image: profile.picture ?? null, emailVerified: true },
     });
-    await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Store` });
+    // Signing up from a team invite for this email: no own workspace and no free credits.
+    if (opts.inviteEmail?.trim().toLowerCase() !== email) {
+      await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Store` });
+    }
     return created;
   });
   return { user, isNew: true };

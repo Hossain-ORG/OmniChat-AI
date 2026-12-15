@@ -71,7 +71,19 @@ const FIELD_TAB: Record<string, TabKey> = {
   mutedNotifications: "notifications",
 };
 
-export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: Lang }) {
+export function SettingsForm({
+  workspace,
+  lang,
+  canChangeBusinessType = true,
+  readOnly = false,
+}: {
+  workspace: Workspace;
+  lang: Lang;
+  /** View-only settings access: every field is disabled and there is no Save button. */
+  readOnly?: boolean;
+  /** Only the OWNER may change the business type; moderators with settings access see it read-only. */
+  canChangeBusinessType?: boolean;
+}) {
   const bn = lang === "bn";
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("profile");
@@ -203,6 +215,8 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
               {bn ? "নোটিফিকেশন" : "Notifications"}
             </TabsTrigger>
           </TabsList>
+          {/* A disabled fieldset disables every input, switch and button inside it (tabs stay usable). */}
+          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
 
           {/* Tab 1: Business Profile */}
           <TabsContent value="profile" forceMount className="mt-0 data-[state=inactive]:hidden">
@@ -282,6 +296,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                         <FormLabel>{bn ? "প্রোফাইলের ধরন" : "Profile type"}</FormLabel>
                         <Select
                           value={field.value}
+                          disabled={!canChangeBusinessType}
                           onValueChange={(nextVal) => {
                             if (nextVal !== field.value) {
                               setPendingBizType(nextVal as SettingsInput["businessType"]);
@@ -1175,7 +1190,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                   name="mutedNotifications"
                   render={({ field }) => (
                     <div className="space-y-4">
-                      {NOTIFICATION_TYPES.filter((t) => !(isCreator && t === "orders")).map((type) => {
+                      {NOTIFICATION_TYPES.filter((t) => !(isCreator && t === "orders") && (t !== "team" || canChangeBusinessType)).map((type) => {
                         const label = NOTIFICATION_LABELS[type];
                         const muted = field.value.includes(type);
                         return (
@@ -1200,14 +1215,17 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
               </CardContent>
             </Card>
           </TabsContent>
+          </fieldset>
         </Tabs>
 
-        <div className="flex justify-end gap-2">
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-            {bn ? "সেভ করুন" : "Save settings"}
-          </Button>
-        </div>
+        {!readOnly && (
+          <div className="flex justify-end gap-2">
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
+              {bn ? "সেভ করুন" : "Save settings"}
+            </Button>
+          </div>
+        )}
       </form>
 
       <Dialog open={pendingBizType !== null} onOpenChange={(o) => !o && setPendingBizType(null)}>

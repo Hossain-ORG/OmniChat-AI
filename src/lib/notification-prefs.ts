@@ -2,7 +2,7 @@
  * Notification types a merchant can silence. A silenced type still shows in the app (bell, badges,
  * toasts), but plays no sound and sends no system (push) notification. Safe to import from client code.
  */
-export const NOTIFICATION_TYPES = ["human", "orders", "comments", "credits", "topup", "support", "announcements"] as const;
+export const NOTIFICATION_TYPES = ["human", "orders", "comments", "credits", "topup", "support", "announcements", "team"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const NOTIFICATION_LABELS: Record<NotificationType, { bn: string; en: string; bnHint: string; enHint: string }> = {
@@ -41,6 +41,12 @@ export const NOTIFICATION_LABELS: Record<NotificationType, { bn: string; en: str
     en: "Support team replies",
     bnHint: "সাপোর্ট চ্যাটে আমাদের টিম উত্তর দিলে।",
     enHint: "When our team answers you in support chat.",
+  },
+  team: {
+    bn: "টিম (মালিকের জন্য)",
+    en: "Team (owner)",
+    bnHint: "কেউ আপনার ইনভাইট গ্রহণ করে টিমে যোগ দিলে।",
+    enHint: "When someone accepts your invite and joins the team.",
   },
   announcements: {
     bn: "নতুন ঘোষণা",

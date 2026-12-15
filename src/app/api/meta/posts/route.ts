@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getActiveWorkspaceIdForUser, getCurrentUser } from "@/lib/auth";
+import { getApiMember } from "@/lib/auth";
+import { hasModule } from "@/lib/permissions";
 import { fetchChannelPosts } from "@/lib/meta";
 import { prisma } from "@/lib/prisma";
 
@@ -7,15 +8,15 @@ export const dynamic = "force-dynamic";
 
 /** Returns recent Facebook & Instagram posts from connected channels so merchants can pick a post from a dropdown. */
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) {
+  const member = await getApiMember();
+  if (!member) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
-  if (!workspaceId) {
-    return NextResponse.json({ posts: [], hasConnectedMeta: false });
+  // The post picker is used by comments, creator resources and product/service post links.
+  if (!(["comments", "creator", "products", "services"] as const).some((m) => hasModule(member.access, m))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  const { workspaceId } = member;
 
   const channels = await prisma.channel.findMany({
     where: {

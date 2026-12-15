@@ -4,7 +4,8 @@ import type { Prisma } from "@prisma/client";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_ALERTS_CHANNEL, ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@/lib/realtime-channels";
-import type { NotificationType } from "@/lib/notification-prefs";
+import { isNotificationMuted, type NotificationType } from "@/lib/notification-prefs";
+import { canReceiveNotification } from "@/lib/permissions";
 
 let pusherClient: Pusher | null = null;
 /** Server-side Pusher client, or null when Pusher is not configured. */
@@ -51,14 +52,25 @@ interface WebPushPayload {
 
 /**
  * Sends a Web Push to every matching subscription and prunes endpoints the browser has revoked.
- * Skips workspaces that silenced this notification type in Settings → Notifications.
+ * Skips members who lack the module for this type, or who silenced it in their notification settings.
  */
 async function sendWebPush(where: Prisma.PushSubscriptionWhereInput, payload: WebPushPayload, type: NotificationType): Promise<void> {
   if (!ensureWebPush()) return;
   try {
-    const subs = await prisma.pushSubscription.findMany({
-      where: { AND: [where, { workspace: { NOT: { mutedNotifications: { has: type } } } }] },
-      select: { id: true, endpoint: true, p256dh: true, auth: true },
+    const all = await prisma.pushSubscription.findMany({
+      where,
+      select: { id: true, endpoint: true, p256dh: true, auth: true, userId: true, workspaceId: true },
+    });
+    if (all.length === 0) return;
+    // Each member decides for themselves: skip members without the module, or who silenced this type.
+    const members = await prisma.membership.findMany({
+      where: { OR: all.map((s) => ({ userId: s.userId, workspaceId: s.workspaceId })) },
+      select: { userId: true, workspaceId: true, role: true, permissions: true, mutedNotifications: true },
+    });
+    const byKey = new Map(members.map((m) => [`${m.userId}:${m.workspaceId}`, m]));
+    const subs = all.filter((s) => {
+      const m = byKey.get(`${s.userId}:${s.workspaceId}`);
+      return m && canReceiveNotification(m, type) && !isNotificationMuted(m.mutedNotifications, type);
     });
     if (subs.length === 0) return;
     const json = JSON.stringify(payload);
@@ -343,4 +355,61 @@ export async function sendAnnouncementNotification(input: {
       "announcements",
     ),
   ]);
+}
+
+/** Tells the owner that someone accepted their invite (live toast + Web Push; members' push is filtered to owners). */
+export async function sendTeamJoinedNotification(input: { workspaceId: string; memberName: string }): Promise<void> {
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "team-joined", {
+      memberName: input.memberName,
+      createdAt: new Date().toISOString(),
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId },
+      {
+        title: "নতুন টিম মেম্বার",
+        body: `${input.memberName} আপনার ইনভাইট গ্রহণ করে মডারেটর হিসেবে যোগ দিয়েছেন।`,
+        tag: `team-joined-${input.workspaceId}`,
+        url: "/dashboard/team",
+      },
+      "team",
+    ),
+  ]);
+}
+
+/** Tells a team member a chat was assigned to them (live toast for that member + Web Push to them only). */
+export async function sendChatAssignedNotification(input: {
+  workspaceId: string;
+  conversationId: string;
+  assigneeId: string;
+  customerName: string;
+  byName: string;
+}): Promise<void> {
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "chat-assigned", {
+      conversationId: input.conversationId,
+      assigneeId: input.assigneeId,
+      customerName: input.customerName,
+      byName: input.byName,
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId, userId: input.assigneeId },
+      {
+        title: "নতুন চ্যাট আপনাকে দেওয়া হয়েছে",
+        body: `${input.byName} আপনাকে ${input.customerName}-এর চ্যাটটি দিয়েছেন।`,
+        tag: `assigned-${input.conversationId}`,
+        url: `/dashboard/inbox?c=${input.conversationId}`,
+      },
+      "human",
+    ),
+  ]);
+}
+
+/** Live "X is typing a reply" for teammates looking at the same chat. No push, no storage. */
+export async function sendAgentTypingEvent(input: { workspaceId: string; conversationId: string; userId: string; name: string }): Promise<void> {
+  await triggerPusher(workspaceChannel(input.workspaceId), "agent-typing", {
+    conversationId: input.conversationId,
+    userId: input.userId,
+    name: input.name,
+  });
 }

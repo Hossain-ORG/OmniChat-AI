@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { canEditModule } from "@/lib/permissions";
 import { consumeMetaOAuthState, getCurrentUser, setMetaPickPages } from "@/lib/auth";
 import { exchangeMetaCodeForLongLivedToken, fetchMetaManagedPages } from "@/lib/meta";
 import { prisma } from "@/lib/prisma";
@@ -41,9 +42,12 @@ export async function GET(req: NextRequest) {
 
   const membership = await prisma.membership.findUnique({
     where: { userId_workspaceId: { userId: user.id, workspaceId: stateData.workspaceId } },
-    select: { workspaceId: true },
+    select: { workspaceId: true, role: true, permissions: true },
   });
   if (!membership) return toChannels({ error: "no_workspace" });
+  if (!canEditModule(membership, "channels")) {
+    return NextResponse.redirect(new URL("/dashboard/no-access?m=channels", env.appUrl));
+  }
 
   try {
     const longToken = await exchangeMetaCodeForLongLivedToken(parsed.data.code);

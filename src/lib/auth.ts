@@ -1,12 +1,16 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import bcrypt from "bcryptjs";
 import type { MembershipRole, User, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
+import { LANG_COOKIE } from "@/lib/i18n";
+import { fail, type ActionResult } from "@/lib/action-result";
+import { canEditModule, hasModule, isOwnerRole, type MemberAccess, type ModuleKey } from "@/lib/permissions";
 
 const SESSION_COOKIE = "oc_session";
 const WORKSPACE_COOKIE = "oc_workspace";
@@ -298,6 +302,14 @@ export interface WorkspaceContext {
   user: User;
   workspace: Workspace;
   role: MembershipRole;
+  membership: {
+    id: string;
+    role: MembershipRole;
+    permissions: string[];
+    mutedNotifications: string[];
+  };
+  /** Role + module keys, for hasModule() / canAccessPath(). */
+  access: MemberAccess;
 }
 
 /**
@@ -317,8 +329,117 @@ export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
   if (memberships.length === 0) redirect(isSuperAdmin(user) ? "/admin" : "/login?error=no_workspace");
 
   const active = memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0];
-  return { user, workspace: active.workspace, role: active.role };
+  // "Last active" on the team page: at most one write every few minutes, never blocking the page.
+  if (!active.lastActiveAt || Date.now() - active.lastActiveAt.getTime() > LAST_ACTIVE_EVERY_MS) {
+    void prisma.membership
+      .update({ where: { id: active.id }, data: { lastActiveAt: new Date() } })
+      .catch(() => undefined);
+  }
+  const membership = {
+    id: active.id,
+    role: active.role,
+    permissions: active.permissions,
+    mutedNotifications: active.mutedNotifications,
+  };
+  return {
+    user,
+    workspace: active.workspace,
+    role: active.role,
+    membership,
+    access: { role: active.role, permissions: active.permissions },
+  };
 });
+
+// ---------------------------------------------------------------------------
+// Team permissions (see src/lib/permissions.ts and docs/next-module-team-moderators.md)
+// ---------------------------------------------------------------------------
+
+const LAST_ACTIVE_EVERY_MS = 5 * 60_000;
+const NO_ACCESS_BN = "অনুমতি নেই";
+const NO_ACCESS_EN = "You don't have access to this.";
+
+async function noAccessMessage(): Promise<string> {
+  const store = await cookies();
+  return store.get(LANG_COOKIE)?.value === "en" ? NO_ACCESS_EN : NO_ACCESS_BN;
+}
+
+/** Pages: the active workspace, or a redirect to the "no access" page when the member lacks `key`. */
+export async function requireModule(key: ModuleKey, opts: { edit?: boolean } = {}): Promise<WorkspaceContext> {
+  const ctx = await requireWorkspace();
+  if (!hasModule(ctx.access, key)) redirect(`/dashboard/no-access?m=${key}`);
+  // Pages that only exist to change things (new / edit / top-up) need full access.
+  if (opts.edit && !canEditModule(ctx.access, key)) redirect(`/dashboard/no-access?m=${key}&v=1`);
+  return ctx;
+}
+
+/** Pages: the active workspace, or a redirect to the "no access" page for anyone but the OWNER. */
+export async function requireOwner(): Promise<WorkspaceContext> {
+  const ctx = await requireWorkspace();
+  if (!isOwnerRole(ctx.role)) redirect("/dashboard/no-access?m=owner");
+  return ctx;
+}
+
+type ActionGuard = { ctx: WorkspaceContext; denied: null } | { ctx: null; denied: ActionResult<never> };
+
+/**
+ * Server actions: `const guard = await requireModuleAction("orders"); if (guard.denied) return guard.denied;`
+ * Needs full access by default (actions change things); pass `{ view: true }` for read-only actions.
+ */
+export async function requireModuleAction(key: ModuleKey, opts: { view?: boolean } = {}): Promise<ActionGuard> {
+  const ctx = await requireWorkspace();
+  if (opts.view ? hasModule(ctx.access, key) : canEditModule(ctx.access, key)) return { ctx, denied: null };
+  return { ctx: null, denied: fail(await noAccessMessage()) };
+}
+
+/** Server actions that only the OWNER may run (team, deleting the workspace, business type). */
+export async function requireOwnerAction(): Promise<ActionGuard> {
+  const ctx = await requireWorkspace();
+  if (isOwnerRole(ctx.role)) return { ctx, denied: null };
+  return { ctx: null, denied: fail(await noAccessMessage()) };
+}
+
+export interface ApiMemberContext {
+  user: User;
+  workspaceId: string;
+  access: MemberAccess;
+  mutedNotifications: string[];
+}
+
+/** API routes: the signed-in user's active membership, or null (no session / no workspace). */
+export async function getApiMember(): Promise<ApiMemberContext | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const store = await cookies();
+  const preferredId = store.get(WORKSPACE_COOKIE)?.value;
+  const memberships = await prisma.membership.findMany({
+    where: { userId: user.id },
+    select: { workspaceId: true, role: true, permissions: true, mutedNotifications: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (memberships.length === 0) return null;
+  const m = memberships.find((x) => x.workspaceId === preferredId) ?? memberships[0];
+  return {
+    user,
+    workspaceId: m.workspaceId,
+    access: { role: m.role, permissions: m.permissions },
+    mutedNotifications: m.mutedNotifications,
+  };
+}
+
+type ApiGuard = { ctx: ApiMemberContext; denied: null } | { ctx: null; denied: NextResponse };
+
+/**
+ * API routes: 401 without a session or workspace, 403 without the module (null = any member).
+ * View access is enough by default (GET); pass `{ edit: true }` for routes that change data.
+ */
+export async function requireModuleApi(key: ModuleKey | null, opts: { edit?: boolean } = {}): Promise<ApiGuard> {
+  const ctx = await getApiMember();
+  if (!ctx) return { ctx: null, denied: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if (key && !(opts.edit ? canEditModule(ctx.access, key) : hasModule(ctx.access, key))) {
+    return { ctx: null, denied: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { ctx, denied: null };
+}
 
 /** Guard for /admin pages: redirects non-admins away. */
 export const requireSuperAdmin = cache(async (): Promise<User> => {
@@ -331,4 +452,29 @@ export const requireSuperAdmin = cache(async (): Promise<User> => {
 export async function getSuperAdminOrNull(): Promise<User | null> {
   const user = await getCurrentUser();
   return isSuperAdmin(user) ? user : null;
+}
+
+// ---------------------------------------------------------------------------
+// Pending team invite: carried (signed) through login, sign-up and Google sign-in
+// ---------------------------------------------------------------------------
+
+const INVITE_COOKIE = "oc_invite";
+const INVITE_COOKIE_SECONDS = 60 * 60 * 24;
+
+export async function setPendingInvite(token: string): Promise<void> {
+  const store = await cookies();
+  store.set(INVITE_COOKIE, encodeSigned({ t: token, exp: Date.now() + INVITE_COOKIE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: INVITE_COOKIE_SECONDS,
+  });
+}
+
+export async function readPendingInvite(): Promise<string | null> {
+  const store = await cookies();
+  return decodeSigned<{ t: string; exp: number }>(store.get(INVITE_COOKIE)?.value)?.t ?? null;
+}
+
+export async function clearPendingInvite(): Promise<void> {
+  const store = await cookies();
+  store.delete(INVITE_COOKIE);
 }

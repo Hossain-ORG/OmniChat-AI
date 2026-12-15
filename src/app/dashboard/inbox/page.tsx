@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
@@ -16,6 +16,8 @@ import { UrlFilters } from "@/components/shared/url-filters";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
 import { ReplyBox } from "@/components/merchant/reply-box";
 import { TakeoverSwitch } from "@/components/merchant/takeover-switch";
+import { AssignChatSelect } from "@/components/team/assign-chat-select";
+import { canEditModule } from "@/lib/permissions";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
 import { InboxOptimisticProvider } from "@/components/merchant/inbox-optimistic-context";
 import { InboxThread } from "@/components/merchant/inbox-thread";
@@ -37,10 +39,23 @@ const AVATAR_TONE: Record<ChannelType, string> = {
 const INITIAL_THREAD_LIMIT = 20;
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace, user, access }, { lang }] = await Promise.all([requireModule("inbox"), getI18n()]);
+  const canReply = canEditModule(access, "inbox");
+  const canEditOrders = canEditModule(access, "orders");
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
-  const { c, q, channel: channelFilter, state: stateFilter } = merchantInboxFilterSchema.parse(await searchParams);
+  const { c, q, channel: channelFilter, state: stateFilter, assigned: assignedFilter } = merchantInboxFilterSchema.parse(await searchParams);
+  // Team members who can take chats (owner + moderators with the inbox module).
+  const inboxMembers = (
+    await prisma.membership.findMany({
+      where: { workspaceId: workspace.id },
+      orderBy: { createdAt: "asc" },
+      select: { role: true, permissions: true, user: { select: { id: true, name: true } } },
+    })
+  )
+    .filter((m) => canEditModule(m, "inbox"))
+    .map((m) => m.user);
+  const hasTeam = inboxMembers.length > 1;
 
   const now = new Date();
   const notSandbox: Prisma.ConversationWhereInput = { NOT: { externalUserId: { startsWith: "sandbox_" } } };
@@ -50,6 +65,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const where: Prisma.ConversationWhereInput = {
     workspaceId: workspace.id,
     ...channelWhere,
+    ...(assignedFilter === "ME" ? { assignedToId: user.id } : assignedFilter === "NONE" ? { assignedToId: null } : {}),
     ...(stateFilter === "UNREAD"
       ? { unreadCount: { gt: 0 } }
       : stateFilter === "HUMAN"
@@ -84,6 +100,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       include: {
         channel: { select: { type: true, name: true, accessToken: true, externalId: true } },
         messages: { where: { role: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1 },
+        assignedTo: { select: { id: true, name: true } },
       },
     }),
     prisma.conversation.count({ where: { workspaceId: workspace.id, ...notSandbox } }),
@@ -113,6 +130,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         where: { conversationId: selected.id },
         orderBy: { createdAt: "desc" },
         take: INITIAL_THREAD_LIMIT + 1,
+        include: { actor: { select: { name: true } } },
       })
     : [];
   const hasMoreOlder = rawThread.length > INITIAL_THREAD_LIMIT;
@@ -126,6 +144,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       metadata: m.metadata,
       createdAt: m.createdAt.toISOString(),
       createdAtText: formatDateTime(m.createdAt),
+      actorName: m.actorUserId && m.actorUserId !== user.id ? (m.actor?.name ?? null) : null,
     }));
 
   const needsProfileRefresh = (conv: {
@@ -193,11 +212,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     await prisma.conversation.update({ where: { id: selected.id }, data: { unreadCount: 0 } });
   }
 
-  const tabHref = (next: { channel?: string; state?: string }) => {
+  const tabHref = (next: { channel?: string; state?: string; assigned?: string | null }) => {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (next.channel) params.set("channel", next.channel);
     if (next.state) params.set("state", next.state);
+    const assigned = next.assigned === undefined ? assignedFilter : next.assigned;
+    if (assigned) params.set("assigned", assigned);
     const qs = params.toString();
     return qs ? `/dashboard/inbox?${qs}` : "/dashboard/inbox";
   };
@@ -221,6 +242,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       ...(q ? { q } : {}),
       ...(channelFilter ? { channel: channelFilter } : {}),
       ...(stateFilter ? { state: stateFilter } : {}),
+      ...(assignedFilter ? { assigned: assignedFilter } : {}),
       c: id,
     })}`;
   const displayName = (conv: { customerName: string | null; externalUserId: string }) =>
@@ -301,6 +323,28 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             )}
           >
             <div className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] p-2">
+              {hasTeam && (
+                <div className="mb-1.5 flex items-center gap-1">
+                  {([
+                    { key: null, label: bn ? "সব চ্যাট" : "All chats" },
+                    { key: "ME", label: bn ? "আমার" : "Mine" },
+                    { key: "NONE", label: bn ? "অ্যাসাইন হয়নি" : "Unassigned" },
+                  ] as const).map((t) => (
+                    <Link
+                      key={t.label}
+                      href={tabHref({ channel: channelFilter, state: stateFilter, assigned: t.key })}
+                      className={cn(
+                        "flex-1 whitespace-nowrap rounded-lg px-2 py-1 text-center text-[11px] font-medium transition-all",
+                        (assignedFilter ?? null) === t.key
+                          ? "bg-white/[0.1] text-white"
+                          : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
+                      )}
+                    >
+                      {t.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
               <div className="flex items-center justify-between gap-1">
                 {stateTabs.map((tab) => {
                   const active = (stateFilter ?? undefined) === tab.key;
@@ -356,6 +400,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <ChannelBadge type={conv.channel.type} />
                           {conv.humanTakeover && <Badge variant="warning">{bn ? "হিউম্যান" : "Human"}</Badge>}
+                          {hasTeam && conv.assignedTo && (
+                            <Badge variant="info" className="max-w-[7.5rem] truncate">
+                              {conv.assignedTo.id === user.id ? (bn ? "আমার" : "Mine") : conv.assignedTo.name}
+                            </Badge>
+                          )}
                           {conv.unreadCount > 0 && (
                             <Badge variant="default">
                               {localDigits(conv.unreadCount, lang)} {bn ? "নতুন" : "new"}
@@ -398,10 +447,20 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     </p>
                   </div>
                 </div>
+                {hasTeam && canReply && (
+                  <AssignChatSelect
+                    conversationId={selected.id}
+                    assigneeId={selected.assignedToId}
+                    members={inboxMembers}
+                    currentUserId={user.id}
+                    lang={lang}
+                  />
+                )}
                 <TakeoverSwitch
                   conversationId={selected.id}
                   enabled={selected.humanTakeover || Boolean(selected.aiPausedUntil && selected.aiPausedUntil > new Date())}
                   lang={lang}
+                  readOnly={!canReply}
                 />
               </div>
 
@@ -413,7 +472,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                   lang={lang}
                 />
 
-                <ReplyBox key={selected.id} conversationId={selected.id} lang={lang} />
+                {canReply ? (
+                  <ReplyBox key={selected.id} conversationId={selected.id} lang={lang} />
+                ) : (
+                  <p className="border-t border-white/[0.06] px-4 py-3 text-center text-xs text-muted-foreground">
+                    {bn ? "আপনার শুধু দেখার অনুমতি আছে, তাই রিপ্লাই দেওয়া যাবে না।" : "You have view-only access, so you can't reply."}
+                  </p>
+                )}
               </InboxOptimisticProvider>
             </Card>
           ) : (
@@ -444,7 +509,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     <li key={o.id} className="rounded-xl border p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">{formatOrderCode(o.orderNumber, o.createdAt)}</span>
-                        <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} />
+                        {canEditOrders ? <OrderStatusSelect orderId={o.id} status={o.status} lang={lang} /> : <OrderStatusBadge status={o.status} />}
                       </div>
                       <p className="mt-2 font-medium">{o.customerName}</p>
                       <p className="flex items-center gap-1 text-xs text-muted-foreground">

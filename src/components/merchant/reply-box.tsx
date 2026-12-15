@@ -14,7 +14,8 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { useInboxOptimistic } from "@/components/merchant/inbox-optimistic-context";
 import type { Lang } from "@/lib/i18n";
 import { agentReplySchema, type AgentReplyInput } from "@/lib/validations/inbox";
-import { sendAgentReplyAction } from "@/server/actions/inbox";
+import { agentTypingAction, sendAgentReplyAction } from "@/server/actions/inbox";
+import { TypingIndicator } from "@/components/team/typing-indicator";
 
 const ENABLE_VOICE_RECORDING = false;
 
@@ -48,6 +49,14 @@ export function ReplyBox({ conversationId, lang = "en" }: { conversationId: stri
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
+  // Tell teammates we're typing, at most every 3 s.
+  const lastTypingPing = useRef(0);
+  const pingTyping = () => {
+    const now = Date.now();
+    if (now - lastTypingPing.current < 3000) return;
+    lastTypingPing.current = now;
+    void agentTypingAction({ conversationId }).catch(() => undefined);
+  };
   const emojiWrapRef = useRef<HTMLDivElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordChunksRef = useRef<Blob[]>([]);
@@ -222,6 +231,7 @@ export function ReplyBox({ conversationId, lang = "en" }: { conversationId: stri
   return (
     <Form {...form}>
       <form onSubmit={onSubmit} className="relative border-t bg-card p-3" noValidate>
+        <TypingIndicator conversationId={conversationId} lang={lang} />
         {(imageUrls.length > 0 || audioUrls.length > 0) && (
           <div className="mb-2.5 flex flex-wrap items-center gap-2">
             {imageUrls.map((url, idx) => (
@@ -376,6 +386,10 @@ export function ReplyBox({ conversationId, lang = "en" }: { conversationId: stri
                           : "Reply as merchant… (sending pauses the AI)"
                     }
                     {...field}
+                    onChange={(e) => {
+                      field.onChange(e);
+                      if (e.target.value.trim()) pingTyping();
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();

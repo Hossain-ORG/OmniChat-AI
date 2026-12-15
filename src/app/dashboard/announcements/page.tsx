@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { AnnouncementsFeed } from "@/components/merchant/announcements-feed";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Announcements" };
 
 export default async function DashboardAnnouncementsPage() {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [{ workspace }, lang] = await Promise.all([requireModule("announcements"), getLang()]);
   const bn = lang === "bn";
 
   const rows = await prisma.announcement.findMany({

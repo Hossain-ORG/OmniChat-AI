@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { getActiveWorkspaceIdForUser, getCurrentUser } from "@/lib/auth";
+import { requireModuleApi } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/utils";
 
@@ -13,11 +13,9 @@ const querySchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const workspaceId = await getActiveWorkspaceIdForUser(user.id);
-  if (!workspaceId) return NextResponse.json({ error: "No active workspace" }, { status: 403 });
+  const guard = await requireModuleApi("inbox");
+  if (guard.denied) return guard.denied;
+  const { workspaceId, user } = guard.ctx;
 
   const parsed = querySchema.safeParse(Object.fromEntries(req.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Invalid query" }, { status: 400 });
@@ -33,6 +31,7 @@ export async function GET(req: NextRequest) {
     where: { conversationId, createdAt: { lt: new Date(before) } },
     orderBy: { createdAt: "desc" },
     take: limit + 1,
+    include: { actor: { select: { name: true } } },
   });
 
   const hasMore = rows.length > limit;
@@ -43,6 +42,7 @@ export async function GET(req: NextRequest) {
     metadata: m.metadata,
     createdAt: m.createdAt.toISOString(),
     createdAtText: formatDateTime(m.createdAt),
+    actorName: m.actorUserId && m.actorUserId !== user.id ? (m.actor?.name ?? null) : null,
   }));
 
   return NextResponse.json({ messages: page, hasMore });

@@ -1,6 +1,7 @@
+import { canEditModule } from "@/lib/permissions";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { getI18n } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Developer API" };
 
 export default async function DeveloperApiPage() {
-  const [{ workspace }, { lang }, hdrs] = await Promise.all([requireWorkspace(), getI18n(), headers()]);
+  const [{ workspace, access }, { lang }, hdrs] = await Promise.all([requireModule("developer"), getI18n(), headers()]);
   if (workspace.businessType === "CONTENT_CREATOR") {
     redirect("/dashboard");
   }
@@ -52,6 +53,7 @@ export default async function DeveloperApiPage() {
       />
 
       <DeveloperApiClient
+        readOnly={!canEditModule(access, "developer")}
         lang={lang}
         baseUrl={baseUrl}
         publicKey={workspace.publicKey}

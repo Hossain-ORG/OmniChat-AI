@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentUser, homePathFor } from "@/lib/auth";
+import { getCurrentUser, homePathFor, readPendingInvite } from "@/lib/auth";
+import { findInviteByToken, inviteState } from "@/lib/team";
 import { env } from "@/lib/env";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { RegisterForm } from "@/components/auth/register-form";
@@ -15,6 +16,28 @@ export default async function RegisterPage() {
   if (user) {
     const home = await homePathFor(user);
     if (home) redirect(home);
+  }
+  // Came from a team invite: join that business, no own business and no free credits.
+  const inviteToken = await readPendingInvite();
+  const found = inviteToken ? await findInviteByToken(inviteToken) : null;
+  const invite = found && inviteState(found) === "valid" ? found : null;
+  if (invite) {
+    return (
+      <AuthLayout
+        title="টিমে যোগ দিতে অ্যাকাউন্ট খুলুন"
+        subtitle={`${invite.workspace.name}-এর মডারেটর হিসেবে যোগ দিচ্ছেন। ইনভাইটের ইমেইল দিয়েই অ্যাকাউন্ট খুলতে হবে, আর ইমেইল কনফার্ম করলে তবেই টিমে যোগ হবেন।`}
+        footer={
+          <>
+            আগেই অ্যাকাউন্ট আছে?{" "}
+            <Link href="/login" className="font-medium text-primary hover:underline">
+              লগইন করুন
+            </Link>
+          </>
+        }
+      >
+        <RegisterForm inviteEmail={invite.email} />
+      </AuthLayout>
+    );
   }
 
   return (

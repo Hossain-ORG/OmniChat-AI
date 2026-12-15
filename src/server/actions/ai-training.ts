@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { getOwnerStyleExamples, type OwnerStyleExample } from "@/lib/owner-style";
@@ -39,7 +39,9 @@ function revalidate() {
 
 /** Rules taught from the test chat, newest first. */
 export async function listAiTrainingRulesAction(): Promise<ActionResult<{ rules: TrainingRuleView[] }>> {
-  const { workspace } = await requireWorkspace();
+  const guard = await requireModuleAction("inbox", { view: true });
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const rules = await prisma.aiTrainingRule.findMany({
     where: { workspaceId: workspace.id },
     orderBy: { createdAt: "desc" },
@@ -48,7 +50,9 @@ export async function listAiTrainingRulesAction(): Promise<ActionResult<{ rules:
 }
 
 export async function addAiTrainingRuleAction(input: unknown): Promise<ActionResult<{ rule: TrainingRuleView }>> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("inbox"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(
     z.object({ rule: ruleText(bn), customerQuestion: z.string().trim().max(300).optional() }),
@@ -73,7 +77,9 @@ export async function addAiTrainingRuleAction(input: unknown): Promise<ActionRes
 }
 
 export async function updateAiTrainingRuleAction(input: unknown): Promise<ActionResult<{ rule: TrainingRuleView }>> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("inbox"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(z.object({ id: idSchema, rule: ruleText(bn) }), input);
   if (!v.success) return v.result;
@@ -89,7 +95,9 @@ export async function updateAiTrainingRuleAction(input: unknown): Promise<Action
 }
 
 export async function deleteAiTrainingRuleAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("inbox"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(z.object({ id: idSchema }), input);
   if (!v.success) return v.result;
@@ -102,7 +110,9 @@ export async function deleteAiTrainingRuleAction(input: unknown): Promise<Action
 
 /** The owner-reply examples the AI is currently learning tone from (already redacted). */
 export async function getOwnerStyleExamplesAction(): Promise<ActionResult<{ examples: OwnerStyleExample[] }>> {
-  const { workspace } = await requireWorkspace();
+  const guard = await requireModuleAction("inbox", { view: true });
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const examples = await getOwnerStyleExamples(workspace.id);
   return { ok: true, message: "", data: { examples } };
 }

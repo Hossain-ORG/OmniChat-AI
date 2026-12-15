@@ -55,6 +55,11 @@ export const registerSchema = z.object({
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+/** Sign-up from a team invite: no business is created, so no business name is asked. */
+export const inviteRegisterSchema = registerSchema.extend({
+  businessName: z.string().trim().max(80),
+});
+
 /** Query string Google sends to the OAuth callback. */
 export const googleCallbackQuerySchema = z.union([
   z.object({ code: z.string().min(1).max(2048), state: z.string().min(16).max(256) }),

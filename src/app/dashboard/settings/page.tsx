@@ -1,4 +1,5 @@
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
+import { canEditModule } from "@/lib/permissions";
 import { getI18n } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsForm } from "@/components/merchant/settings-form";
@@ -6,7 +7,7 @@ import { SettingsForm } from "@/components/merchant/settings-form";
 export const metadata = { title: "Business settings" };
 
 export default async function SettingsPage() {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace, membership, role, access }, { lang }] = await Promise.all([requireModule("settings"), getI18n()]);
   const bn = lang === "bn";
   const isCreator = workspace.businessType === "CONTENT_CREATOR";
 
@@ -25,7 +26,13 @@ export default async function SettingsPage() {
               : "This profile and these rules are exactly what the AI uses when talking to your customers."
         }
       />
-      <SettingsForm workspace={workspace} lang={lang} />
+      {/* Notification mutes are per member, so the form shows this member's own choices. */}
+      <SettingsForm
+        workspace={{ ...workspace, mutedNotifications: membership.mutedNotifications }}
+        lang={lang}
+        canChangeBusinessType={role === "OWNER"}
+        readOnly={!canEditModule(access, "settings")}
+      />
     </div>
   );
 }

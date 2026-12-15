@@ -1,8 +1,9 @@
+import { canEditModule } from "@/lib/permissions";
 import Link from "next/link";
 import { after } from "next/server";
 import { CheckCircle2, CircleSlash, Clock, EyeOff, MessageSquareText, TriangleAlert, XCircle } from "lucide-react";
 import type { CommentReplyStatus, Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendWorkspaceCommentNotification } from "@/lib/notifications";
 import { getI18n } from "@/lib/i18n-server";
@@ -62,7 +63,8 @@ function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang
 }
 
 export default async function CommentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
+  const [{ workspace, access }, { lang }] = await Promise.all([requireModule("comments"), getI18n()]);
+  const canEdit = canEditModule(access, "comments");
   const seen = await prisma.comment.updateMany({
     where: { workspaceId: workspace.id, seenByHuman: false },
     data: { seenByHuman: true },
@@ -213,6 +215,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
                   </TableCell>
                   <TableCell className="text-right">
                     <CommentViewButton
+                      readOnly={!canEdit}
                       comment={{
                         id: c.id,
                         authorName: c.authorName,

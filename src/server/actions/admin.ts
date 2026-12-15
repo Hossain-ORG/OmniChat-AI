@@ -8,7 +8,8 @@ import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { localDigits } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { formatNumber } from "@/lib/utils";
-import { creditAdjustmentSchema, workspaceStatusSchema } from "@/lib/validations/admin";
+import { creditAdjustmentSchema, moderatorLimitSchema, workspaceStatusSchema } from "@/lib/validations/admin";
+import { MAX_MODERATORS } from "@/lib/permissions";
 
 const FORBIDDEN = "You don't have permission to do that.";
 
@@ -81,5 +82,27 @@ export async function setWorkspaceStatusAction(input: unknown): Promise<ActionRe
     message: bn
       ? `${workspace.name} ${status === "SUSPENDED" ? "সাসপেন্ড করা হয়েছে" : "পুনরায় সক্রিয় করা হয়েছে"}`
       : `${workspace.name} ${status === "SUSPENDED" ? "suspended" : "re-activated"}`,
+  };
+}
+
+/** Super-admin: change how many moderators one workspace may have (null = back to the default). */
+export async function setModeratorLimitAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(moderatorLimitSchema, input);
+  if (!v.success) return v.result;
+  const { workspaceId, maxModerators } = v.data;
+
+  const updated = await prisma.workspace
+    .update({ where: { id: workspaceId }, data: { maxModerators }, select: { id: true } })
+    .catch(() => null);
+  if (!updated) return fail(bn ? "ওয়ার্কস্পেস পাওয়া যায়নি" : "Workspace not found");
+  console.info(`[admin] ${admin.email} set workspace ${workspaceId} maxModerators → ${maxModerators ?? "default"}`);
+  revalidatePath(`/admin/workspaces/${workspaceId}`);
+  const effective = maxModerators ?? MAX_MODERATORS;
+  return {
+    ok: true,
+    message: bn ? `মডারেটর সীমা এখন ${localDigits(effective, lang)} জন` : `Moderator limit is now ${effective}`,
   };
 }

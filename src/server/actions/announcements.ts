@@ -3,7 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireSuperAdmin, requireWorkspace } from "@/lib/auth";
+import { requireModuleAction, requireSuperAdmin } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { sendAnnouncementNotification } from "@/lib/notifications";
@@ -121,7 +121,9 @@ export async function deleteAnnouncementAction(input: unknown): Promise<ActionRe
 }
 
 export async function markAnnouncementsReadAction(): Promise<ActionResult> {
-  const { workspace } = await requireWorkspace();
+  const guard = await requireModuleAction("announcements");
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
   const unread = await prisma.announcement.findMany({
     where: {
       isPublished: true,

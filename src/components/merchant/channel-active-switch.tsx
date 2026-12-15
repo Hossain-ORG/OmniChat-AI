@@ -16,11 +16,13 @@ export function ChannelActiveSwitch({
   name,
   isActive,
   lang = "en",
+  readOnly = false,
 }: {
   id: string;
   name: string;
   isActive: boolean;
   lang?: Lang;
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const [checked, setChecked] = useState(isActive);
@@ -53,7 +55,7 @@ export function ChannelActiveSwitch({
       <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
         <Switch
           checked={checked}
-          disabled={pending}
+          disabled={pending || readOnly}
           aria-label={`Toggle ${name}`}
           onCheckedChange={(next) => setConfirmNext(next)}
         />

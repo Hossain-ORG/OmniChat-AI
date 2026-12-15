@@ -16,6 +16,8 @@ export interface ThreadMessageItem {
   metadata: unknown;
   createdAt: string;
   createdAtText: string;
+  /** Team member who sent this AGENT reply, when it was someone other than the viewer. */
+  actorName?: string | null;
 }
 
 export function InboxThread({
@@ -302,7 +304,7 @@ export function InboxThread({
                 </a>
               )}
               <p className={cn("mt-1.5 text-[10px]", m.role === "CUSTOMER" ? "text-muted-foreground" : "text-white/70")}>
-                {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (bn ? "আপনি" : "You") : bn ? "কাস্টমার" : "Customer"} ·{" "}
+                {m.role === "AI" ? (bn ? "AI অ্যাসিস্ট্যান্ট" : "AI assistant") : m.role === "AGENT" ? (m.actorName ?? (bn ? "আপনি" : "You")) : bn ? "কাস্টমার" : "Customer"} ·{" "}
                 {m.createdAtText}
               </p>
             </div>

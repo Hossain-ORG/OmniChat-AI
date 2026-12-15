@@ -1,6 +1,10 @@
-import { KeyRound, UserRound } from "lucide-react";
+import { BellRing, KeyRound, UserRound } from "lucide-react";
 import { requireWorkspace } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n-server";
+import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
+import { canReceiveNotification } from "@/lib/permissions";
+import { MyNotificationsForm } from "@/components/team/my-notifications-form";
+import { LeaveTeamButton } from "@/components/team/leave-team-button";
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordForm, ProfileForm } from "@/components/merchant/account-forms";
 import { ProfileAvatarEditor } from "@/components/merchant/profile-avatar-editor";
@@ -9,7 +13,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 export const metadata = { title: "Account" };
 
 export default async function AccountPage() {
-  const { user, workspace } = await requireWorkspace();
+  const { user, workspace, membership, access } = await requireWorkspace();
+  const bn = (await getI18n()).lang === "bn";
+  const isCreator = workspace.businessType === "CONTENT_CREATOR";
+  const notificationTypes = NOTIFICATION_TYPES.filter(
+    (t) => canReceiveNotification(access, t) && !(isCreator && t === "orders"),
+  );
   const { lang, t } = await getI18n();
   const a = t.account;
 
@@ -49,6 +58,34 @@ export default async function AccountPage() {
             <PasswordForm lang={lang} hasPassword={!!user.passwordHash} />
           </CardContent>
         </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BellRing className="h-4 w-4 text-[#22d3a6]" /> {bn ? "আমার নোটিফিকেশন" : "My notifications"}
+            </CardTitle>
+            <CardDescription>
+              {bn
+                ? `${workspace.name}-এ কোন নোটিফিকেশনে আপনি সাউন্ড আর সিস্টেম নোটিফিকেশন পাবেন। এটা শুধু আপনার জন্য, টিমের অন্যদের বদলাবে না।`
+                : `Which notifications in ${workspace.name} play a sound and show a system alert for you. This is just for you, not the rest of the team.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MyNotificationsForm lang={lang} types={notificationTypes} muted={membership.mutedNotifications} />
+          </CardContent>
+        </Card>
+        {access.role !== "OWNER" && (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>{bn ? "টিম" : "Team"}</CardTitle>
+              <CardDescription>
+                {bn ? `আপনি ${workspace.name}-এর মডারেটর।` : `You are a moderator of ${workspace.name}.`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <LeaveTeamButton workspaceId={workspace.id} workspaceName={workspace.name} lang={lang} />
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

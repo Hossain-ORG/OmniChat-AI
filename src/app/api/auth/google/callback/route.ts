@@ -1,6 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
-import { consumeOAuthState, createSession, findSuspendedWorkspaceId, homePathFor, setActiveWorkspace, setSuspendedNotice } from "@/lib/auth";
+import {
+  consumeOAuthState,
+  createSession,
+  findSuspendedWorkspaceId,
+  homePathFor,
+  clearPendingInvite,
+  readPendingInvite,
+  setActiveWorkspace,
+  setSuspendedNotice,
+} from "@/lib/auth";
+import { findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
+import { joinPendingInviteForEmail, joinWorkspaceByInvite } from "@/lib/team-join";
 import { fetchGoogleProfile } from "@/lib/google-oauth";
 import { GoogleSignInError, signInWithGoogleProfile } from "@/lib/google-account";
 import { prisma } from "@/lib/prisma";
@@ -23,7 +34,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const profile = await fetchGoogleProfile(parsed.data.code, verifier);
-    const { user } = await signInWithGoogleProfile(profile);
+    const inviteToken = await readPendingInvite();
+    const invite = inviteToken ? await findInviteByToken(inviteToken) : null;
+    const validInvite = invite && inviteState(invite) === "valid" ? invite : null;
+    // Only an invite they actually opened (the cookie) counts. A pending invite that merely exists for
+    // this email does not: it may have been sent by mistake, and they may be here for their own business.
+    const { user, isNew } = await signInWithGoogleProfile(profile, { inviteEmail: validInvite?.email });
     const suspendedWorkspaceId = await findSuspendedWorkspaceId(user);
     if (suspendedWorkspaceId) {
       await setSuspendedNotice(suspendedWorkspaceId);
@@ -33,7 +49,31 @@ export async function GET(req: NextRequest) {
 
     const membership = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
     if (membership) await setActiveWorkspace(membership.workspaceId);
+    else if (!validInvite && !isNew) {
+      // An existing account with no business is one that signed up from an invite and never confirmed
+      // the email. Google proves the email now, so finish that join.
+      const joined = await joinPendingInviteForEmail(user);
+      if (joined) {
+        await setActiveWorkspace(joined);
+        return NextResponse.redirect(new URL("/dashboard", env.appUrl));
+      }
+    }
 
+    // Google has already verified this email, so an invite for it is accepted right away.
+    if (validInvite && normalizeEmail(validInvite.email) === normalizeEmail(user.email)) {
+      const already = await prisma.membership.findUnique({
+        where: { userId_workspaceId: { userId: user.id, workspaceId: validInvite.workspaceId } },
+        select: { id: true },
+      });
+      const joined = already ? { ok: true as const } : await joinWorkspaceByInvite(validInvite.id, user);
+      if (joined.ok) {
+        await clearPendingInvite();
+        await setActiveWorkspace(validInvite.workspaceId);
+        return NextResponse.redirect(new URL("/dashboard", env.appUrl));
+      }
+    }
+    // Wrong Google account, or the invite failed (full / no longer valid): the invite page explains.
+    if (inviteToken) return NextResponse.redirect(new URL(`/invite/${encodeURIComponent(inviteToken)}`, env.appUrl));
     const home = await homePathFor(user);
     return home ? NextResponse.redirect(new URL(home, env.appUrl)) : toLogin("no_workspace");
   } catch (error) {

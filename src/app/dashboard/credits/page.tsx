@@ -1,3 +1,4 @@
+import { canEditModule } from "@/lib/permissions";
 import { CreditsInfoButton } from "@/components/merchant/credits-info-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { totalCredits } from "@/lib/credits";
 import { localDigits } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n-server";
@@ -34,7 +35,7 @@ export default async function CreditsPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("billing");
   const sp = await searchParams;
   const filters = merchantCreditFilterSchema.parse(sp);
   const { lang, t } = await getI18n();
@@ -75,12 +76,14 @@ export default async function CreditsPage({
         title={bn ? "ক্রেডিট হিস্ট্রি" : "Credit history"}
         description={c.sub}
         actions={
-          <Button asChild size="sm" className="gap-1.5">
-            <Link href="/dashboard/topup">
-              <Wallet className="h-4 w-4" />
-              {bn ? "টপ-আপ করুন" : "Top up credits"}
-            </Link>
-          </Button>
+          canEditModule(access, "billing") ? (
+            <Button asChild size="sm" className="gap-1.5">
+              <Link href="/dashboard/topup">
+                <Wallet className="h-4 w-4" />
+                {bn ? "টপ-আপ করুন" : "Top up credits"}
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
 

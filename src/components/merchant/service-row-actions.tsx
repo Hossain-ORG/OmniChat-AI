@@ -22,11 +22,13 @@ export function ServiceActiveSwitch({
   isActive,
   title,
   lang = "en",
+  readOnly = false,
 }: {
   id: string;
   isActive: boolean;
   title?: string;
   lang?: Lang;
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const [checked, setChecked] = useState(isActive);
@@ -54,7 +56,7 @@ export function ServiceActiveSwitch({
     <>
       <Switch
         checked={checked}
-        disabled={pending}
+        disabled={pending || readOnly}
         aria-label={bn ? "AI-তে দৃশ্যমান" : "Visible to AI"}
         onCheckedChange={(next) => setConfirmNext(next)}
       />
@@ -101,11 +103,14 @@ export function ServiceRowActions({
   currency = "BDT",
   bookingCount = 0,
   lang = "en",
+  readOnly = false,
 }: {
   service: Service;
   currency?: string;
   bookingCount?: number;
   lang?: Lang;
+  /** View-only services access: only the details view. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const [viewOpen, setViewOpen] = useState(false);
@@ -150,6 +155,7 @@ export function ServiceRowActions({
   return (
     <>
       <div className="flex items-center justify-end gap-1">
+        {!readOnly && (
         <Button
           type="button"
           variant="ghost"
@@ -170,6 +176,7 @@ export function ServiceRowActions({
             </span>
           )}
         </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -180,6 +187,8 @@ export function ServiceRowActions({
         >
           <Eye className="h-4 w-4" />
         </Button>
+        {!readOnly && (
+          <>
         <Button
           type="button"
           variant="ghost"
@@ -202,6 +211,8 @@ export function ServiceRowActions({
         >
           <Trash2 className="h-4 w-4" />
         </Button>
+          </>
+        )}
       </div>
 
       <Dialog open={viewOpen} onOpenChange={setViewOpen}>
@@ -279,11 +290,13 @@ export function ServiceRowActions({
             <Button type="button" variant="outline" onClick={() => setViewOpen(false)}>
               {bn ? "বন্ধ করুন" : "Close"}
             </Button>
+            {!readOnly && (
             <Button asChild>
               <Link href={`/dashboard/services/${service.id}/edit`}>
                 <Pencil className="h-4 w-4" /> {bn ? "এডিট করুন" : "Edit service"}
               </Link>
             </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

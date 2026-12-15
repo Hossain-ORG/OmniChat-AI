@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
 import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
-import { getSuperAdminOrNull, requireWorkspace } from "@/lib/auth";
+import { getSuperAdminOrNull, requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getLang } from "@/lib/i18n-server";
 import { normalizeBdPhone } from "@/lib/utils";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -169,7 +170,9 @@ export async function deleteCreditPackageAction(idInput: unknown): Promise<Actio
 }
 
 export async function submitTopupRequestAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace, user }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("billing"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
 
   const v = validate(makeTopupRequestSchema(lang), input);
@@ -233,6 +236,7 @@ export async function submitTopupRequestAction(input: unknown): Promise<ActionRe
   revalidatePath("/dashboard/topup");
   revalidatePath("/admin/topups");
   revalidatePath("/admin/billing");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "billing.topup", summary: `${pkg.name} · ${pkg.amountBdt} BDT` });
   return {
     ok: true,
     message: bn
@@ -360,7 +364,9 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
 }
 
 export async function cancelTopupRequestAction(idInput: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("billing"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
 
   const parsed = idSchema.safeParse(idInput);
@@ -386,6 +392,7 @@ export async function cancelTopupRequestAction(idInput: unknown): Promise<Action
   revalidatePath("/dashboard/topup");
   revalidatePath("/admin", "layout");
   revalidatePath("/admin/topups");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "billing.cancel", summary: "" });
   return {
     ok: true,
     message: bn ? "টপ-আপ রিকোয়েস্ট বাতিল করা হয়েছে" : "Top-up request cancelled",

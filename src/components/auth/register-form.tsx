@@ -12,15 +12,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { PasswordInput } from "@/components/auth/password-input";
 import { handleActionResult } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
-import { registerSchema, type RegisterInput } from "@/lib/validations/auth";
+import { inviteRegisterSchema, registerSchema, type RegisterInput } from "@/lib/validations/auth";
 import { registerAction } from "@/server/actions/auth";
 
-export function RegisterForm() {
+/** `inviteEmail`: signing up from a team invite, so the email is fixed and no business is created. */
+export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
   const router = useRouter();
   const form = useForm<RegisterInput>({
-    resolver: zodResolver(registerSchema),
+    resolver: zodResolver(inviteEmail ? inviteRegisterSchema : registerSchema),
     mode: "onChange",
-    defaultValues: { name: "", businessName: "", email: "", password: "", acceptTerms: false },
+    defaultValues: { name: "", businessName: "", email: inviteEmail ?? "", password: "", acceptTerms: false },
   });
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -34,7 +35,7 @@ export function RegisterForm() {
   return (
     <Form {...form}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={inviteEmail ? "grid gap-4" : "grid gap-4 sm:grid-cols-2"}>
           <FormField
             control={form.control}
             name="name"
@@ -48,7 +49,7 @@ export function RegisterForm() {
               </FormItem>
             )}
           />
-          <FormField
+          {!inviteEmail && <FormField
             control={form.control}
             name="businessName"
             render={({ field }) => (
@@ -60,7 +61,7 @@ export function RegisterForm() {
                 <FormMessage />
               </FormItem>
             )}
-          />
+          />}
         </div>
         <FormField
           control={form.control}
@@ -69,7 +70,7 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>ইমেইল</FormLabel>
               <FormControl>
-                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" {...field} />
+                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" readOnly={Boolean(inviteEmail)} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>

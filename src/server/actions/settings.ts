@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { getLang } from "@/lib/i18n-server";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -10,9 +11,12 @@ import { normalizeBdPhone } from "@/lib/utils";
 import { emptyToNull } from "@/lib/validations/common";
 import { offerEndFromDateInput } from "@/lib/delivery";
 import { getSettingsSchema } from "@/lib/validations/settings";
+import { isOwnerRole } from "@/lib/permissions";
 
 export async function updateSettingsAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("settings"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, membership, role, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(getSettingsSchema(lang), input);
   if (!v.success) return v.result;
@@ -38,10 +42,19 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       cleaned.supportPhone = normalizeBdPhone(cleaned.supportPhone) ?? cleaned.supportPhone;
     }
 
-    await prisma.workspace.update({
-      where: { id: workspace.id },
-      data: { ...cleaned, deliveryDiscountEndsAt: offerEndFromDateInput(v.data.deliveryDiscountEndsAt) },
-    });
+    // Notification mutes belong to the member, not the workspace. The business type is OWNER only.
+    const { mutedNotifications, businessType, ...workspaceData } = cleaned;
+    await prisma.$transaction([
+      prisma.workspace.update({
+        where: { id: workspace.id },
+        data: {
+          ...workspaceData,
+          ...(isOwnerRole(role) ? { businessType } : {}),
+          deliveryDiscountEndsAt: offerEndFromDateInput(v.data.deliveryDiscountEndsAt),
+        },
+      }),
+      prisma.membership.update({ where: { id: membership.id }, data: { mutedNotifications } }),
+    ]);
 
     if (workspace.logoUrl && workspace.logoUrl !== cleaned.logoUrl) {
       await deleteCloudinaryImageByUrl(workspace.logoUrl);
@@ -51,5 +64,6 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
     return fail(error instanceof Error ? error.message : bn ? "সেটিংস সেভ করা যায়নি। আবার চেষ্টা করুন।" : "Could not save settings. Please try again.");
   }
   revalidatePath("/dashboard", "layout");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "settings.update", summary: v.data.name });
   return { ok: true, message: bn ? "বিজনেস সেটিংস সেভ হয়েছে" : "Business settings saved" };
 }

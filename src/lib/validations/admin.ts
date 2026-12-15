@@ -96,4 +96,12 @@ export const merchantInboxFilterSchema = z.object({
   q: z.string().trim().max(100).catch("").default(""),
   channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB"])),
   state: optionalEnum(z.enum(["UNREAD", "HUMAN", "AI"])),
+  /** Team filter: chats assigned to me, or to nobody */
+  assigned: optionalEnum(z.enum(["ME", "NONE"])),
+});
+
+/** Super-admin: per-workspace moderator cap. null = use the default (MAX_MODERATORS). */
+export const moderatorLimitSchema = z.object({
+  workspaceId: idSchema,
+  maxModerators: z.number().int().min(0).max(100).nullable(),
 });

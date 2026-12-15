@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
-import { clearMetaPickToken, getMetaPickPages, requireWorkspace } from "@/lib/auth";
+import { clearMetaPickToken, getMetaPickPages, requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getLang } from "@/lib/i18n-server";
 import { MetaApiError, subscribePageToApp, verifyPageAccessToken, type MetaManagedPage } from "@/lib/meta";
 import { generatePublicKey } from "@/lib/tokens";
@@ -15,7 +16,9 @@ const selectPagesSchema = z.object({
 });
 
 export async function connectMetaChannelAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(getMetaChannelSchema(lang), input);
   if (!v.success) return v.result;
@@ -33,6 +36,7 @@ export async function connectMetaChannelAction(input: unknown): Promise<ActionRe
     throw error;
   }
   revalidatePath("/dashboard/channels");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "channel.connect", summary: v.data.name ?? "" });
   return {
     ok: true,
     message: bn
@@ -42,7 +46,9 @@ export async function connectMetaChannelAction(input: unknown): Promise<ActionRe
 }
 
 export async function verifyChannelTokenAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(channelIdSchema, input);
   if (!v.success) return v.result;
@@ -75,7 +81,9 @@ export async function verifyChannelTokenAction(input: unknown): Promise<ActionRe
 }
 
 export async function connectSelectedMetaPagesAction(input: unknown): Promise<ActionResult<{ count: number }>> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(selectPagesSchema, input);
   if (!v.success) return v.result;
@@ -146,6 +154,7 @@ export async function connectSelectedMetaPagesAction(input: unknown): Promise<Ac
   await clearMetaPickToken();
   revalidatePath("/dashboard/channels");
   revalidatePath("/dashboard");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "channel.connect", summary: chosen.map((p) => p.name).join(", ") });
   return {
     ok: true,
     message: bn ? `${connectedCount}টি চ্যানেল কানেক্ট ও ওয়েবহুক চালু হয়েছে!` : `${connectedCount} channel(s) connected & webhook activated!`,
@@ -162,7 +171,9 @@ export async function cancelMetaPageSelectionAction(): Promise<ActionResult> {
 }
 
 export async function toggleChannelAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(channelIdSchema, input);
   if (!v.success) return v.result;
@@ -171,6 +182,7 @@ export async function toggleChannelAction(input: unknown): Promise<ActionResult>
   if (!channel) return fail(bn ? "চ্যানেল পাওয়া যায়নি" : "Channel not found");
   await prisma.channel.update({ where: { id: channel.id }, data: { isActive: !channel.isActive } });
   revalidatePath("/dashboard/channels");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "channel.toggle", summary: channel.name, targetType: "channel", targetId: v.data.id });
   return {
     ok: true,
     message: bn
@@ -180,7 +192,9 @@ export async function toggleChannelAction(input: unknown): Promise<ActionResult>
 }
 
 export async function deleteChannelAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(channelIdSchema, input);
   if (!v.success) return v.result;
@@ -188,13 +202,17 @@ export async function deleteChannelAction(input: unknown): Promise<ActionResult>
   const result = await prisma.channel.deleteMany({ where: { id: v.data.id, workspaceId: workspace.id, type: { not: "WEB" } } });
   if (result.count === 0) return fail(bn ? "চ্যানেল পাওয়া যায়নি" : "Channel not found (the website channel cannot be removed)");
   revalidatePath("/dashboard/channels");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "channel.delete", summary: v.data.id, targetType: "channel", targetId: v.data.id });
   return { ok: true, message: bn ? "চ্যানেল ডিসকানেক্ট হয়েছে" : "Channel disconnected" };
 }
 
 export async function regeneratePublicKeyAction(): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("channels"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   await prisma.workspace.update({ where: { id: workspace.id }, data: { publicKey: generatePublicKey() } });
   revalidatePath("/dashboard/channels");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "channel.key", summary: "" });
   return { ok: true, message: bn ? "নতুন উইজেট কী তৈরি হয়েছে — আপনার এম্বেড কোড আপডেট করুন" : "New widget key generated — update your embed snippet" };
 }

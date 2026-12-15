@@ -54,6 +54,7 @@ export function CreatorResourcesManager({
   activeResources,
   totalSentCount,
   filtersNode,
+  readOnly = false,
 }: {
   resources: CreatorPostResource[];
   lang: Lang;
@@ -61,6 +62,8 @@ export function CreatorResourcesManager({
   activeResources?: number;
   totalSentCount?: number;
   filtersNode?: ReactNode;
+  /** View-only creator access: list and details only. */
+  readOnly?: boolean;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -334,10 +337,12 @@ export function CreatorResourcesManager({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex-1">{filtersNode}</div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          {bn ? "নতুন পোস্ট রিসোর্স যোগ করুন" : "Add post resource"}
-        </Button>
+        {!readOnly && (
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            {bn ? "নতুন পোস্ট রিসোর্স যোগ করুন" : "Add post resource"}
+          </Button>
+        )}
       </div>
 
       {resources.length === 0 ? (
@@ -350,7 +355,7 @@ export function CreatorResourcesManager({
               : "Attach links, images, or PDFs to specific Facebook or Instagram posts to send automatically when followers comment."
           }
           action={
-            <Button onClick={openCreate}>
+            readOnly ? undefined : <Button onClick={openCreate}>
               <Plus className="h-4 w-4" />
               {bn ? "প্রথম রিসোর্স তৈরি করুন" : "Create first resource"}
             </Button>
@@ -432,7 +437,7 @@ export function CreatorResourcesManager({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Switch checked={r.isActive} onCheckedChange={(v) => void handleToggle(r, v)} />
+                  <Switch checked={r.isActive} disabled={readOnly} onCheckedChange={(v) => void handleToggle(r, v)} />
                   <Button
                     type="button"
                     variant="ghost"
@@ -443,6 +448,8 @@ export function CreatorResourcesManager({
                   >
                     <Eye className="h-4 w-4" />
                   </Button>
+                  {!readOnly && (
+                    <>
                   <Button type="button" variant="ghost" size="icon" onClick={() => openEdit(r)} aria-label="Edit">
                     <Pencil className="h-4 w-4" />
                   </Button>
@@ -456,6 +463,8 @@ export function CreatorResourcesManager({
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
+                    </>
+                  )}
                 </div>
               </div>
             </Card>
@@ -854,7 +863,7 @@ export function CreatorResourcesManager({
             <Button type="button" variant="outline" onClick={() => setViewing(null)}>
               {bn ? "বন্ধ করুন" : "Close"}
             </Button>
-            {viewing && (
+            {viewing && !readOnly && (
               <Button
                 type="button"
                 onClick={() => {

@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, Bot, CalendarCheck2, Coins, MessageSquareText, MessagesSquare, ReceiptText, Sparkles, Wallet } from "lucide-react";
 import type { ChannelType } from "@prisma/client";
+import { redirect } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth";
+import { firstAllowedPath, hasModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
 import { dailyBookings, dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
@@ -28,14 +30,28 @@ const CHANNEL_STYLE: Partial<Record<ChannelType, { bar: string; icon: ReactNode 
 };
 
 export default async function OverviewPage() {
-  const { workspace, user } = await requireWorkspace();
+  const { workspace, user, access } = await requireWorkspace();
+  // No "dashboard" permission: land on the first page this member may use instead.
+  if (!hasModule(access, "dashboard")) redirect(firstAllowedPath(access));
+  // A moderator only sees stats for the modules they can open.
+  const can = (m: Parameters<typeof hasModule>[1]) => hasModule(access, m);
+  const isOwner = access.role === "OWNER";
   const { lang, t } = await getI18n();
   const o = t.overview;
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const wsId = workspace.id;
   const isCreator = workspace.businessType === "CONTENT_CREATOR";
-  const hasProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
-  const hasServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
+  const sellsProducts = !isCreator && (workspace.businessType === "PRODUCT_STORE" || workspace.businessType === "BOTH");
+  const sellsServices = !isCreator && (workspace.businessType === "SERVICE_BUSINESS" || workspace.businessType === "BOTH");
+  /** Order / booking data is shown (and loaded) only with the orders / bookings module. */
+  const hasProducts = sellsProducts && can("orders");
+  const hasServices = sellsServices && can("bookings");
+  const showCreator = isCreator && can("creator");
+  const showInbox = can("inbox");
+  const showComments = can("comments");
+  const showChannelCard =
+    hasProducts || hasServices || showComments || can("channels") || showCreator ||
+    (sellsProducts && can("products")) || (sellsServices && can("services"));
   const isBoth = hasProducts && hasServices;
   const bn = lang === "bn";
   const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -100,8 +116,8 @@ export default async function OverviewPage() {
     hasProducts ? dailyOrders(wsId) : Promise.resolve({ days: [], orders: [] as number[] }),
     hasServices ? dailyBookings(wsId) : Promise.resolve({ days: [], bookings: [] as number[] }),
     dailyComments(wsId),
-    hasProducts ? prisma.product.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
-    hasServices ? prisma.service.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
+    sellsProducts ? prisma.product.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
+    sellsServices ? prisma.service.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
     prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
     isCreator
       ? prisma.creatorPostResource.findMany({
@@ -136,33 +152,35 @@ export default async function OverviewPage() {
         description={o.sub(workspace.name)}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <SetupChecklist
+            {isOwner && <SetupChecklist
               hasProducts={hasCatalogItems}
               hasBusinessInfo={hasBusinessInfo}
               hasChannel={hasChannel}
               publicKey={workspace.publicKey}
               workspaceName={workspace.name}
               lang={lang}
-            />
-            <SandboxChat
+            />}
+            {isOwner && <SandboxChat
               publicKey={workspace.publicKey}
               workspaceName={workspace.name}
               businessType={workspace.businessType}
               lang={lang}
-            />
-            <Button asChild>
-              <Link href="/dashboard/inbox">
-                {o.openInbox} <ArrowRight />
-              </Link>
-            </Button>
+            />}
+            {showInbox && (
+              <Button asChild>
+                <Link href="/dashboard/inbox">
+                  {o.openInbox} <ArrowRight />
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />
 
       <StatGrid cols={4}>
-        <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />
-        <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />
-        <StatCard
+        {showInbox && <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />}
+        {showInbox && <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />}
+        {(isCreator ? showCreator : hasProducts || hasServices) && <StatCard
           label={
             isCreator
               ? bn
@@ -204,7 +222,7 @@ export default async function OverviewPage() {
           }
           icon={isCreator ? <Sparkles /> : hasServices && !hasProducts ? <CalendarCheck2 /> : <ReceiptText />}
           tone="emerald"
-        />
+        />}
         <StatCard
           label={o.credits}
           value={<span className={credits === 0 ? "text-rose-400" : undefined}>{n(credits)}</span>}
@@ -215,7 +233,7 @@ export default async function OverviewPage() {
       </StatGrid>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        {showInbox && <Card className="xl:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle>{o.activity}</CardTitle>
             <CardDescription>{o.activitySub}</CardDescription>
@@ -231,15 +249,15 @@ export default async function OverviewPage() {
               ]}
             />
           </CardContent>
-        </Card>
+        </Card>}
 
-        <Card>
+        {showChannelCard && <Card className={showInbox ? undefined : "xl:col-span-3"}>
           <CardHeader>
             <CardTitle>{o.byChannel}</CardTitle>
             <CardDescription>{o.byChannelSub}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            {channels.map((type) => {
+            {(hasProducts || hasServices) && channels.map((type) => {
               const count = channelCountFor(type);
               const pct = metaOrders > 0 ? Math.round((count / metaOrders) * 100) : 0;
               const style = CHANNEL_STYLE[type];
@@ -260,7 +278,7 @@ export default async function OverviewPage() {
                 </div>
               );
             })}
-            <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#9b1cff]/15 to-[#ff4f8b]/10 p-3">
+            {showComments && <div className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-gradient-to-r from-[#9b1cff]/15 to-[#ff4f8b]/10 p-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-[#9b1cff] to-[#d946ef] text-white">
                 <MessageSquareText className="h-4 w-4" />
               </span>
@@ -273,23 +291,23 @@ export default async function OverviewPage() {
                   <ArrowRight />
                 </Link>
               </Button>
-            </div>
+            </div>}
             <div className="space-y-1.5 border-t border-white/[0.06] pt-4 text-sm">
-              <Link href="/dashboard/channels" className="block font-medium text-[#7db4ff] hover:text-white">
+              {can("channels") && <Link href="/dashboard/channels" className="block font-medium text-[#7db4ff] hover:text-white">
                 {o.connect}
-              </Link>
+              </Link>}
               {isCreator ? (
-                <Link href="/dashboard/creator-resources" className="block font-medium text-[#7db4ff] hover:text-white">
+                showCreator && <Link href="/dashboard/creator-resources" className="block font-medium text-[#7db4ff] hover:text-white">
                   {bn ? "পোস্ট রিসোর্স ম্যানেজ করুন" : "Manage post resources"}
                 </Link>
               ) : (
                 <>
-                  {hasProducts && (
+                  {sellsProducts && can("products") && (
                     <Link href="/dashboard/products" className="block font-medium text-[#7db4ff] hover:text-white">
                       {isBoth ? (bn ? "প্রোডাক্ট ক্যাটালগ" : "Manage products") : o.catalog}
                     </Link>
                   )}
-                  {hasServices && (
+                  {sellsServices && can("services") && (
                     <Link href="/dashboard/services" className="block font-medium text-[#7db4ff] hover:text-white">
                       {bn ? "সার্ভিস ক্যাটালগ" : "Manage services"}
                     </Link>
@@ -298,11 +316,11 @@ export default async function OverviewPage() {
               )}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
 
-      <div className={`mt-6 grid gap-6 ${isCreator ? "" : "lg:grid-cols-2"}`}>
-        {!isCreator && (
+      <div className={`mt-6 grid gap-6 ${isCreator || !(hasProducts || hasServices) || !showComments ? "" : "lg:grid-cols-2"}`}>
+        {!isCreator && (hasProducts || hasServices) && (
           <Card>
             <CardHeader className="pb-2">
               <CardTitle>
@@ -346,7 +364,7 @@ export default async function OverviewPage() {
             </CardContent>
           </Card>
         )}
-        <Card>
+        {showComments && <Card>
           <CardHeader className="pb-2">
             <CardTitle>{o.comments}</CardTitle>
             <CardDescription>{o.commentsSub}</CardDescription>
@@ -354,11 +372,11 @@ export default async function OverviewPage() {
           <CardContent>
             <TrendChart lang={lang} kind="bar" days={commentSeries.days} height={210} series={[{ key: "comments", label: o.commentsTotal, color: "#a78bff", values: commentSeries.comments }]} />
           </CardContent>
-        </Card>
+        </Card>}
       </div>
 
       {isCreator ? (
-        <Card className="mt-6 overflow-hidden">
+        showCreator && <Card className="mt-6 overflow-hidden">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
             <div>
               <CardTitle>{bn ? "পোস্ট রিসোর্স অটোমেশন" : "Post Resource Automations"}</CardTitle>

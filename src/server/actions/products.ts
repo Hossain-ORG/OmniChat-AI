@@ -4,7 +4,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModuleAction } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getLang } from "@/lib/i18n-server";
 import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 import { parseProductImages } from "@/lib/product-variants";
@@ -72,7 +73,9 @@ function normalizeProductPayload(v: {
 }
 
 export async function createProductAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(productSchema, input);
   if (!v.success) return v.result;
@@ -84,11 +87,14 @@ export async function createProductAction(input: unknown): Promise<ActionResult>
     },
   });
   revalidatePath("/dashboard/products");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "product.create", summary: v.data.title, targetType: "product" });
   return { ok: true, message: bn ? `“${v.data.title}” প্রোডাক্ট লিস্টে যোগ হয়েছে` : `“${v.data.title}” added to your catalog` };
 }
 
 export async function updateProductAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(productUpdateSchema, input);
   if (!v.success) return v.result;
@@ -114,11 +120,14 @@ export async function updateProductAction(input: unknown): Promise<ActionResult>
   }
 
   revalidatePath("/dashboard/products");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "product.update", summary: data.title ?? "", targetType: "product", targetId: id });
   return { ok: true, message: bn ? "প্রোডাক্ট আপডেট হয়েছে" : "Product updated" };
 }
 
 export async function setProductActiveAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(productToggleSchema, input);
   if (!v.success) return v.result;
@@ -142,14 +151,16 @@ export async function setProductActiveAction(input: unknown): Promise<ActionResu
 }
 
 export async function deleteProductAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(productIdSchema, input);
   if (!v.success) return v.result;
 
   const existing = await prisma.product.findFirst({
     where: { id: v.data.id, workspaceId: workspace.id },
-    select: { imageUrl: true, images: true },
+    select: { title: true, imageUrl: true, images: true },
   });
   if (!existing) return fail(bn ? "প্রোডাক্ট পাওয়া যায়নি" : "Product not found");
 
@@ -159,11 +170,14 @@ export async function deleteProductAction(input: unknown): Promise<ActionResult>
     await deleteCloudinaryImageByUrl(img.url);
   }
   revalidatePath("/dashboard/products");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "product.delete", summary: existing.title, targetType: "product", targetId: v.data.id });
   return { ok: true, message: bn ? "প্রোডাক্ট মুছে ফেলা হয়েছে" : "Product deleted" };
 }
 
 export async function importProductsCsvAction(input: unknown): Promise<ActionResult<{ count: number }>> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(csvImportSchema, input);
   if (!v.success) return v.result;
@@ -176,6 +190,7 @@ export async function importProductsCsvAction(input: unknown): Promise<ActionRes
   });
   revalidatePath("/dashboard/products");
   revalidatePath("/dashboard");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "product.import", summary: String(v.data.products.length) });
   return {
     ok: true,
     message: bn
@@ -191,7 +206,9 @@ const postLinksSchema = z.object({
 });
 
 export async function updateProductPostLinksAction(input: unknown): Promise<ActionResult> {
-  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const [guard, lang] = await Promise.all([requireModuleAction("products"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(postLinksSchema, input);
   if (!v.success) return v.result;

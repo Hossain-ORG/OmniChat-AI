@@ -1,5 +1,6 @@
+import { canEditModule } from "@/lib/permissions";
 import { CheckCircle2, Clock, Coins, Gift, TrendingDown, Wallet, XCircle } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
 import { getI18n } from "@/lib/i18n-server";
@@ -23,7 +24,8 @@ export default async function TopupPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("billing");
+  const canEdit = canEditModule(access, "billing");
   const sp = await searchParams;
   const { lang, t } = await getI18n();
   const bn = lang === "bn";
@@ -71,12 +73,14 @@ export default async function TopupPage({
             : "Purchase credit packages via bKash Send Money and track your top-up requests."
         }
         actions={
-          <BuyCreditsModal
-            bkashNumber={billingSetting?.bkashNumber ?? null}
-            bkashNote={billingSetting?.bkashNote ?? null}
-            packages={activePackages}
-            lang={lang}
-          />
+          canEdit ? (
+            <BuyCreditsModal
+              bkashNumber={billingSetting?.bkashNumber ?? null}
+              bkashNote={billingSetting?.bkashNote ?? null}
+              packages={activePackages}
+              lang={lang}
+            />
+          ) : undefined
         }
       />
 
@@ -162,6 +166,7 @@ export default async function TopupPage({
                           createdAt={req.createdAt.toISOString()}
                           adminNote={req.adminNote}
                           lang={lang}
+                          readOnly={!canEdit}
                         />
                       </TableCell>
                     </TableRow>

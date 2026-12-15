@@ -1,7 +1,8 @@
+import { canEditModule } from "@/lib/permissions";
 import Link from "next/link";
 import { Briefcase, Eye, Plus, Sparkles } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -25,7 +26,8 @@ export default async function ServicesPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("services");
+  const canEdit = canEditModule(access, "services");
   const sp = await searchParams;
   const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
@@ -82,12 +84,14 @@ export default async function ServicesPage({
             : "Active services are offered by the AI with their fees, packages, duration, and booking support."
         }
         actions={
-          <Button asChild className="gap-1.5">
-            <Link href="/dashboard/services/new">
-              <Plus className="h-4 w-4" />
-              {bn ? "সার্ভিস যোগ করুন" : "Add service"}
-            </Link>
-          </Button>
+          canEdit ? (
+            <Button asChild className="gap-1.5">
+              <Link href="/dashboard/services/new">
+                <Plus className="h-4 w-4" />
+                {bn ? "সার্ভিস যোগ করুন" : "Add service"}
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
 
@@ -135,7 +139,7 @@ export default async function ServicesPage({
               : "Add your first service so the AI can answer customer questions and take bookings."
           }
           action={
-            <Button asChild>
+            !canEdit ? undefined : <Button asChild>
               <Link href="/dashboard/services/new">
                 <Plus className="h-4 w-4" />
                 {bn ? "সার্ভিস যোগ করুন" : "Add service"}
@@ -184,10 +188,11 @@ export default async function ServicesPage({
                       <TableCell className="text-right font-semibold tabular-nums text-white">{money(s.price)}</TableCell>
                       <TableCell className="text-sm text-slate-300">{s.duration || "—"}</TableCell>
                       <TableCell>
-                        <ServiceActiveSwitch id={s.id} isActive={s.isActive} title={s.title} lang={lang} />
+                        <ServiceActiveSwitch id={s.id} isActive={s.isActive} title={s.title} lang={lang} readOnly={!canEdit} />
                       </TableCell>
                       <TableCell className="text-right">
                         <ServiceRowActions
+                          readOnly={!canEdit}
                           service={s}
                           currency={workspace.currency}
                           bookingCount={s._count.bookings}

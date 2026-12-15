@@ -70,7 +70,16 @@ function StatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang 
   }
 }
 
-export function CommentViewButton({ comment, lang = "en" }: { comment: CommentViewData; lang?: Lang }) {
+export function CommentViewButton({
+  comment,
+  lang = "en",
+  readOnly = false,
+}: {
+  comment: CommentViewData;
+  lang?: Lang;
+  /** View-only comments access: no replies, no hide/unhide. */
+  readOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [publicReplyText, setPublicReplyText] = useState("");
   const [inboxMessageText, setInboxMessageText] = useState("");
@@ -81,8 +90,8 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
 
   const canReplyPublic = !comment.publicReply;
   const canReplyInbox = !comment.inboxMessage;
-  const canReply = canReplyPublic || canReplyInbox;
-  const canModerate = comment.channelType === "MESSENGER" || comment.channelType === "INSTAGRAM";
+  const canReply = !readOnly && (canReplyPublic || canReplyInbox);
+  const canModerate = !readOnly && (comment.channelType === "MESSENGER" || comment.channelType === "INSTAGRAM");
 
   function handleToggleHidden() {
     startTransition(async () => {
@@ -172,7 +181,7 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
                 </p>
                 <p className="whitespace-pre-wrap text-slate-200">{comment.publicReply}</p>
               </div>
-            ) : (
+            ) : readOnly ? null : (
               <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                 <Label htmlFor={`pub-${comment.id}`} className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {bn ? "পাবলিক রিপ্লাই পাঠান" : "Send public reply"}
@@ -193,7 +202,7 @@ export function CommentViewButton({ comment, lang = "en" }: { comment: CommentVi
                 </p>
                 <p className="whitespace-pre-wrap text-slate-200">{comment.inboxMessage}</p>
               </div>
-            ) : (
+            ) : readOnly ? null : (
               <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                 <Label htmlFor={`dm-${comment.id}`} className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {bn ? "ইনবক্স মেসেজ পাঠান (ঐচ্ছিক)" : "Send inbox message (optional)"}

@@ -1,5 +1,6 @@
+import { canEditModule } from "@/lib/permissions";
 import type { ChannelType, Prisma } from "@prisma/client";
-import { requireWorkspace } from "@/lib/auth";
+import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getI18n } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,7 +16,7 @@ export default async function CreatorResourcesPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { workspace } = await requireWorkspace();
+  const { workspace, access } = await requireModule("creator");
   const sp = await searchParams;
   const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
@@ -71,6 +72,7 @@ export default async function CreatorResourcesPage({
       />
 
       <CreatorResourcesManager
+        readOnly={!canEditModule(access, "creator")}
         resources={resources}
         lang={lang}
         totalResources={totalAll}

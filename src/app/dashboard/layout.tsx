@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell/app-shell";
 import { ProfileTypeOnboardingModal } from "@/components/merchant/profile-type-onboarding-modal";
 import { SuspensionWatcher } from "@/components/app-shell/suspension-watcher";
 import { Button } from "@/components/ui/button";
+import { canEditModule, hasModule } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,27 +30,31 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 }
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const { user, workspace } = await requireWorkspace();
+  const { user, workspace, access } = await requireWorkspace();
   const { lang, t } = await getI18n();
-  const [unread, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, unseenTopups, billingSetting] = await Promise.all([
-    prisma.conversation.count({
-      where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
-    }),
-    prisma.order.count({
-      where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
-    }),
-    prisma.booking.count({
-      where: { workspaceId: workspace.id, source: "AI", seenByHuman: false },
-    }),
-    prisma.comment.count({
-      where: { workspaceId: workspace.id, status: { not: "REPLIED" }, seenByHuman: false },
-    }),
-    prisma.announcement.count({
-      where: { isPublished: true, reads: { none: { workspaceId: workspace.id } } },
-    }),
-    prisma.creditTopupRequest.count({
-      where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
-    }),
+  const can = (m: Parameters<typeof hasModule>[1]) => hasModule(access, m);
+  const zero = Promise.resolve(0);
+  const [unread, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, unseenTopups, billingSetting, myWorkspaces] = await Promise.all([
+    can("inbox")
+      ? prisma.conversation.count({
+          where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
+        })
+      : zero,
+    can("orders") ? prisma.order.count({ where: { workspaceId: workspace.id, source: "AI", seenByHuman: false } }) : zero,
+    can("bookings") ? prisma.booking.count({ where: { workspaceId: workspace.id, source: "AI", seenByHuman: false } }) : zero,
+    can("comments")
+      ? prisma.comment.count({ where: { workspaceId: workspace.id, status: { not: "REPLIED" }, seenByHuman: false } })
+      : zero,
+    can("announcements")
+      ? prisma.announcement.count({
+          where: { isPublished: true, reads: { none: { workspaceId: workspace.id } } },
+        })
+      : zero,
+    can("billing")
+      ? prisma.creditTopupRequest.count({
+          where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
+        })
+      : zero,
     prisma.platformBillingSetting.findUnique({
       where: { id: "default" },
       select: {
@@ -62,6 +67,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         announcementActive: true,
       },
     }),
+    prisma.membership.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+      select: { role: true, workspace: { select: { id: true, name: true } } },
+    }),
   ]);
   const credits = totalCredits(workspace);
 
@@ -71,6 +81,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       lang={lang}
       user={{ name: user.name, email: user.email, image: user.image, isSuperAdmin: isSuperAdmin(user), hasWorkspace: true }}
       workspace={{
+        id: workspace.id,
+        access,
+        switchable: myWorkspaces.map((m) => ({
+          id: m.workspace.id,
+          name: m.workspace.name,
+          role: m.role === "OWNER" ? ("OWNER" as const) : ("MODERATOR" as const),
+        })),
         name: workspace.name,
         logoUrl: workspace.logoUrl,
         freeCredits: workspace.freeCredits,
@@ -102,9 +119,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           tone="red"
           icon={<AlertTriangle />}
           action={
-            <Button asChild size="sm" variant="destructive">
-              <Link href="/dashboard/topup">{lang === "bn" ? "টপ-আপ করুন" : "Top up"}</Link>
-            </Button>
+            canEditModule(access, "billing") ? (
+              <Button asChild size="sm" variant="destructive">
+                <Link href="/dashboard/topup">{lang === "bn" ? "টপ-আপ করুন" : "Top up"}</Link>
+              </Button>
+            ) : undefined
           }
         >
           <strong>{t.banner.noCredits}</strong> {t.banner.noCreditsBody}
@@ -115,15 +134,17 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           tone="amber"
           icon={<PowerOff />}
           action={
-            <Button asChild size="sm" variant="outline">
-              <Link href="/dashboard/settings">{t.banner.enableAi}</Link>
-            </Button>
+            canEditModule(access, "settings") ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href="/dashboard/settings">{t.banner.enableAi}</Link>
+              </Button>
+            ) : undefined
           }
         >
           {t.banner.aiOff}
         </Banner>
       )}
-      {!workspace.onboardingCompleted && <ProfileTypeOnboardingModal lang={lang} />}
+      {!workspace.onboardingCompleted && access.role === "OWNER" && <ProfileTypeOnboardingModal lang={lang} />}
       <SuspensionWatcher />
       {children}
     </AppShell>
