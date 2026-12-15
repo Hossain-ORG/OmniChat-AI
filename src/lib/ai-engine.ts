@@ -2299,6 +2299,8 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
   if (linkedProduct && !products.some((p) => p.id === linkedProduct.id)) (products as Product[]).unshift(linkedProduct);
   if (linkedService && !services.some((x) => x.id === linkedService.id)) (services as Service[]).unshift(linkedService);
   const platform = channelType === "INSTAGRAM" ? "Instagram" : "Facebook";
+  // The merchant chose to answer price/info right in the public comment reply (not "check your inbox").
+  const infoInReply = !isCreator && workspace.commentInfoInReply;
   const inbox = channelType === "INSTAGRAM" ? "Instagram DM" : "Messenger inbox";
 
   const system = [
@@ -2322,7 +2324,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     "Return ONLY a JSON object with these keys:",
     '- "shouldReply": false ONLY for spam, links/ads from other sellers, abusive comments, or comments that just tag other people. true for everything else, including short ones like "price?", "dam koto", "details", "interested", emojis.',
     writePublicReply
-      ? `- "publicReply": a short public reply (1–2 sentences, max 200 characters). Start by addressing the commenter by name${channelType === "INSTAGRAM" ? "" : workspace.customerTone === "FORMAL" ? ' (or "Sir"/"স্যার" / "Ma\'am"/"ম্যাম" if gender is obvious; NEVER "bhai"/"ভাইয়া"/"apu"/"আপু")' : ' in the reply language, e.g. "Rahim bhai," / "Rahim apu," only if the gender is obvious from the name, otherwise just the name'}. ${writeInboxMessage ? `Tell them the details have been sent to their ${inbox}. Do not put prices, phone numbers or addresses in the public reply.` : isCreator ? "Answer warmly and briefly based on the creator's post and profile (NEVER mention products, prices, delivery, or orders)." : `Answer briefly and invite them to message the page to ${hasServices && !hasProducts ? "book" : "order"}.`} Never ask for their phone or address in public.`
+      ? `- "publicReply": a short public reply (${infoInReply ? "1–3 sentences, max 400 characters" : "1–2 sentences, max 200 characters"}). Start by addressing the commenter by name${channelType === "INSTAGRAM" ? "" : workspace.customerTone === "FORMAL" ? ' (or "Sir"/"স্যার" / "Ma\'am"/"ম্যাম" if gender is obvious; NEVER "bhai"/"ভাইয়া"/"apu"/"আপু")' : ' in the reply language, e.g. "Rahim bhai," / "Rahim apu," only if the gender is obvious from the name, otherwise just the name'}. ${infoInReply ? `If they ask for the price or details (or the post is about one product/service), answer it right here in the public reply: price/fee copied exactly from the catalog, plus the key detail they asked for (variant, delivery charge, availability). Do NOT tell them to check their inbox for the price.${writeInboxMessage ? ` You may add that you also messaged them in their ${inbox} to place an order.` : ` Invite them to message the page to ${hasServices && !hasProducts ? "book" : "order"}.`} Never put phone numbers or addresses in the public reply.` : writeInboxMessage ? `Tell them the details have been sent to their ${inbox}. Do not put prices, phone numbers or addresses in the public reply.` : isCreator ? "Answer warmly and briefly based on the creator's post and profile (NEVER mention products, prices, delivery, or orders)." : `Answer briefly and invite them to message the page to ${hasServices && !hasProducts ? "book" : "order"}.`} Never ask for their phone or address in public.`
       : '- "publicReply": null',
     writeInboxMessage
       ? isCreator

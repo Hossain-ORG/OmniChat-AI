@@ -60,6 +60,7 @@ const FIELD_TAB: Record<string, TabKey> = {
   commentReplyTemplate: "comments",
   commentInboxMessage: "comments",
   commentReplyCasual: "comments",
+  commentInfoInReply: "comments",
   commentLike: "comments",
   commentAutoHide: "comments",
   aiReadImages: "support",
@@ -112,6 +113,7 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
       commentInboxMessage: workspace.commentInboxMessage ?? true,
       commentReplyTemplate: workspace.commentReplyTemplate ?? "",
       commentReplyCasual: workspace.commentReplyCasual ?? true,
+      commentInfoInReply: workspace.commentInfoInReply ?? false,
       commentLike: workspace.commentLike ?? false,
       commentAutoHide: workspace.commentAutoHide ?? false,
       aiReadImages: workspace.aiReadImages ?? true,
@@ -992,6 +994,43 @@ export function SettingsForm({ workspace, lang }: { workspace: Workspace; lang: 
                     </FormItem>
                   )}
                 />
+                {!isCreator && form.watch("commentPublicReply") && (
+                  <FormField
+                    control={form.control}
+                    name="commentInfoInReply"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{bn ? "দাম বা প্রোডাক্টের তথ্য চাইলে কোথায় দেবে" : "Where to give price or product info"}</FormLabel>
+                        <FormDescription>
+                          {bn
+                            ? "কেউ কমেন্টে দাম বা বিস্তারিত জানতে চাইলে AI কোথায় উত্তর দেবে।"
+                            : "When someone asks for the price or details in a comment, where the AI answers."}
+                        </FormDescription>
+                        <Select value={field.value ? "COMMENT" : "INBOX"} onValueChange={(v) => field.onChange(v === "COMMENT")}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="INBOX">{bn ? "ইনবক্সে" : "In the inbox"}</SelectItem>
+                            <SelectItem value="COMMENT">{bn ? "কমেন্টের রিপ্লাইতে" : "In the comment reply"}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-[11px] text-muted-foreground">
+                          {field.value
+                            ? bn
+                              ? "AI কমেন্টের রিপ্লাইতেই দাম ও তথ্য লিখে দেবে। এই অবস্থায় নিচের নির্দিষ্ট পাবলিক রিপ্লাই ব্যবহার হবে না।"
+                              : "The AI writes the price and info in the comment reply itself. The fixed public reply below is not used then."
+                            : bn
+                              ? "AI কমেন্টে শুধু ইনবক্স চেক করতে বলবে, দাম ও তথ্য ইনবক্সে পাঠাবে।"
+                              : "The AI asks them to check their inbox and sends the price and info there."}
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
                 <FormField
                   control={form.control}
                   name="commentReplyTemplate"

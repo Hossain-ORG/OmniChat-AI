@@ -188,6 +188,8 @@ model Workspace {
   commentPublicReply   Boolean @default(true)
   /// Send the commenter a private reply in Messenger / Instagram DM
   commentInboxMessage  Boolean @default(true)
+  /// Price/product info in the public comment reply itself. Off (default) → the reply says "check your inbox" and the info goes to the inbox.
+  commentInfoInReply   Boolean @default(false)
   /// Optional fixed public reply. `{name}` is replaced by the commenter's first name. Null → AI writes it.
   commentReplyTemplate String?
   /// Reply to casual comments ("nice", "wow", emojis). Off → they get no reply and cost nothing.

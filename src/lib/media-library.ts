@@ -47,10 +47,21 @@ const LIST_CACHE_MS = 10 * 60 * 1000;
 /** Page views reuse the database scan briefly so filtering and paging stay fast; deletes always rescan. */
 const USAGE_CACHE_MS = 60 * 1000;
 
-let listCache: { at: number; assets: CloudinaryAsset[] } | null = null;
-let listInFlight: Promise<CloudinaryAsset[]> | null = null;
-let usageCache: { at: number; usages: Array<MediaUsage & { url: string }> } | null = null;
-let usageInFlight: Promise<Array<MediaUsage & { url: string }>> | null = null;
+type FoundUsage = MediaUsage & { url: string };
+
+/**
+ * Kept on globalThis, not in module variables: Next.js can load this module twice (once for the page,
+ * once for server actions). With module variables a delete cleared only the action's copy, and the
+ * page kept showing deleted files from its own copy for up to 10 minutes.
+ */
+interface MediaCacheState {
+  list: { at: number; assets: CloudinaryAsset[] } | null;
+  listInFlight: Promise<CloudinaryAsset[]> | null;
+  usage: { at: number; usages: FoundUsage[] } | null;
+  usageInFlight: Promise<FoundUsage[]> | null;
+}
+const cacheHost = globalThis as typeof globalThis & { __mediaLibraryCache?: MediaCacheState };
+const cache: MediaCacheState = (cacheHost.__mediaLibraryCache ??= { list: null, listInFlight: null, usage: null, usageInFlight: null });
 
 function credentials() {
   const cloudName = env.cloudinaryCloudName;
@@ -115,42 +126,49 @@ async function listType(resourceType: MediaResourceType): Promise<CloudinaryAsse
 
 /** All files in the Cloudinary account. Cached for 10 minutes (the Admin API is rate limited). */
 export async function listCloudinaryAssets({ fresh = false } = {}): Promise<CloudinaryAsset[]> {
-  if (!fresh && listCache && Date.now() - listCache.at < LIST_CACHE_MS) return listCache.assets;
-  if (!fresh && listInFlight) return listInFlight;
+  if (!fresh && cache.list && Date.now() - cache.list.at < LIST_CACHE_MS) return cache.list.assets;
+  if (!fresh && cache.listInFlight) return cache.listInFlight;
   const run = (async () => {
     const lists = await Promise.all(RESOURCE_TYPES.map(listType));
     const assets = lists.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    listCache = { at: Date.now(), assets };
+    cache.list = { at: Date.now(), assets };
     return assets;
   })();
   if (!fresh) {
-    listInFlight = run;
+    cache.listInFlight = run;
     run.finally(() => {
-      if (listInFlight === run) listInFlight = null;
+      if (cache.listInFlight === run) cache.listInFlight = null;
     }).catch(() => {});
   }
   return run;
 }
 
 export function clearMediaListCache() {
-  listCache = null;
-  listInFlight = null;
-  usageCache = null;
-  usageInFlight = null;
+  cache.list = null;
+  cache.listInFlight = null;
+  cache.usage = null;
+  cache.usageInFlight = null;
+}
+
+/** Drop deleted files from the cached list right away (no need to re-read the whole account). */
+function forgetDeletedAssets(publicIds: string[]) {
+  if (!cache.list || publicIds.length === 0) return;
+  const gone = new Set(publicIds);
+  cache.list = { ...cache.list, assets: cache.list.assets.filter((a) => !gone.has(a.publicId)) };
 }
 
 /** scanMediaUsage, reused for USAGE_CACHE_MS unless `fresh` (always fresh before a delete). */
-async function getMediaUsage({ fresh = false } = {}): Promise<Array<MediaUsage & { url: string }>> {
-  if (!fresh && usageCache && Date.now() - usageCache.at < USAGE_CACHE_MS) return usageCache.usages;
-  if (!fresh && usageInFlight) return usageInFlight;
+async function getMediaUsage({ fresh = false } = {}): Promise<FoundUsage[]> {
+  if (!fresh && cache.usage && Date.now() - cache.usage.at < USAGE_CACHE_MS) return cache.usage.usages;
+  if (!fresh && cache.usageInFlight) return cache.usageInFlight;
   const run = scanMediaUsage().then((usages) => {
-    usageCache = { at: Date.now(), usages };
+    cache.usage = { at: Date.now(), usages };
     return usages;
   });
   if (!fresh) {
-    usageInFlight = run;
+    cache.usageInFlight = run;
     run.finally(() => {
-      if (usageInFlight === run) usageInFlight = null;
+      if (cache.usageInFlight === run) cache.usageInFlight = null;
     }).catch(() => {});
   }
   return run;
@@ -314,6 +332,9 @@ export async function deleteCloudinaryAssets(items: Array<{ publicId: string; re
       }
     }
   }
-  clearMediaListCache();
+  // The delete re-read the whole account a moment ago (fresh list): keep that list minus what was deleted,
+  // so the page shows the result at once. Cloudinary's list API can still return just-deleted files briefly.
+  forgetDeletedAssets(deleted);
+  cache.usage = null;
   return deleted;
 }

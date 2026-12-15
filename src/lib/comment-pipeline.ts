@@ -180,7 +180,8 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     if (!channel.accessToken) return void (await finish("FAILED", { note: "Channel has no Page access token" }));
     const accessToken = channel.accessToken;
 
-    const template = workspace.commentReplyTemplate?.trim() || null;
+    // With price/info in the reply itself, the AI must write it: a fixed template can't carry the answer.
+    const template = workspace.commentInfoInReply ? null : workspace.commentReplyTemplate?.trim() || null;
     const aiWritesPublic = workspace.commentPublicReply && !template;
 
     // --- 1. Write the texts (costs one text reply) ---

@@ -78,6 +78,7 @@ export function getSettingsSchema(lang: Lang = "en") {
     commentInboxMessage: z.boolean(),
     commentReplyTemplate: shortText(bn ? "পাবলিক রিপ্লাই" : "Reply template"),
     commentReplyCasual: z.boolean(),
+    commentInfoInReply: z.boolean(),
     commentLike: z.boolean(),
     commentAutoHide: z.boolean(),
     aiReadImages: z.boolean(),
