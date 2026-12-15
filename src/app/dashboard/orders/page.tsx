@@ -16,6 +16,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
 import { OrderViewButton } from "@/components/merchant/order-view-button";
 import { ManualOrderDialog } from "@/components/merchant/manual-order-dialog";
+import { OrderEditProvider } from "@/components/merchant/order-edit-context";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
@@ -81,6 +82,18 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     }),
   ]);
 
+  // Editing an order needs its products even when they are now out of stock or inactive.
+  const productSelect = { id: true, title: true, price: true, stock: true, variants: true } as const;
+  const knownIds = new Set(products.map((p) => p.id));
+  const missingIds = [
+    ...new Set(orders.flatMap((o) => o.items.map((i) => i.productId)).filter((id): id is string => Boolean(id) && !knownIds.has(id!))),
+  ];
+  const extraProducts = missingIds.length
+    ? await prisma.product.findMany({ where: { workspaceId: workspace.id, id: { in: missingIds } }, select: productSelect })
+    : [];
+  const defaultInsideDhaka = effectiveDeliveryCharge(workspace, "INSIDE_DHAKA");
+  const defaultOutsideDhaka = effectiveDeliveryCharge(workspace, "OUTSIDE_DHAKA");
+
   return (
     <div className="animate-fade-up space-y-5">
       <PageHeader
@@ -95,8 +108,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           <ManualOrderDialog
             products={products}
             currency={workspace.currency}
-            defaultInsideDhaka={effectiveDeliveryCharge(workspace, "INSIDE_DHAKA")}
-            defaultOutsideDhaka={effectiveDeliveryCharge(workspace, "OUTSIDE_DHAKA")}
+            defaultInsideDhaka={defaultInsideDhaka}
+            defaultOutsideDhaka={defaultOutsideDhaka}
             lang={lang}
           />
         }
@@ -166,6 +179,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         />
       ) : (
         <Card className="overflow-hidden">
+          <OrderEditProvider value={{ products: [...products, ...extraProducts], defaultInsideDhaka, defaultOutsideDhaka }}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -234,6 +248,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         note: o.note,
                         items: o.items.map((i) => ({
                           id: i.id,
+                          productId: i.productId,
                           productTitle: i.productTitle,
                           variant: i.variant,
                           quantity: i.quantity,
@@ -250,6 +265,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               })}
             </TableBody>
           </Table>
+          </OrderEditProvider>
           <Pagination
             page={filters.page}
             pageSize={PAGE_SIZE}

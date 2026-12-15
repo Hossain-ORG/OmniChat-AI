@@ -87,7 +87,7 @@ export default async function BookingsPage({
             ? "চ্যাট থেকে AI যেসব সার্ভিস বুকিং নিয়েছে সেগুলো এখান থেকে কনফার্ম ও ম্যানেজ করুন।"
             : "Review and manage service bookings & appointments scheduled through AI chat."
         }
-        actions={<ManualBookingDialog services={services} lang={lang} />}
+        actions={<ManualBookingDialog services={services} lang={lang} currency={workspace.currency} />}
       />
 
       <StatGrid cols={3}>
@@ -165,7 +165,7 @@ export default async function BookingsPage({
                       <BookingStatusBadge status={b.status} lang={lang} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <BookingRowActions booking={b} currency={workspace.currency} lang={lang} />
+                      <BookingRowActions booking={b} currency={workspace.currency} lang={lang} services={services} />
                     </TableCell>
                   </TableRow>
                 ))}

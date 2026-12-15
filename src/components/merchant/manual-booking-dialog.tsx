@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, ChevronDown, Loader2, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, Search, TriangleAlert } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +27,7 @@ import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { cn, formatMoney } from "@/lib/utils";
-import { createManualBookingAction } from "@/server/actions/bookings";
+import { createManualBookingAction, editBookingAction } from "@/server/actions/bookings";
 
 function ServiceSearchSelect({
   services,
@@ -186,23 +186,46 @@ function getManualBookingSchema(bn: boolean) {
     preferredDate: z.string().trim().max(80).optional().or(z.literal("")),
     preferredTime: z.string().trim().max(80).optional().or(z.literal("")),
     note: z.string().trim().max(500).optional().or(z.literal("")),
-    channelType: z.enum(["MESSENGER", "INSTAGRAM", "WEB"]),
+    channelType: z.enum(["MESSENGER", "INSTAGRAM", "WEB", "OTHERS"]),
     status: z.enum(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"]),
   });
 }
 
-type ManualBookingFormValues = z.infer<ReturnType<typeof getManualBookingSchema>>;
+export type ManualBookingFormValues = z.infer<ReturnType<typeof getManualBookingSchema>>;
+
+export interface ManualBookingEdit {
+  bookingId: string;
+  bookingCode: string;
+  previousPrice: number;
+  values: ManualBookingFormValues;
+}
 
 export function ManualBookingDialog({
   services,
   lang,
+  currency = "BDT",
+  edit,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   services: ManualBookingServiceOption[];
   lang: Lang;
+  currency?: string;
+  /** When set, the dialog edits this booking instead of creating a new one. */
+  edit?: ManualBookingEdit;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+  const [pendingEdit, setPendingEdit] = useState<ManualBookingFormValues | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const schema = useMemo(() => getManualBookingSchema(bn), [bn]);
   const firstService = services[0];
@@ -225,7 +248,17 @@ export function ManualBookingDialog({
     },
   });
 
+  // A controlled edit dialog opens from outside, so load the booking's values each time it opens.
+  useEffect(() => {
+    if (edit && open) {
+      form.reset({ ...edit.values });
+      setPendingEdit(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, edit?.bookingId]);
+
   const watchedServiceId = form.watch("serviceId");
+  const watchedPrice = form.watch("price");
   const selectedService = useMemo(
     () => services.find((s) => s.id === watchedServiceId) ?? firstService,
     [services, watchedServiceId, firstService],
@@ -255,6 +288,11 @@ export function ManualBookingDialog({
 
   const onSubmit = form.handleSubmit(
     async (values) => {
+      if (edit) {
+        // Edits never save directly: they go through the confirm modal first.
+        setPendingEdit(values);
+        return;
+      }
       const res = await withTopLoader(() => createManualBookingAction(values));
       if (handleActionResult(res, form)) {
         setOpen(false);
@@ -277,22 +315,53 @@ export function ManualBookingDialog({
     handleInvalidForm,
   );
 
+  const confirmEdit = async () => {
+    if (!edit || !pendingEdit) return;
+    setSavingEdit(true);
+    try {
+      const { status: _status, ...rest } = pendingEdit;
+      const res = await withTopLoader(() => editBookingAction(edit.bookingId, rest));
+      setPendingEdit(null);
+      if (handleActionResult(res, form)) {
+        setOpen(false);
+        router.refresh();
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   return (
+    <>
     <Dialog open={open} onOpenChange={setOpen}>
+      {!edit && (
       <DialogTrigger asChild>
         <Button disabled={services.length === 0}>
           <Plus className="h-4 w-4" />
           {bn ? "নতুন বুকিং" : "New booking"}
         </Button>
       </DialogTrigger>
+      )}
 
       <DialogContent className="flex max-h-[90vh] max-w-xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-          <DialogTitle>{bn ? "ম্যানুয়াল বুকিং তৈরি করুন" : "Create manual booking"}</DialogTitle>
+          <DialogTitle>
+            {edit
+              ? bn
+                ? `বুকিং এডিট করুন ${edit.bookingCode}`
+                : `Edit booking ${edit.bookingCode}`
+              : bn
+                ? "ম্যানুয়াল বুকিং তৈরি করুন"
+                : "Create manual booking"}
+          </DialogTitle>
           <DialogDescription>
-            {bn
-              ? "ফোন, মেসেঞ্জার বা সরাসরি আসা কাস্টমারের জন্য নিজেই বুকিং এন্ট্রি করুন।"
-              : "Add a booking manually for walk-in, phone, or direct customers."}
+            {edit
+              ? bn
+                ? "পরিবর্তন সেভ করার আগে একবার কনফার্ম করতে হবে। স্ট্যাটাস টেবিল থেকে আলাদাভাবে বদলান।"
+                : "You will confirm once before the changes are saved. Change the status from the table."
+              : bn
+                ? "ফোন, মেসেঞ্জার বা সরাসরি আসা কাস্টমারের জন্য নিজেই বুকিং এন্ট্রি করুন।"
+                : "Add a booking manually for walk-in, phone, or direct customers."}
           </DialogDescription>
         </DialogHeader>
 
@@ -459,12 +528,14 @@ export function ManualBookingDialog({
                           <SelectItem value="WEB">{bn ? "সরাসরি" : "Direct"}</SelectItem>
                           <SelectItem value="MESSENGER">{bn ? "মেসেঞ্জার" : "Messenger"}</SelectItem>
                           <SelectItem value="INSTAGRAM">{bn ? "ইনস্টাগ্রাম" : "Instagram"}</SelectItem>
+                          <SelectItem value="OTHERS">{bn ? "অন্যান্য" : "Others"}</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+                {!edit && (
                 <FormField
                   control={form.control}
                   name="status"
@@ -487,6 +558,7 @@ export function ManualBookingDialog({
                     </FormItem>
                   )}
                 />
+                )}
               </div>
 
               <FormField
@@ -514,12 +586,50 @@ export function ManualBookingDialog({
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-                {bn ? "বুকিং সেভ করুন" : "Save booking"}
+                {edit ? (bn ? "পরিবর্তন সেভ করুন" : "Save changes") : bn ? "বুকিং সেভ করুন" : "Save booking"}
               </Button>
             </DialogFooter>
           </form>
         </Form>
       </DialogContent>
     </Dialog>
+
+    {edit && (
+      <Dialog open={pendingEdit !== null} onOpenChange={(next) => !next && !savingEdit && setPendingEdit(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TriangleAlert className="h-5 w-5 text-amber-400" />
+              {bn ? "বুকিং আপডেট করবেন?" : "Update this booking?"}
+            </DialogTitle>
+            <DialogDescription>
+              {bn ? `বুকিং ${edit.bookingCode}-এর তথ্য পরিবর্তন হবে।` : `Booking ${edit.bookingCode} will be changed.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <span>{bn ? "আগের ফি" : "Previous fee"}</span>
+              <span className="tabular-nums">{localDigits(formatMoney(edit.previousPrice, currency), lang)}</span>
+            </div>
+            <div className="flex justify-between font-semibold text-white">
+              <span>{bn ? "নতুন ফি" : "New fee"}</span>
+              <span className="tabular-nums">
+                {localDigits(formatMoney(Number(pendingEdit?.price ?? watchedPrice) || 0, currency), lang)}
+              </span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingEdit(null)} disabled={savingEdit}>
+              {bn ? "না, ফিরে যান" : "No, go back"}
+            </Button>
+            <Button type="button" onClick={() => void confirmEdit()} disabled={savingEdit}>
+              {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
+              {bn ? "হ্যাঁ, আপডেট করুন" : "Yes, update"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
+    </>
   );
 }

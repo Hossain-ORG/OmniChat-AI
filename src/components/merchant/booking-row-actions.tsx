@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Eye, Loader2, MapPin, Phone, UserRound } from "lucide-react";
+import { Calendar, Clock, Eye, Loader2, MapPin, Pencil, Phone, UserRound } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { Booking, BookingStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney } from "@/lib/utils";
 import { updateBookingStatusAction } from "@/server/actions/bookings";
+import { ManualBookingDialog, type ManualBookingEdit, type ManualBookingServiceOption } from "@/components/merchant/manual-booking-dialog";
 
 export function BookingStatusBadge({ status, lang = "en" }: { status: BookingStatus; lang?: Lang }) {
   const bn = lang === "bn";
@@ -32,16 +33,45 @@ export function BookingRowActions({
   booking,
   currency = "BDT",
   lang = "en",
+  services = [],
 }: {
   booking: Booking;
   currency?: string;
   lang?: Lang;
+  /** The workspace's services; when given, the details dialog offers an Edit button. */
+  services?: ManualBookingServiceOption[];
 }) {
   const bn = lang === "bn";
   const router = useRouter();
   const [viewOpen, setViewOpen] = useState(false);
   const [confirmNext, setConfirmNext] = useState<BookingStatus | null>(null);
   const [pending, startTransition] = useTransition();
+  const [editOpen, setEditOpen] = useState(false);
+  const bookingCode = formatBookingCode(booking.bookingNumber, booking.createdAt);
+
+  // Editable unless cancelled, or its service was deleted.
+  const edit = useMemo((): ManualBookingEdit | null => {
+    if (booking.status === "CANCELLED" || !booking.serviceId) return null;
+    if (!services.some((s) => s.id === booking.serviceId)) return null;
+    return {
+      bookingId: booking.id,
+      bookingCode,
+      previousPrice: booking.price,
+      values: {
+        serviceId: booking.serviceId,
+        packageName: booking.packageName ?? "",
+        price: booking.price,
+        customerName: booking.customerName,
+        phone: booking.phone,
+        location: booking.location ?? "",
+        preferredDate: booking.preferredDate ?? "",
+        preferredTime: booking.preferredTime ?? "",
+        note: booking.note ?? "",
+        channelType: booking.channelType,
+        status: booking.status,
+      },
+    };
+  }, [booking, bookingCode, services]);
 
   const statusLabel = (s: BookingStatus) => {
     switch (s) {
@@ -92,6 +122,19 @@ export function BookingRowActions({
             <SelectItem value="CANCELLED">{bn ? "বাতিল" : "Cancelled"}</SelectItem>
           </SelectContent>
         </Select>
+        {edit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
+          onClick={() => setEditOpen(true)}
+          title={bn ? "এডিট করুন" : "Edit"}
+          aria-label={bn ? `বুকিং ${bookingCode} এডিট করুন` : `Edit booking ${bookingCode}`}
+        >
+          <Pencil className="h-4 w-4" />
+        </Button>
+      )}
         <Button
           type="button"
           variant="ghost"
@@ -173,7 +216,20 @@ export function BookingRowActions({
             )}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row flex-wrap justify-end gap-2">
+            {edit && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setViewOpen(false);
+                  setEditOpen(true);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                {bn ? "এডিট" : "Edit"}
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => setViewOpen(false)}>
               {bn ? "বন্ধ করুন" : "Close"}
             </Button>
@@ -209,6 +265,17 @@ export function BookingRowActions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {edit && (
+        <ManualBookingDialog
+          services={services}
+          lang={lang}
+          currency={currency}
+          edit={edit}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+        />
+      )}
     </>
   );
 }

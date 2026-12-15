@@ -8,7 +8,7 @@ import type { Booking, ChannelType, Language, Message, Order, OrderItem, Product
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { createBookingFromAi } from "@/lib/bookings";
-import { createOrderFromAi } from "@/lib/orders";
+import { createOrderFromAi, updateOrderFromAi } from "@/lib/orders";
 import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
 import type { MetaProductCard } from "@/lib/meta";
 import { formatBookingCode, formatMoney, formatOrderCode } from "@/lib/utils";
@@ -122,6 +122,40 @@ export const AI_TOOLS: ChatCompletionTool[] = [
           note: { type: "string", description: "Any extra delivery note from the customer" },
         },
         required: ["customerName", "phone", "address", "items"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "updateOrder",
+      description:
+        "Change a PENDING order the customer already placed in this chat (quantity, product, variant, name, phone, address or note). Use this instead of createOrder whenever they want to change an existing order. Send only the fields that change; for items send the COMPLETE new item list (every product with its final quantity), not just the difference.",
+      parameters: {
+        type: "object",
+        properties: {
+          orderCode: { type: "string", description: "Order number to change, e.g. 122600005. Omit to change their latest pending order." },
+          items: {
+            type: "array",
+            minItems: 1,
+            description: "The complete new list of items with final quantities (replaces the old items)",
+            items: {
+              type: "object",
+              properties: {
+                productId: { type: "string", description: "Product id from the catalog (preferred)" },
+                productName: { type: "string", description: "Product title, if id is unknown" },
+                quantity: { type: "integer", minimum: 1 },
+                variant: { type: "string", description: "Chosen color/size/variant, if any" },
+              },
+              required: ["quantity"],
+            },
+          },
+          customerName: { type: "string" },
+          phone: { type: "string" },
+          address: { type: "string", description: "New complete delivery address" },
+          deliveryArea: { type: "string", enum: ["INSIDE_DHAKA", "OUTSIDE_DHAKA"] },
+          note: { type: "string" },
+        },
       },
     },
   },
@@ -292,7 +326,7 @@ function getToolsForWorkspace(ws: Workspace): ChatCompletionTool[] {
   const hasServices = ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH";
   return AI_TOOLS.filter((tool) => {
     const name = tool.type === "function" ? tool.function.name : "";
-    if (name === "createOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
+    if (name === "createOrder" || name === "updateOrder" || name === "showProductCards" || name === "sendProductPhotos") return hasProducts;
     if (name === "createBooking" || name === "showServiceCards" || name === "sendServicePhotos") return hasServices;
     if (name === "searchCatalog") return hasProducts || hasServices;
     return true;
@@ -576,6 +610,10 @@ export function buildSystemPrompt(params: {
         ? "STRICT BUSINESS SCOPE (PRODUCT ONLY): This business ONLY sells physical products — it does NOT offer any services or appointments. Completely ignore any mention of services/bookings in older chat history. If a customer asks about services, politely clarify that you only sell products and share available products. NEVER say 'আমাদের সিস্টেমে' or 'in our system'."
         : "STRICT BUSINESS SCOPE (HYBRID — PRODUCTS & SERVICES): Answer ONLY about what the customer asked! If they ask about products, discuss ONLY products (do NOT bring up services unprompted). If they ask about services, discuss ONLY services (do NOT bring up products unprompted). NEVER say 'আমাদের সিস্টেমে' or 'in our system'.",
     "",
+    "## Honesty (STRICT, overrides everything below)",
+    "- Say ONLY what is written in this prompt (catalog, business rules, the customer's orders) or returned by a tool in this conversation. If you do not have the information, say you are not sure and offer to connect the team (`requestHumanAgent`). NEVER guess, invent or 'fill in' prices, stock, delivery times, policies, product details, order numbers or totals.",
+    "- NEVER say you did something (booked, changed, cancelled, sent, noted, forwarded) unless a tool returned ok=true for it in THIS reply. If you have no tool for it, say honestly that the team will handle it, and call `requestHumanAgent` when needed.",
+    "",
     "## Language & Tone",
     LANGUAGE_RULES[ws.language],
     "- How to address this customer and whether to welcome them is given in the CURRENT CONVERSATION section at the end.",
@@ -667,6 +705,7 @@ export function buildSystemPrompt(params: {
       ? [
           "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
           "2. To book a product order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options). Ask for missing details in one short message; infer INSIDE_DHAKA vs OUTSIDE_DHAKA from their address. Call `createOrder` ONLY after you have every required detail, and never claim an order is booked unless `createOrder` returned ok=true.",
+          "2b. CHANGING AN ORDER (STRICT): If the customer wants to change an order they already placed (quantity, product, variant, name, phone or address), call `updateOrder` (for items, send the COMPLETE new item list with final quantities). NEVER book a second order for a change. NEVER say an order was changed, increased or updated unless `updateOrder` returned ok=true in THIS reply; show the totals exactly from its result. If it fails because the order is already confirmed or cancelled, say so and call `requestHumanAgent`. You cannot cancel orders: if they want to cancel, call `requestHumanAgent`.",
         ]
       : []),
     ...(hasServices
@@ -1200,6 +1239,21 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             }
           }
           result = orderResult;
+          break;
+        }
+        case "updateOrder": {
+          const updateResult = await updateOrderFromAi({ workspace, conversationId: conversation.id, rawArgs: args });
+          if (updateResult.ok) {
+            await prisma.message.create({
+              data: {
+                workspaceId: workspace.id,
+                conversationId: conversation.id,
+                role: "SYSTEM",
+                content: `Order ${updateResult.orderCode} changed by the customer via AI — new total ${formatMoney(updateResult.total, workspace.currency)}`,
+              },
+            });
+          }
+          result = updateResult;
           break;
         }
         case "createBooking": {

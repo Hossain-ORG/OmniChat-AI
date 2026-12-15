@@ -20,6 +20,14 @@ function buildPageWindow(current: number, totalPages: number): Array<number | "e
   return items;
 }
 
+/** Phone-width window: at most 5 slots (numbers + "…"), so the bar always stays on one line at 360px. */
+function buildCompactPageWindow(current: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 5) return Array.from({ length: totalPages }, (_, i) => i + 1);
+  if (current <= 3) return [1, 2, 3, "ellipsis", totalPages];
+  if (current >= totalPages - 2) return [1, "ellipsis", totalPages - 2, totalPages - 1, totalPages];
+  return [1, "ellipsis", current, "ellipsis", totalPages];
+}
+
 /**
  * The one pagination bar for every table and list: page numbers with "…", Prev/Next, and a
  * "Page x of y" summary. Change it here to change it everywhere. Two modes:
@@ -60,6 +68,7 @@ export function Pagination({
   };
 
   const pageItems = buildPageWindow(currentPage, pages);
+  const compactItems = buildCompactPageWindow(currentPage, pages);
   const n = (v: number) => localDigits(formatNumber(v), lang);
 
   /** One button: a Link in link mode, a plain button in callback mode. */
@@ -113,7 +122,7 @@ export function Pagination({
           ? `পৃষ্ঠা ${n(currentPage)} / ${n(pages)} · মোট ${n(total)}টি`
           : `Page ${n(currentPage)} of ${n(pages)} · ${n(total)} results`}
       </span>
-      <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
+      <div className="flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5">
         {pageButton(
           "prev",
           { target: currentPage - 1, disabled: currentPage <= 1, label: bn ? "আগের পৃষ্ঠা" : "Previous page", className: "px-2 sm:px-3" },
@@ -122,19 +131,29 @@ export function Pagination({
           </>,
         )}
 
-        {pageItems.map((item, idx) =>
-          item === "ellipsis" ? (
-            <span key={`e-${idx}`} className="px-1 text-xs text-muted-foreground">
-              …
-            </span>
-          ) : (
-            pageButton(
-              item,
-              { target: item, active: item === currentPage, className: "min-w-8 px-2 tabular-nums sm:px-2.5" },
-              localDigits(item, lang),
-            )
-          ),
-        )}
+        {/* Same buttons, two windows: compact on phones, wider from `sm` up. */}
+        {(
+          [
+            ["m", compactItems, "contents sm:hidden"],
+            ["d", pageItems, "hidden sm:contents"],
+          ] as const
+        ).map(([prefix, items, wrapClass]) => (
+          <div key={prefix} className={wrapClass}>
+            {items.map((item, idx) =>
+              item === "ellipsis" ? (
+                <span key={`${prefix}-e-${idx}`} className="px-0.5 text-xs text-muted-foreground sm:px-1">
+                  …
+                </span>
+              ) : (
+                pageButton(
+                  `${prefix}-${item}`,
+                  { target: item, active: item === currentPage, className: "min-w-8 px-2 tabular-nums sm:px-2.5" },
+                  localDigits(item, lang),
+                )
+              ),
+            )}
+          </div>
+        ))}
 
         {pageButton(
           "next",

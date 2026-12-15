@@ -45,7 +45,7 @@ const manualBookingSchema = z.object({
   preferredDate: z.string().trim().max(80).optional().or(z.literal("")),
   preferredTime: z.string().trim().max(80).optional().or(z.literal("")),
   note: z.string().trim().max(500).optional().or(z.literal("")),
-  channelType: z.enum(["MESSENGER", "INSTAGRAM", "WEB"]).default("WEB"),
+  channelType: z.enum(["MESSENGER", "INSTAGRAM", "WEB", "OTHERS"]).default("WEB"),
   status: z.enum(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"]).default("CONFIRMED"),
 });
 
@@ -94,4 +94,46 @@ export async function createManualBookingAction(input: unknown): Promise<ActionR
   revalidatePath("/dashboard/bookings");
   revalidatePath("/dashboard", "layout");
   return { ok: true, message: bn ? "ম্যানুয়াল বুকিং তৈরি হয়েছে" : "Manual booking created" };
+}
+
+/** Edit a booking's details. Status is changed separately (with its own confirm), so it is not touched here. */
+export async function editBookingAction(bookingId: unknown, input: unknown): Promise<ActionResult> {
+  const [{ workspace }, lang] = await Promise.all([requireWorkspace(), getLang()]);
+  const bn = lang === "bn";
+  const id = idSchema.safeParse(bookingId);
+  if (!id.success) return fail(bn ? "বুকিং পাওয়া যায়নি" : "Booking not found");
+  const v = validate(manualBookingSchema.omit({ status: true }), input);
+  if (!v.success) return v.result;
+
+  const existing = await prisma.booking.findFirst({ where: { id: id.data, workspaceId: workspace.id } });
+  if (!existing) return fail(bn ? "বুকিং পাওয়া যায়নি" : "Booking not found");
+  if (existing.status === "CANCELLED") {
+    return fail(bn ? "বাতিল করা বুকিং এডিট করা যায় না। আগে স্ট্যাটাস বদলান।" : "A cancelled booking cannot be edited. Change its status first.");
+  }
+
+  const service = await prisma.service.findFirst({ where: { id: v.data.serviceId, workspaceId: workspace.id } });
+  if (!service) return fail(bn ? "নির্বাচিত সার্ভিসটি পাওয়া যায়নি" : "Selected service was not found");
+
+  await prisma.booking.update({
+    where: { id: existing.id },
+    data: {
+      serviceId: service.id,
+      // Keep the original title snapshot unless the service itself changed.
+      serviceTitle: service.id === existing.serviceId ? existing.serviceTitle : service.title,
+      channelType: v.data.channelType,
+      packageName: v.data.packageName?.trim() || null,
+      price: v.data.price,
+      customerName: v.data.customerName.trim(),
+      phone: normalizeBdPhone(v.data.phone) ?? v.data.phone.trim(),
+      location: v.data.location?.trim() || null,
+      preferredDate: v.data.preferredDate?.trim() || null,
+      preferredTime: v.data.preferredTime?.trim() || null,
+      note: v.data.note?.trim() || null,
+      seenByHuman: true,
+    },
+  });
+
+  revalidatePath("/dashboard/bookings");
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, message: bn ? "বুকিং আপডেট হয়েছে" : "Booking updated" };
 }

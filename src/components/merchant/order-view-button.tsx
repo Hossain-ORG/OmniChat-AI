@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Eye, MapPin, MessageSquare, Phone } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Eye, MapPin, MessageSquare, Pencil, Phone } from "lucide-react";
 import type { ChannelType, DeliveryArea, OrderSource, OrderStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChannelBadge, OrderSourceBadge, OrderStatusBadge, TestOrderBadge } from "@/components/shared/status-badges";
 import { OrderStatusSelect } from "@/components/merchant/order-status-select";
+import { ManualOrderDialog, type ManualOrderEdit, type ManualOrderProductOption } from "@/components/merchant/manual-order-dialog";
+import { useOrderEditContext } from "@/components/merchant/order-edit-context";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatMoney } from "@/lib/utils";
 
@@ -33,6 +35,7 @@ export interface OrderViewData {
   note: string | null;
   items: Array<{
     id: string;
+    productId: string | null;
     productTitle: string;
     variant: string | null;
     quantity: number;
@@ -52,9 +55,70 @@ export function OrderViewButton({
 }) {
   const bn = lang === "bn";
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const editCtx = useOrderEditContext();
+
+  // An order can be edited unless it is cancelled, or one of its products was deleted.
+  const canEdit =
+    Boolean(editCtx) &&
+    !order.isSandbox &&
+    order.status !== "CANCELLED" &&
+    order.items.length > 0 &&
+    order.items.every((i) => i.productId && editCtx!.products.some((p) => p.id === i.productId));
+
+  const editSetup = useMemo((): { edit: ManualOrderEdit; products: ManualOrderProductOption[] } | null => {
+    if (!canEdit || !editCtx) return null;
+    const inOrderQty = new Map<string, number>();
+    const inOrderPrice = new Map<string, number>();
+    for (const i of order.items) {
+      if (!i.productId) continue;
+      inOrderQty.set(i.productId, (inOrderQty.get(i.productId) ?? 0) + i.quantity);
+      if (!inOrderPrice.has(i.productId)) inOrderPrice.set(i.productId, i.unitPrice);
+    }
+    // Stock already held by this order is available again while editing; existing lines keep their old price.
+    const products = editCtx.products.map((p) => ({
+      ...p,
+      stock: p.stock + (inOrderQty.get(p.id) ?? 0),
+      price: inOrderPrice.get(p.id) ?? p.price,
+    }));
+    return {
+      products,
+      edit: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        previousTotal: order.total,
+        values: {
+          customerName: order.customerName,
+          phone: order.phone,
+          address: order.address,
+          deliveryArea: order.deliveryArea,
+          deliveryCharge: order.deliveryCharge,
+          channelType: order.channelType,
+          status: order.status === "CONFIRMED" ? "CONFIRMED" : "PENDING",
+          isTest: order.isTest,
+          note: order.note ?? "",
+          items: order.items.map((i) => ({ productId: i.productId!, quantity: i.quantity, variant: i.variant ?? "" })),
+        },
+      },
+    };
+  }, [canEdit, editCtx, order]);
 
   return (
     <>
+      <div className="inline-flex items-center justify-end gap-1">
+      {editSetup && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
+          onClick={() => setEditOpen(true)}
+          title={bn ? "এডিট করুন" : "Edit"}
+          aria-label={bn ? `অর্ডার ${order.orderCode} এডিট করুন` : `Edit order ${order.orderCode}`}
+        >
+          <Pencil className="h-4 w-4" />
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -66,6 +130,7 @@ export function OrderViewButton({
       >
         <Eye className="h-4 w-4" />
       </Button>
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[90vh] max-w-xl flex-col gap-0 overflow-hidden p-0">
@@ -160,9 +225,22 @@ export function OrderViewButton({
             )}
           </div>
 
-          <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 border-t border-white/[0.08] bg-background/95 px-6 py-4 sm:justify-between">
+          <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-background/95 px-6 py-4 sm:justify-between">
             <OrderStatusSelect orderId={order.id} status={order.status} lang={lang} />
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {editSetup && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setOpen(false);
+                    setEditOpen(true);
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  {bn ? "এডিট" : "Edit"}
+                </Button>
+              )}
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 {bn ? "বন্ধ করুন" : "Close"}
               </Button>
@@ -178,6 +256,19 @@ export function OrderViewButton({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {editSetup && editCtx && (
+        <ManualOrderDialog
+          products={editSetup.products}
+          currency={currency}
+          defaultInsideDhaka={editCtx.defaultInsideDhaka}
+          defaultOutsideDhaka={editCtx.defaultOutsideDhaka}
+          lang={lang}
+          edit={editSetup.edit}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+        />
+      )}
     </>
   );
 }

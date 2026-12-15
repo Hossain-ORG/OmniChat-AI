@@ -177,7 +177,7 @@ export function DeliveryOfferFields({
                 <FormLabel>
                   {bn ? "অফারের শেষ তারিখ" : "Offer ends on"}
                 </FormLabel>
-                <div className="flex gap-2">
+                <div className="relative">
                   <Popover open={open} onOpenChange={setOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
@@ -187,6 +187,7 @@ export function DeliveryOfferFields({
                           className={cn(
                             "h-10 w-full justify-start border-input bg-white/[0.03] px-3 text-left font-normal",
                             !selected && "text-muted-foreground",
+                            selected && "pr-10",
                           )}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
@@ -224,7 +225,7 @@ export function DeliveryOfferFields({
                     <Button
                       type="button"
                       variant="ghost"
-                      className="h-10 w-10 shrink-0 p-0"
+                      className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 rounded-md p-0 text-muted-foreground hover:bg-white/[0.08] hover:text-white"
                       aria-label={bn ? "তারিখ মুছুন" : "Clear date"}
                       onClick={() => field.onChange("")}
                     >

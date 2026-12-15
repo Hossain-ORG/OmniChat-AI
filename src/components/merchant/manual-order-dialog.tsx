@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, ChevronDown, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Loader2, Plus, Search, Trash2, TriangleAlert } from "lucide-react";
 import type { ChannelType, DeliveryArea } from "@prisma/client";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -19,7 +19,14 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { cn, formatMoney } from "@/lib/utils";
 import { getCreateManualOrderSchema, type CreateManualOrderInput } from "@/lib/validations/order";
-import { createManualOrderAction } from "@/server/actions/orders";
+import { createManualOrderAction, editOrderAction } from "@/server/actions/orders";
+
+export interface ManualOrderEdit {
+  orderId: string;
+  orderCode: string;
+  previousTotal: number;
+  values: CreateManualOrderInput;
+}
 
 export interface ManualOrderProductOption {
   id: string;
@@ -212,16 +219,31 @@ export function ManualOrderDialog({
   defaultInsideDhaka,
   defaultOutsideDhaka,
   lang = "en",
+  edit,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   products: ManualOrderProductOption[];
   currency: string;
   defaultInsideDhaka: number;
   defaultOutsideDhaka: number;
   lang?: Lang;
+  /** When set, the dialog edits this order instead of creating a new one. */
+  edit?: ManualOrderEdit;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+  const isEdit = Boolean(edit);
+  const [pendingEdit, setPendingEdit] = useState<CreateManualOrderInput | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const makeInitialItem = () => {
     const first = products[0];
@@ -232,7 +254,7 @@ export function ManualOrderDialog({
     };
   };
 
-  const getDefaultValues = (): CreateManualOrderInput => ({
+  const getDefaultValues = (): CreateManualOrderInput => edit ? structuredClone(edit.values) : ({
     customerName: "",
     phone: "",
     address: "",
@@ -286,8 +308,22 @@ export function ManualOrderDialog({
       : 0;
   const total = subtotal + safeDelivery;
 
+  // A controlled edit dialog opens from outside, so reset the form to the order's values each time it opens.
+  useEffect(() => {
+    if (edit && open) {
+      form.reset(getDefaultValues());
+      setPendingEdit(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, edit?.orderId]);
+
   const onSubmit = form.handleSubmit(
     async (values) => {
+      if (edit) {
+        // Edits never save directly: they go through the confirm modal first.
+        setPendingEdit(values);
+        return;
+      }
       const res = await withTopLoader(() => createManualOrderAction(values));
       if (handleActionResult(res, form)) {
         form.reset(getDefaultValues());
@@ -298,30 +334,60 @@ export function ManualOrderDialog({
     (errors) => handleInvalidForm(errors),
   );
 
+  const confirmEdit = async () => {
+    if (!edit || !pendingEdit) return;
+    setSavingEdit(true);
+    try {
+      const res = await withTopLoader(() => editOrderAction(edit.orderId, pendingEdit));
+      setPendingEdit(null);
+      if (handleActionResult(res, form)) {
+        setOpen(false);
+        router.refresh();
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) {
+        if (next && !edit) {
           form.reset(getDefaultValues());
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button disabled={products.length === 0}>
-          <Plus className="h-4 w-4" />
-          {bn ? "নতুন অর্ডার" : "New order"}
-        </Button>
-      </DialogTrigger>
+      {!isEdit && (
+        <DialogTrigger asChild>
+          <Button disabled={products.length === 0}>
+            <Plus className="h-4 w-4" />
+            {bn ? "নতুন অর্ডার" : "New order"}
+          </Button>
+        </DialogTrigger>
+      )}
 
       <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-          <DialogTitle>{bn ? "ম্যানুয়াল অর্ডার তৈরি করুন" : "Create manual order"}</DialogTitle>
+          <DialogTitle>
+            {edit
+              ? bn
+                ? `অর্ডার এডিট করুন #${localDigits(edit.orderCode, lang)}`
+                : `Edit order #${edit.orderCode}`
+              : bn
+                ? "ম্যানুয়াল অর্ডার তৈরি করুন"
+                : "Create manual order"}
+          </DialogTitle>
           <DialogDescription>
-            {bn
-              ? "কাস্টমারের তথ্য ও পণ্য দিয়ে সরাসরি অর্ডার এন্ট্রি করুন। স্টক অটোমেটিক সমন্বয় হবে।"
-              : "Enter customer details and items to create an order directly. Product stock adjusts automatically."}
+            {edit
+              ? bn
+                ? "পরিবর্তন সেভ করার আগে একবার কনফার্ম করতে হবে। স্টক অটোমেটিক সমন্বয় হবে।"
+                : "You will confirm once before the changes are saved. Product stock adjusts automatically."
+              : bn
+                ? "কাস্টমারের তথ্য ও পণ্য দিয়ে সরাসরি অর্ডার এন্ট্রি করুন। স্টক অটোমেটিক সমন্বয় হবে।"
+                : "Enter customer details and items to create an order directly. Product stock adjusts automatically."}
           </DialogDescription>
         </DialogHeader>
 
@@ -444,6 +510,8 @@ export function ManualOrderDialog({
                   )}
                 />
 
+                {!isEdit && (
+
                 <FormField
                   control={form.control}
                   name="status"
@@ -465,6 +533,8 @@ export function ManualOrderDialog({
                     </FormItem>
                   )}
                 />
+
+                )}
               </div>
 
               <div className="space-y-2.5">
@@ -659,12 +729,50 @@ export function ManualOrderDialog({
               </Button>
               <Button type="submit" disabled={form.formState.isSubmitting || products.length === 0}>
                 {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                {bn ? "অর্ডার তৈরি করুন" : "Create order"}
+                {isEdit ? (bn ? "পরিবর্তন সেভ করুন" : "Save changes") : bn ? "অর্ডার তৈরি করুন" : "Create order"}
               </Button>
             </DialogFooter>
           </form>
         </Form>
       </DialogContent>
     </Dialog>
+
+    {edit && (
+      <Dialog open={pendingEdit !== null} onOpenChange={(next) => !next && !savingEdit && setPendingEdit(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TriangleAlert className="h-5 w-5 text-amber-400" />
+              {bn ? "অর্ডার আপডেট করবেন?" : "Update this order?"}
+            </DialogTitle>
+            <DialogDescription>
+              {bn
+                ? `অর্ডার #${localDigits(edit.orderCode, lang)} পরিবর্তন হবে এবং স্টক সেই অনুযায়ী সমন্বয় হবে।`
+                : `Order #${edit.orderCode} will be changed and product stock adjusted to match.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <span>{bn ? "আগের মোট" : "Previous total"}</span>
+              <span className="tabular-nums">{localDigits(formatMoney(edit.previousTotal, currency), lang)}</span>
+            </div>
+            <div className="flex justify-between font-semibold text-white">
+              <span>{bn ? "নতুন মোট" : "New total"}</span>
+              <span className="tabular-nums">{localDigits(formatMoney(total, currency), lang)}</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPendingEdit(null)} disabled={savingEdit}>
+              {bn ? "না, ফিরে যান" : "No, go back"}
+            </Button>
+            <Button type="button" onClick={() => void confirmEdit()} disabled={savingEdit}>
+              {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
+              {bn ? "হ্যাঁ, আপডেট করুন" : "Yes, update"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
+    </>
   );
 }
