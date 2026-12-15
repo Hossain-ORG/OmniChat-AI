@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type ReactNode } from "react";
-import { CheckCircle2, Clock, ExternalLink, FileText, Loader2, Lock, Music, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Clock, FileText, Loader2, Lock, Music, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -302,11 +302,6 @@ export function MediaGallery({
                 </div>
               </div>
               <DialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t border-white/[0.08] px-6 py-4">
-                <Button asChild variant="outline">
-                  <a href={viewing.url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-4 w-4" /> {bn ? "খুলুন" : "Open"}
-                  </a>
-                </Button>
                 {viewing.deletable ? (
                   <Button type="button" variant="destructive" onClick={() => setConfirm([viewing])}>
                     <Trash2 className="h-4 w-4" /> {bn ? "ডিলিট করুন" : "Delete"}
