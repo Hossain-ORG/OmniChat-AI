@@ -11,7 +11,7 @@ import { computeWorkspaceHealth, getBusinessTypeLabel } from "@/lib/workspace-he
 import { idSchema } from "@/lib/validations/common";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { ChannelBadge, CreditTxBadge, OrderStatusBadge, WorkspaceStatusBadge } from "@/components/shared/status-badges";
 import { WorkspaceHeaderActions } from "@/components/admin/workspace-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Workspace details" };
 
@@ -36,7 +37,6 @@ export default async function AdminWorkspaceDetailPage({
 
   const sp = await searchParams;
   const getParam = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);
-  const PAGE_SIZE = 10;
   const pPage = Math.max(1, Number.parseInt(getParam("pPage") ?? "1", 10) || 1);
   const cPage = Math.max(1, Number.parseInt(getParam("cPage") ?? "1", 10) || 1);
   const tabParam = getParam("tab");
@@ -133,7 +133,7 @@ export default async function AdminWorkspaceDetailPage({
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard
           label={bn ? "বাকি ক্রেডিট" : "Credits remaining"}
           value={<span className={credits === 0 ? "text-rose-400" : undefined}>{n(credits)}</span>}
@@ -174,7 +174,7 @@ export default async function AdminWorkspaceDetailPage({
           icon={<MessageCircle />}
           tone="sky"
         />
-      </div>
+      </StatGrid>
 
       <Tabs defaultValue={activeTab} className="mt-6">
         <TabsList className="flex-wrap">

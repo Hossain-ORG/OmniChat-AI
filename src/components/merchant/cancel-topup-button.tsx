@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, Eye, Loader2, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { TopupRequestStatus } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";

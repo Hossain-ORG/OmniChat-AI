@@ -8,7 +8,7 @@ import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber, formatOrderCode, parseSequenceFromCode } from "@/lib/utils";
 import { merchantOrderFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ChannelBadge, OrderSourceBadge, TestOrderBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
@@ -18,9 +18,9 @@ import { OrderViewButton } from "@/components/merchant/order-view-button";
 import { ManualOrderDialog } from "@/components/merchant/manual-order-dialog";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Orders" };
-const PAGE_SIZE = 10;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
@@ -102,7 +102,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard label={bn ? "মোট অর্ডার" : "Total orders"} value={n(totalOrders)} hint={bn ? "সব চ্যানেল" : "All channels"} icon={<ReceiptText />} tone="brand" />
         <StatCard label={bn ? "পেন্ডিং কনফার্মেশন" : "Pending confirmation"} value={n(pendingOrders)} hint={bn ? "টিম কলের অপেক্ষায়" : "Awaiting team call"} icon={<Clock />} tone="amber" />
         <StatCard label={bn ? "কনফার্মড অর্ডার" : "Confirmed orders"} value={n(confirmedOrders)} hint={bn ? "ডেলিভারির জন্য প্রস্তুত" : "Ready for delivery"} icon={<CheckCircle2 />} tone="emerald" />
@@ -113,7 +113,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           icon={<CircleDollarSign />}
           tone="violet"
         />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

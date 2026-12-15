@@ -12,7 +12,7 @@ const TabsList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn("inline-flex h-10 items-center justify-center rounded-lg bg-white/[0.06] p-1 text-muted-foreground", className)}
+    className={cn("inline-flex h-10 max-w-full items-center justify-start overflow-x-auto rounded-lg bg-white/[0.06] p-1 text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center", className)}
     {...props}
   />
 ));
@@ -25,7 +25,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#0a7cff] data-[state=active]:to-[#0b35c8] data-[state=active]:text-white data-[state=active]:shadow-[0_6px_20px_-8px_rgb(0_125_249/0.9)] [&_svg]:size-4",
+      "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium sm:px-3 sm:text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-gradient-to-r data-[state=active]:from-[#0a7cff] data-[state=active]:to-[#0b35c8] data-[state=active]:text-white data-[state=active]:shadow-[0_6px_20px_-8px_rgb(0_125_249/0.9)] [&_svg]:size-4",
       className,
     )}
     {...props}

@@ -6,7 +6,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { BuyCreditsModal } from "@/components/merchant/buy-credits-card";
@@ -14,9 +14,9 @@ import { MerchantTopupActions } from "@/components/merchant/cancel-topup-button"
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const metadata = { title: "Top-up" };
-const PAGE_SIZE = 10;
 
 export default async function TopupPage({
   searchParams,
@@ -31,7 +31,7 @@ export default async function TopupPage({
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const page = parsePage(sp.page);
 
   await prisma.creditTopupRequest.updateMany({
     where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
@@ -80,7 +80,7 @@ export default async function TopupPage({
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard
           label={c.balance}
           value={<span className={total === 0 ? "text-rose-400" : undefined}>{n(total)}</span>}
@@ -90,7 +90,7 @@ export default async function TopupPage({
         <StatCard label={c.free} value={n(workspace.freeCredits)} icon={<Gift />} tone="emerald" />
         <StatCard label={c.paid} value={n(workspace.paidCredits)} icon={<Coins />} tone="violet" />
         <StatCard label={c.used30} value={n(-(used30._sum.amount ?? 0))} icon={<TrendingDown />} tone="amber" />
-      </div>
+      </StatGrid>
 
       <Card className="overflow-hidden">
         <CardHeader>

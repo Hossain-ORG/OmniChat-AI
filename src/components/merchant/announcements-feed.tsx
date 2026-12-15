@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   Bug,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
+
+
   Download,
   FileText,
   Megaphone,
@@ -23,6 +23,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { localDigits, type Lang } from "@/lib/i18n";
 import { markAnnouncementsReadAction } from "@/server/actions/announcements";
 import { cn } from "@/lib/utils";
+import { Pagination } from "@/components/shared/pagination";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export interface MerchantAnnouncementItem {
   id: string;
@@ -78,7 +80,6 @@ const CATEGORY_META: Record<
   },
 };
 
-const PAGE_SIZE = 10;
 
 export function AnnouncementsFeed({
   items,
@@ -303,35 +304,14 @@ export function AnnouncementsFeed({
             );
           })}
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-              <span>
-                {bn
-                  ? `পৃষ্ঠা ${localDigits(safePage, lang)} / ${localDigits(totalPages, lang)}`
-                  : `Page ${safePage} of ${totalPages}`}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            total={filtered.length}
+            onPageChange={setPage}
+            lang={lang}
+            className="mt-2 rounded-xl border border-white/[0.08]"
+          />
         </div>
       )}
 

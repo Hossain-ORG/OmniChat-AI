@@ -9,7 +9,7 @@ import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
 import { deleteChannelAction, verifyChannelTokenAction } from "@/server/actions/channels";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { ActionButton } from "@/components/shared/action-button";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -76,7 +76,7 @@ export default async function ChannelsPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <StatGrid cols={3}>
         <StatCard
           label={bn ? "কানেক্টেড চ্যানেল" : "Connected channels"}
           value={localDigits(formatNumber(channels.length), lang)}
@@ -98,7 +98,7 @@ export default async function ChannelsPage() {
           icon={<MessagesSquare />}
           tone="violet"
         />
-      </div>
+      </StatGrid>
 
       {pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} lang={lang} />}
 

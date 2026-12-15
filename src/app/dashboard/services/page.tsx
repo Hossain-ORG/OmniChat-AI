@@ -8,7 +8,7 @@ import { localDigits } from "@/lib/i18n";
 import { parseProductImages } from "@/lib/product-variants";
 import { formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
@@ -16,9 +16,9 @@ import { ServiceActiveSwitch, ServiceRowActions } from "@/components/merchant/se
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const metadata = { title: "Services" };
-const PAGE_SIZE = 10;
 
 export default async function ServicesPage({
   searchParams,
@@ -27,7 +27,7 @@ export default async function ServicesPage({
 }) {
   const { workspace } = await requireWorkspace();
   const sp = await searchParams;
-  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
   const categoryFilter = sp.category?.trim() || "";
   const { lang } = await getI18n();
@@ -91,7 +91,7 @@ export default async function ServicesPage({
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <StatGrid cols={2}>
         <StatCard
           label={bn ? "মোট সার্ভিস" : "Total services"}
           value={n(totalAll)}
@@ -106,7 +106,7 @@ export default async function ServicesPage({
           icon={<Eye />}
           tone="emerald"
         />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

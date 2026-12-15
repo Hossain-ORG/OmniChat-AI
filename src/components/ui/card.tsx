@@ -1,13 +1,16 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** True when the caller sets any padding itself; then only its padding applies (no mobile tightening). */
+const setsPadding = (className?: string) => /(^|\s)(\w+:)*p[xytrbl]?-/.test(className ?? "");
+
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
   <div ref={ref} className={cn("app-card rounded-2xl border border-white/[0.07] bg-card/60 text-card-foreground backdrop-blur-sm", className)} {...props} />
 ));
 Card.displayName = "Card";
 
 const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("flex flex-col space-y-1.5 p-6", className)} {...props} />
+  <div ref={ref} className={cn("flex flex-col space-y-1.5 p-6", !setsPadding(className) && "max-sm:p-4", className)} {...props} />
 ));
 CardHeader.displayName = "CardHeader";
 
@@ -22,12 +25,12 @@ const CardDescription = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HT
 CardDescription.displayName = "CardDescription";
 
 const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("p-6 pt-0", !setsPadding(className) && "max-sm:px-4 max-sm:pb-4", className)} {...props} />
 ));
 CardContent.displayName = "CardContent";
 
 const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("flex items-center p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("flex items-center p-6 pt-0", !setsPadding(className) && "max-sm:px-4 max-sm:pb-4", className)} {...props} />
 ));
 CardFooter.displayName = "CardFooter";
 

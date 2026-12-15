@@ -7,7 +7,7 @@ import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
@@ -15,10 +15,10 @@ import { TopupReviewActions } from "@/components/admin/topup-review-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Top-up requests" };
-const PAGE_SIZE = 10;
 
 export default async function AdminTopupsPage({
   searchParams,
@@ -31,7 +31,7 @@ export default async function AdminTopupsPage({
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
 
-  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const page = parsePage(sp.page);
   const statusFilter =
     sp.status === "PENDING" || sp.status === "APPROVED" || sp.status === "REJECTED"
       ? (sp.status as TopupRequestStatus)
@@ -84,7 +84,7 @@ export default async function AdminTopupsPage({
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <StatGrid cols={3}>
         <StatCard
           label={bn ? "পেন্ডিং রিকোয়েস্ট" : "Pending requests"}
           value={n(pendingCount)}
@@ -106,7 +106,7 @@ export default async function AdminTopupsPage({
           icon={<CreditCard />}
           tone="violet"
         />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

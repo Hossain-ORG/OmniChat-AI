@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Inbox, Loader2, MailCheck, ShieldAlert } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { resendVerificationAction } from "@/server/actions/auth";

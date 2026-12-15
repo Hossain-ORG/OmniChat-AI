@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
 import { workspaceChannel } from "@/lib/realtime-channels";
 import { Bot, Headset, Loader2, MessageCircle, Send, X } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -224,9 +224,9 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className="fixed bottom-3 right-3 z-40 sm:bottom-5 sm:right-5">
       {open && (
-        <div className="mb-3 flex h-[480px] max-h-[calc(100vh-6rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0e18] shadow-2xl">
+        <div className="mb-3 flex h-[480px] max-h-[calc(100dvh-5.5rem)] w-[360px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0e18] shadow-2xl">
           <div className="flex items-center justify-between border-b border-white/[0.08] bg-gradient-to-r from-[#0a7cff]/20 to-[#0b35c8]/20 px-4 py-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] text-white shadow">
@@ -349,11 +349,11 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={bn ? "সাপোর্ট চ্যাট খুলুন" : "Open support chat"}
-        className="relative ml-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] text-white shadow-[0_12px_32px_rgba(10,124,255,0.5)] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative ml-auto flex h-12 w-12 items-center justify-center rounded-full sm:h-16 sm:w-16 bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] text-white shadow-[0_12px_32px_rgba(10,124,255,0.5)] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-7 w-7" />}
+        {open ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <MessageCircle className="h-6 w-6 sm:h-7 sm:w-7" />}
         {!open && unreadCount > 0 && (
-          <span className="absolute right-0 top-0 flex h-6 min-w-[24px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d]">
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] sm:right-0 sm:top-0 sm:h-6 sm:min-w-[24px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d]">
             {localDigits(unreadCount > 99 ? "99+" : unreadCount, lang)}
           </span>
         )}

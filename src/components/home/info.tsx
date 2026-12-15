@@ -774,7 +774,7 @@ export function HomeFooter({
         </div>
       </div>
 
-      <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+      <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] pb-24 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:py-6">
         <p>© {toBn(new Date().getFullYear())} Aialap · সর্বস্বত্ব সংরক্ষিত</p>
         <p className="inline-flex items-center gap-2">
           <span className="relative flex h-2 w-2">

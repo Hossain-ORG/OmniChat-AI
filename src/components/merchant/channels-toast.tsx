@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { Lang } from "@/lib/i18n";
 
 const ERROR_MESSAGES: Record<string, { en: string; bn: string }> = {

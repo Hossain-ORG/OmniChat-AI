@@ -9,7 +9,7 @@ import { formatMoney, formatNumber } from "@/lib/utils";
 import { merchantProductFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { CsvImportDialog } from "@/components/merchant/csv-import-dialog";
@@ -18,9 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Products" };
-const PAGE_SIZE = 10;
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace }, { lang }] = await Promise.all([requireWorkspace(), getI18n()]);
@@ -99,12 +99,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         actions={addButton}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard label={bn ? "মোট পণ্য" : "Total products"} value={n(totalAll)} hint={bn ? "আপনার ক্যাটালগে" : "In your catalog"} icon={<Package />} tone="brand" />
         <StatCard label={bn ? "AI-তে দৃশ্যমান" : "Visible to AI"} value={n(activeCount)} hint={bn ? "চ্যাটে চালু" : "Active in chat"} icon={<CheckCircle2 />} tone="emerald" />
         <StatCard label={bn ? "কম স্টক (১-৫)" : "Low stock (1-5)"} value={n(lowStockCount)} hint={bn ? "দ্রুত রিস্টক করুন" : "Restock soon"} icon={<AlertTriangle />} tone="amber" />
         <StatCard label={bn ? "স্টক শেষ" : "Out of stock"} value={n(outOfStockCount)} hint={bn ? "স্টক ০ আছে" : "Active with 0 stock"} icon={<PackageX />} tone={outOfStockCount ? "rose" : "sky"} />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

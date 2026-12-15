@@ -2,7 +2,7 @@ import { CreditsInfoButton } from "@/components/merchant/credits-info-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { CreditTxBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Button } from "@/components/ui/button";
@@ -25,9 +25,9 @@ import { merchantCreditFilterSchema } from "@/lib/validations/admin";
 import type { Prisma } from "@prisma/client";
 import { Coins, Gift, TrendingDown, Wallet } from "lucide-react";
 import Link from "next/link";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Credit history" };
-const PAGE_SIZE = 10;
 
 export default async function CreditsPage({
   searchParams,
@@ -84,7 +84,7 @@ export default async function CreditsPage({
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard
           label={c.balance}
           value={
@@ -113,7 +113,7 @@ export default async function CreditsPage({
           icon={<TrendingDown />}
           tone="amber"
         />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}
@@ -169,7 +169,7 @@ export default async function CreditsPage({
                 <TableRow>
                   <TableHead>{c.when}</TableHead>
                   <TableHead>{c.type}</TableHead>
-                  <TableHead>{c.note}</TableHead>
+                  <TableHead className="max-sm:hidden">{c.note}</TableHead>
                   <TableHead className="text-right">{c.amount}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -182,7 +182,7 @@ export default async function CreditsPage({
                     <TableCell>
                       <CreditTxBadge type={tx.type} lang={lang} />
                     </TableCell>
-                    <TableCell className="max-w-[560px] truncate text-slate-300">
+                    <TableCell className="max-w-[560px] truncate text-slate-300 max-sm:hidden">
                       {tx.note === "AI test chat (Sandbox)"
                         ? bn
                           ? "AI পরীক্ষা চ্যাট (টেস্ট)"

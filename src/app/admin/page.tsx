@@ -21,7 +21,7 @@ import { TrendChart } from "@/components/charts/trend-chart";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { WorkspaceStatusBadge } from "@/components/shared/status-badges";
 import { Badge } from "@/components/ui/badge";
@@ -159,7 +159,7 @@ export default async function AdminOverviewPage() {
       />
 
       {/* 1. Core Business KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard
           label={bn ? "মোট টপ-আপ আয়" : "Top-up revenue"}
           value={money(approvedTopupStats._sum.amountBdt ?? 0)}
@@ -203,7 +203,7 @@ export default async function AdminOverviewPage() {
           icon={<ReceiptText />}
           tone="violet"
         />
-      </div>
+      </StatGrid>
 
       {/* 2. Action Needed: Top-ups + Support / Low-credit */}
       <div className="grid gap-6 lg:grid-cols-2">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { localDigits, type Lang } from "@/lib/i18n";
@@ -19,23 +20,32 @@ function buildPageWindow(current: number, totalPages: number): Array<number | "e
   return items;
 }
 
-/** Pagination with Prev/Next and clickable page numbers, preserving other query params. */
+/**
+ * The one pagination bar for every table and list: page numbers with "…", Prev/Next, and a
+ * "Page x of y" summary. Change it here to change it everywhere. Two modes:
+ * - links (server pages): pass `basePath` + `params`; other query params are kept.
+ * - buttons (client-side lists): pass `onPageChange`.
+ */
 export function Pagination({
   page,
   pageSize,
   total,
-  basePath,
-  params,
+  basePath = "",
+  params = {},
   pageParam = "page",
+  onPageChange,
   lang = "en",
+  className,
 }: {
   page: number;
   pageSize: number;
   total: number;
-  basePath: string;
-  params: Record<string, string | undefined>;
+  basePath?: string;
+  params?: Record<string, string | undefined>;
   pageParam?: string;
+  onPageChange?: (page: number) => void;
   lang?: Lang;
+  className?: string;
 }) {
   const bn = lang === "bn";
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -52,45 +62,87 @@ export function Pagination({
   const pageItems = buildPageWindow(currentPage, pages);
   const n = (v: number) => localDigits(formatNumber(v), lang);
 
+  /** One button: a Link in link mode, a plain button in callback mode. */
+  const pageButton = (
+    key: string | number,
+    opts: { target: number; disabled?: boolean; active?: boolean; label?: string; className: string },
+    children: ReactNode,
+  ) => {
+    const cls = cn(opts.className, (opts.disabled || opts.active) && "pointer-events-none", opts.disabled && "opacity-50");
+    const variant = opts.active ? "default" : "outline";
+    if (onPageChange) {
+      return (
+        <Button
+          key={key}
+          type="button"
+          variant={variant}
+          size="sm"
+          className={cls}
+          disabled={opts.disabled}
+          aria-label={opts.label}
+          aria-current={opts.active ? "page" : undefined}
+          onClick={() => onPageChange(opts.target)}
+        >
+          {children}
+        </Button>
+      );
+    }
+    return (
+      <Button key={key} asChild variant={variant} size="sm" className={cls}>
+        <Link
+          href={href(opts.target)}
+          aria-disabled={opts.disabled}
+          aria-label={opts.label}
+          aria-current={opts.active ? "page" : undefined}
+        >
+          {children}
+        </Link>
+      </Button>
+    );
+  };
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] px-4 py-3 text-sm text-muted-foreground">
-      <span>
+    <div
+      className={cn(
+        "flex flex-col items-center gap-2 border-t border-white/[0.08] px-3 py-3 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:gap-3 sm:px-4 sm:text-sm",
+        className,
+      )}
+    >
+      <span className="text-center sm:text-left">
         {bn
           ? `পৃষ্ঠা ${n(currentPage)} / ${n(pages)} · মোট ${n(total)}টি`
           : `Page ${n(currentPage)} of ${n(pages)} · ${n(total)} results`}
       </span>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button asChild variant="outline" size="sm" className={currentPage <= 1 ? "pointer-events-none opacity-50" : ""}>
-          <Link href={href(currentPage - 1)} aria-disabled={currentPage <= 1}>
-            <ChevronLeft className="h-4 w-4" /> {bn ? "আগের" : "Prev"}
-          </Link>
-        </Button>
+      <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5">
+        {pageButton(
+          "prev",
+          { target: currentPage - 1, disabled: currentPage <= 1, label: bn ? "আগের পৃষ্ঠা" : "Previous page", className: "px-2 sm:px-3" },
+          <>
+            <ChevronLeft className="h-4 w-4" /> <span className="hidden sm:inline">{bn ? "আগের" : "Prev"}</span>
+          </>,
+        )}
 
         {pageItems.map((item, idx) =>
           item === "ellipsis" ? (
-            <span key={`e-${idx}`} className="px-1.5 text-xs text-muted-foreground">
+            <span key={`e-${idx}`} className="px-1 text-xs text-muted-foreground">
               …
             </span>
           ) : (
-            <Button
-              key={item}
-              asChild
-              variant={item === currentPage ? "default" : "outline"}
-              size="sm"
-              className={cn("min-w-8 px-2.5 tabular-nums", item === currentPage && "pointer-events-none")}
-            >
-              <Link href={href(item)} aria-current={item === currentPage ? "page" : undefined}>
-                {localDigits(item, lang)}
-              </Link>
-            </Button>
+            pageButton(
+              item,
+              { target: item, active: item === currentPage, className: "min-w-8 px-2 tabular-nums sm:px-2.5" },
+              localDigits(item, lang),
+            )
           ),
         )}
 
-        <Button asChild variant="outline" size="sm" className={currentPage >= pages ? "pointer-events-none opacity-50" : ""}>
-          <Link href={href(currentPage + 1)} aria-disabled={currentPage >= pages}>
-            {bn ? "পরের" : "Next"} <ChevronRight className="h-4 w-4" />
-          </Link>
-        </Button>
+        {pageButton(
+          "next",
+          { target: currentPage + 1, disabled: currentPage >= pages, label: bn ? "পরের পৃষ্ঠা" : "Next page", className: "px-2 sm:px-3" },
+          <>
+            <span className="hidden sm:inline">{bn ? "পরের" : "Next"}</span> <ChevronRight className="h-4 w-4" />
+          </>,
+        )}
       </div>
     </div>
   );

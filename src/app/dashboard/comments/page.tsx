@@ -10,7 +10,7 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { commentFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
@@ -20,9 +20,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Comments" };
-const PAGE_SIZE = 10;
 
 function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang }) {
   const bn = lang === "bn";
@@ -113,12 +113,12 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard label={bn ? "মোট কমেন্ট" : "Total comments"} value={n(totalAll)} hint="Facebook & Instagram" icon={<MessageSquareText />} tone="violet" />
         <StatCard label={bn ? "সম্পূর্ণ রিপ্লাই" : "Fully replied"} value={n(repliedCount)} hint={bn ? "পাবলিক + ইনবক্স পাঠানো" : "Public + Inbox sent"} icon={<CheckCircle2 />} tone="emerald" />
         <StatCard label={bn ? "আংশিক পাঠানো" : "Partly sent"} value={n(partialCount)} hint={bn ? "একটিতে সফল" : "One channel succeeded"} icon={<TriangleAlert />} tone="amber" />
         <StatCard label={bn ? "বাদ / ব্যর্থ" : "Skipped / failed"} value={n(skippedOrFailedCount)} hint={bn ? "স্প্যাম বা এরর" : "Spam or delivery error"} icon={<CircleSlash />} tone={skippedOrFailedCount ? "rose" : "sky"} />
-      </div>
+      </StatGrid>
 
       {off && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">

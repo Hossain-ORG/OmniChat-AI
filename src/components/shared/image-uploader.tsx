@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Crop, ImagePlus, Loader2, RefreshCw, Trash2, ZoomIn } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Lang } from "@/lib/i18n";

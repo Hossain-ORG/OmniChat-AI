@@ -6,9 +6,9 @@ import { PageHeader } from "@/components/shared/page-header";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { CreatorResourcesManager } from "@/components/merchant/creator-resources-manager";
+import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const metadata = { title: "Post Resources" };
-const PAGE_SIZE = 10;
 
 export default async function CreatorResourcesPage({
   searchParams,
@@ -17,7 +17,7 @@ export default async function CreatorResourcesPage({
 }) {
   const { workspace } = await requireWorkspace();
   const sp = await searchParams;
-  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
   const channelFilter =
     sp.channel === "MESSENGER" || sp.channel === "INSTAGRAM" ? (sp.channel as ChannelType) : undefined;

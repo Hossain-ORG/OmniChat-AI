@@ -16,7 +16,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { BusinessType } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
@@ -485,7 +485,7 @@ curl_close($ch);`;
             </Label>
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0b0d14]/70 px-3 py-2.5">
               <Badge variant="success">POST / DELETE / GET</Badge>
-              <code className="flex-1 break-all font-mono text-xs text-sky-300">{syncEndpoint}</code>
+              <code className="order-last w-full min-w-0 break-all font-mono text-xs text-sky-300 sm:order-none sm:w-auto sm:flex-1">{syncEndpoint}</code>
               <Button type="button" size="sm" variant="outline" onClick={() => copyText(syncEndpoint, "endpoint")}>
                 {copiedId === "endpoint" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                 {bn ? "কপি" : "Copy"}

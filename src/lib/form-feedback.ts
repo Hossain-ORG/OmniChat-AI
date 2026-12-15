@@ -1,6 +1,6 @@
 "use client";
 
-import { toast } from "sonner";
+import { currentLang, toast } from "@/lib/toast";
 import type { FieldErrors, FieldValues, Path, UseFormReturn } from "react-hook-form";
 import type { ActionResult } from "@/lib/action-result";
 import { doneTopLoader } from "@/components/shared/top-loader";
@@ -40,8 +40,9 @@ export function scrollToFirstError(fieldNames?: string[]): void {
   });
 }
 
+/** True when the page is in Bangla (the `lang` cookie, or the app default when it has not been set). */
 export function isBanglaClient(): boolean {
-  return typeof document !== "undefined" && /(?:^|;\s*)lang=bn(?:;|$)/.test(document.cookie);
+  return currentLang() === "bn";
 }
 
 /**

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
 import { ADMIN_ALERTS_CHANNEL } from "@/lib/realtime-channels";
 import { Bell, BellPlus, CheckCheck, Clock, Headset, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   DropdownMenu,
   DropdownMenuContent,

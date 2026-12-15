@@ -28,7 +28,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { NumberInput } from "@/components/shared/number-input";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 export interface AdminPackageItem {
   id: string;

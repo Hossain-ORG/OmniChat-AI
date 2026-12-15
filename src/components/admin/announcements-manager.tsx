@@ -7,8 +7,8 @@ import {
   Bug,
   CalendarClock,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
+
+
   Eye,
   FileText,
   ImageIcon,
@@ -24,7 +24,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { AnnouncementCategory } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,8 @@ import {
   deleteAnnouncementAction,
   updateAnnouncementAction,
 } from "@/server/actions/announcements";
+import { Pagination } from "@/components/shared/pagination";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export interface AdminAnnouncementRow {
   id: string;
@@ -75,7 +77,6 @@ const CATEGORY_META: Record<
   GENERAL: { bn: "সাধারণ ঘোষণা", en: "General", badge: "info", icon: Megaphone },
 };
 
-const PAGE_SIZE = 10;
 
 export function AnnouncementsManager({
   announcements,
@@ -448,35 +449,14 @@ export function AnnouncementsManager({
             );
           })}
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-              <span>
-                {bn
-                  ? `পৃষ্ঠা ${localDigits(safePage, lang)} / ${localDigits(totalPages, lang)}`
-                  : `Page ${safePage} of ${totalPages}`}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            total={announcements.length}
+            onPageChange={setPage}
+            lang={lang}
+            className="mt-2 rounded-xl border border-white/[0.08]"
+          />
         </div>
       )}
 

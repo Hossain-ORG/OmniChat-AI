@@ -10,7 +10,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
 import { BookingStatusBadge } from "@/components/merchant/booking-row-actions";
@@ -160,7 +160,7 @@ export default async function OverviewPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4}>
         <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />
         <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />
         <StatCard
@@ -213,7 +213,7 @@ export default async function OverviewPage() {
           icon={credits === 0 ? <Wallet /> : <Coins />}
           tone={credits === 0 ? "rose" : "amber"}
         />
-      </div>
+      </StatGrid>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -440,12 +440,11 @@ export default async function OverviewPage() {
                     {recentOrders.map((order) => (
                       <TableRow key={order.id}>
                         <TableCell>
-                          <p className="font-medium text-white">
-                            {formatOrderCode(order.orderNumber, order.createdAt)} · {order.customerName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</p>
+                          <p className="whitespace-nowrap font-medium tabular-nums text-white">{formatOrderCode(order.orderNumber, order.createdAt)}</p>
+                          <p className="max-w-[160px] truncate text-xs text-slate-300 sm:max-w-none">{order.customerName}</p>
+                          <p className="whitespace-nowrap text-[11px] text-muted-foreground">{formatDateTime(order.createdAt)}</p>
                         </TableCell>
-                        <TableCell className="max-w-[260px] truncate text-muted-foreground">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
+                        <TableCell className="max-w-[180px] truncate text-muted-foreground sm:max-w-[260px]">{order.items.map((i) => `${i.productTitle} ×${i.quantity}`).join(", ")}</TableCell>
                         <TableCell>
                           <ChannelBadge type={order.channelType} />
                         </TableCell>

@@ -60,7 +60,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-xl border p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-4",
+        "group relative min-w-0 overflow-hidden rounded-xl border p-3 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-4",
         t.surface,
       )}
     >
@@ -69,12 +69,12 @@ export function StatCard({
         className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full opacity-75 blur-2xl transition-opacity group-hover:opacity-100"
         style={{ background: `radial-gradient(circle, ${t.glow}, transparent 70%)` }}
       />
-      <div className="relative flex items-center justify-between gap-2.5">
-        <p className="truncate text-xs font-medium text-slate-300">{label}</p>
+      <div className="relative flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-[11px] font-medium text-slate-300 sm:text-xs">{label}</p>
         {icon && (
           <span
             className={cn(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow ring-1 ring-white/20 [&_svg]:h-4 [&_svg]:w-4",
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow ring-1 ring-white/20 sm:h-8 sm:w-8 [&_svg]:h-3.5 [&_svg]:w-3.5 sm:[&_svg]:h-4 sm:[&_svg]:w-4",
               t.chip,
             )}
           >
@@ -82,9 +82,29 @@ export function StatCard({
           </span>
         )}
       </div>
-      <p className="relative mt-1.5 text-2xl font-semibold leading-tight tracking-tight text-white tabular-nums">{value}</p>
-      {hint && <p className="relative mt-0.5 truncate text-[11px] text-slate-400">{hint}</p>}
+      <p className="relative mt-1.5 truncate text-xl font-semibold leading-tight tracking-tight text-white tabular-nums sm:text-2xl">{value}</p>
+      {hint && <p className="relative mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-400 sm:truncate sm:text-[11px]">{hint}</p>}
       <div aria-hidden className={cn("absolute inset-x-4 bottom-0 h-px bg-gradient-to-r", t.line)} />
+    </div>
+  );
+}
+
+const GRID_COLS = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-2 xl:grid-cols-4" } as const;
+
+/**
+ * The one layout every row of StatCards uses: two columns even on a 360px phone (an odd last card
+ * spans both), widening to `cols` on larger screens. Change it here to change every stats row.
+ */
+export function StatGrid({ cols = 4, className, children }: { cols?: 2 | 3 | 4; className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-2.5 sm:gap-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2",
+        GRID_COLS[cols],
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }

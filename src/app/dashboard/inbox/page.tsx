@@ -229,6 +229,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   return (
     <div className="animate-fade-up space-y-5">
       {!env.pusherEnabled && <AutoRefresh intervalMs={5000} />}
+      {/* On phones an open chat gets the whole screen: the header and filters come back with the back button. */}
+      <div className={cn("space-y-5", hasExplicitChat && "max-lg:hidden")}>
       <PageHeader
         eyebrow={bn ? "ইউনিফাইড ইনবক্স" : "Unified inbox"}
         title={bn ? "কনভারসেশন" : "Conversations"}
@@ -277,6 +279,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             className="mb-0"
           />
         </div>
+      </div>
       </div>
 
       {totalChats === 0 ? (
@@ -371,12 +374,12 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           {selected ? (
             <Card
               className={cn(
-                "h-[calc(100dvh-180px)] min-h-[420px] flex-col overflow-hidden lg:flex lg:h-[calc(100vh-220px)]",
+                "h-[calc(100dvh-10rem)] min-h-[380px] flex-col overflow-hidden lg:flex lg:h-[calc(100vh-220px)]",
                 hasExplicitChat ? "flex" : "hidden",
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b px-3 py-2.5 sm:px-4 sm:py-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+                <div className="flex min-w-[11rem] flex-1 items-center gap-2.5 sm:gap-3">
                   <Link
                     href={tabHref({ channel: channelFilter, state: stateFilter })}
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] lg:hidden"
@@ -390,7 +393,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold leading-tight">{displayName(selected)}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground">
                       {`${CHANNEL_LABEL[selected.channel.type]} · ${selected.channel.name}`}
                     </p>
                   </div>

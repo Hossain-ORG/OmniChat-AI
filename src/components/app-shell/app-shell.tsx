@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   Briefcase,
   Building2,
@@ -725,7 +725,7 @@ export function AppShell(props: AppShellProps) {
             if (!onBookingsPage) setLiveUnseenBookings((prev) => prev + 1);
           }}
         />
-        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{props.children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 pb-20 pt-5 sm:px-6 sm:py-6 lg:px-10 lg:py-8">{props.children}</main>
       </div>
       {props.variant === "merchant" && <SupportChatWidget lang={props.lang} />}
     </div>

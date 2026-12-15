@@ -6,7 +6,7 @@ import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
@@ -14,9 +14,9 @@ import { BookingRowActions, BookingStatusBadge } from "@/components/merchant/boo
 import { ManualBookingDialog } from "@/components/merchant/manual-booking-dialog";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const metadata = { title: "Bookings" };
-const PAGE_SIZE = 10;
 
 export default async function BookingsPage({
   searchParams,
@@ -25,7 +25,7 @@ export default async function BookingsPage({
 }) {
   const { workspace } = await requireWorkspace();
   const sp = await searchParams;
-  const page = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  const page = parsePage(sp.page);
   const q = sp.q?.trim() || "";
   const statusFilter =
     sp.status === "PENDING" || sp.status === "CONFIRMED" || sp.status === "COMPLETED" || sp.status === "CANCELLED"
@@ -90,11 +90,11 @@ export default async function BookingsPage({
         actions={<ManualBookingDialog services={services} lang={lang} />}
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <StatGrid cols={3}>
         <StatCard label={bn ? "পেন্ডিং" : "Pending"} value={n(pendingCount)} icon={<Clock />} tone="amber" />
         <StatCard label={bn ? "কনফার্মড" : "Confirmed"} value={n(confirmedCount)} icon={<CalendarCheck2 />} tone="brand" />
         <StatCard label={bn ? "সম্পন্ন" : "Completed"} value={n(completedCount)} icon={<CheckCircle2 />} tone="emerald" />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

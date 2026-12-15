@@ -9,16 +9,16 @@ import { formatDateTime, formatNumber } from "@/lib/utils";
 import { adminCreditLogFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { CreditTxBadge } from "@/components/shared/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
 export const metadata = { title: "Credit audit log" };
-const PAGE_SIZE = 10;
 
 export default async function AdminCreditsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();
@@ -55,7 +55,7 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid cols={4} className="mb-6">
         <StatCard
           label={bn ? "ইস্যু করা ক্রেডিট" : "Credits issued"}
           value={n(issued)}
@@ -78,7 +78,7 @@ export default async function AdminCreditsPage({ searchParams }: { searchParams:
           icon={<History />}
           tone="sky"
         />
-      </div>
+      </StatGrid>
 
       <UrlFilters
         lang={lang}

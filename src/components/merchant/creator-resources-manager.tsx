@@ -20,10 +20,10 @@ import {
   Upload,
 } from "lucide-react";
 import type { ChannelType, CreatorPostResource, CreatorTriggerMode } from "@prisma/client";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatCard } from "@/components/shared/stat-card";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -325,11 +325,11 @@ export function CreatorResourcesManager({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="grid flex-1 gap-3 sm:grid-cols-3">
+        <StatGrid cols={3} className="flex-1">
           <StatCard label={bn ? "মোট পোস্ট রিসোর্স" : "Total Post Resources"} value={n(totalCount)} icon={<Sparkles />} tone="brand" />
           <StatCard label={bn ? "সক্রিয় অটোমেশন" : "Active Automations"} value={n(activeCount)} icon={<Check />} tone="emerald" />
           <StatCard label={bn ? "পাঠানো হয়েছে" : "Resources Sent"} value={n(totalSent)} icon={<Link2 />} tone="amber" />
-        </div>
+        </StatGrid>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
