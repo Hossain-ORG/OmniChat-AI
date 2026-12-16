@@ -179,7 +179,7 @@ export function BuyCreditsCard({
               name="senderNumber"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{bn ? "যে বিকাশ নম্বর থেকে পাঠিয়েছেন (ঐচ্ছিক)" : "Sender bKash number (optional)"}</FormLabel>
+                  <FormLabel>{bn ? "যে বিকাশ নম্বর থেকে পাঠিয়েছেন" : "Sender bKash number"}</FormLabel>
                   <FormControl>
                     <Input placeholder="017XXXXXXXX" {...field} />
                   </FormControl>

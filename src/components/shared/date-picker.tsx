@@ -39,6 +39,7 @@ export function DatePicker({
   className,
   lang = "en",
   min,
+  max,
   clearable = false,
 }: {
   value: string;
@@ -50,6 +51,8 @@ export function DatePicker({
   lang?: Lang;
   /** Earliest pickable day (YYYY-MM-DD); earlier days are disabled. */
   min?: string;
+  /** Latest pickable day (YYYY-MM-DD); later days, months and years are disabled. */
+  max?: string;
   /** Shows an × button that empties the field. */
   clearable?: boolean;
 }) {
@@ -105,11 +108,20 @@ export function DatePicker({
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const currentYear = new Date().getFullYear();
+  const minYear = min ? Number(min.slice(0, 4)) : null;
+  const maxYear = max ? Number(max.slice(0, 4)) : null;
   const yearOptions = useMemo(() => {
-    const start = Math.min(currentYear - 2, year);
-    const end = Math.max(currentYear + 5, year);
+    let start = Math.min(currentYear - 2, year);
+    let end = Math.max(currentYear + 5, year);
+    if (minYear !== null) start = Math.max(start, Math.min(minYear, year));
+    if (maxYear !== null) end = Math.min(end, Math.max(maxYear, year));
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-  }, [currentYear, year]);
+  }, [currentYear, year, minYear, maxYear]);
+  const monthKey = (y: number, m: number) => `${y}-${String(m + 1).padStart(2, "0")}`;
+  const monthOutOfRange = (y: number, m: number) =>
+    Boolean((min && monthKey(y, m) < min.slice(0, 7)) || (max && monthKey(y, m) > max.slice(0, 7)));
+  const prevDisabled = Boolean(min && monthKey(year, month) <= min.slice(0, 7));
+  const nextDisabled = Boolean(max && monthKey(year, month) >= max.slice(0, 7));
 
   const firstDayOfMonth = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -164,7 +176,8 @@ export function DatePicker({
               <button
                 type="button"
                 onClick={() => setViewDate(new Date(year, month - 1, 1))}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                disabled={prevDisabled}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label={bn ? "আগের মাস" : "Previous month"}
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -178,14 +191,21 @@ export function DatePicker({
                   aria-label={bn ? "মাস বেছে নিন" : "Select month"}
                 >
                   {monthNames.map((m, idx) => (
-                    <option key={m} value={idx}>
+                    <option key={m} value={idx} disabled={monthOutOfRange(year, idx)}>
                       {m}
                     </option>
                   ))}
                 </select>
                 <select
                   value={year}
-                  onChange={(e) => setViewDate(new Date(Number(e.target.value), month, 1))}
+                  onChange={(e) => {
+                    // Keep the month inside the allowed range when the year changes.
+                    const y = Number(e.target.value);
+                    let m = month;
+                    if (max && monthKey(y, m) > max.slice(0, 7)) m = Number(max.slice(5, 7)) - 1;
+                    if (min && monthKey(y, m) < min.slice(0, 7)) m = Number(min.slice(5, 7)) - 1;
+                    setViewDate(new Date(y, m, 1));
+                  }}
                   className="h-7 rounded-md border border-white/10 bg-[#151b2c] px-1.5 text-xs font-medium text-white outline-none focus:border-primary"
                   aria-label={bn ? "বছর বেছে নিন" : "Select year"}
                 >
@@ -200,7 +220,8 @@ export function DatePicker({
               <button
                 type="button"
                 onClick={() => setViewDate(new Date(year, month + 1, 1))}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                disabled={nextDisabled}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                 aria-label={bn ? "পরের মাস" : "Next month"}
               >
                 <ChevronRight className="h-4 w-4" />
@@ -221,7 +242,7 @@ export function DatePicker({
                 const iso = toIsoDate(new Date(year, month, day));
                 const isSelected = value === iso;
                 const isToday = iso === todayIso;
-                const isDisabled = Boolean(min && iso < min);
+                const isDisabled = Boolean((min && iso < min) || (max && iso > max));
                 return (
                   <button
                     key={iso}

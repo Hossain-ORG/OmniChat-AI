@@ -154,6 +154,7 @@ export function HumanAlertWatcher({
   onUnseenTopupsChange,
   onAiOrderCreated,
   onAiBookingCreated,
+  onBellCountChange,
 }: {
   lang: Lang;
   onUnreadChange?: (totalUnread: number) => void;
@@ -164,6 +165,8 @@ export function HumanAlertWatcher({
   onUnseenTopupsChange?: (unseenTopups: number) => void;
   onAiOrderCreated?: () => void;
   onAiBookingCreated?: () => void;
+  /** The bell's unread count, for the sidebar "Notifications" badge. */
+  onBellCountChange?: (count: number) => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
@@ -171,6 +174,12 @@ export function HumanAlertWatcher({
   const searchParams = useSearchParams();
   const routeKey = `${pathname}?${searchParams.toString()}`;
   const [humanUnread, setHumanUnread] = useState(0);
+  const bellCountRef = useRef(onBellCountChange);
+  bellCountRef.current = onBellCountChange;
+  const bellLoadedRef = useRef(false);
+  useEffect(() => {
+    if (bellLoadedRef.current) bellCountRef.current?.(humanUnread);
+  }, [humanUnread]);
   const [items, setItems] = useState<BellItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -444,6 +453,7 @@ export function HumanAlertWatcher({
           setVapidPublicKey((prev) => (prev === data.vapidPublicKey ? prev : data.vapidPublicKey!));
         }
 
+        bellLoadedRef.current = true;
         setHumanUnread(data.bellCount ?? 0);
         setItems(data.items ?? []);
         setHasMore(Boolean(data.hasMore));
@@ -509,6 +519,7 @@ export function HumanAlertWatcher({
           setAllowedModules(data.modules);
           setClientRole(data.role);
           setClientUserId(data.userId);
+          bellLoadedRef.current = true;
           setHumanUnread(data.bellCount ?? 0);
           setItems(data.items ?? []);
           setHasMore(Boolean(data.hasMore));

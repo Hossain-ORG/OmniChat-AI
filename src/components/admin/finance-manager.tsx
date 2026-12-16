@@ -685,7 +685,7 @@ export function FinanceManager({
                     name="vendor"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "কোথা থেকে (ঐচ্ছিক)" : "Vendor (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "কোথা থেকে" : "Vendor"}</FormLabel>
                         <FormControl>
                           <Input placeholder={bn ? "যেমন: Namecheap" : "e.g. Namecheap"} {...field} />
                         </FormControl>
@@ -721,7 +721,7 @@ export function FinanceManager({
                     name="usdAmount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "ডলারে দাম (ঐচ্ছিক)" : "Price in USD (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "ডলারে দাম" : "Price in USD"}</FormLabel>
                         <FormControl>
                           <Input inputMode="decimal" placeholder="12.99" {...field} />
                         </FormControl>
@@ -743,7 +743,7 @@ export function FinanceManager({
                             field.onChange(v);
                             suggestRenewal(cycle, v);
                           }}
-                          placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
+                          placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} max={today} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -824,7 +824,7 @@ export function FinanceManager({
                   name="note"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "নোট (ঐচ্ছিক)" : "Note (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "নোট" : "Note"}</FormLabel>
                       <FormControl>
                         <Textarea rows={2} placeholder={bn ? "যেমন: কোন কার্ড থেকে, ডলার রেট কত ছিল" : "e.g. which card, the dollar rate"} {...field} />
                       </FormControl>
@@ -888,7 +888,7 @@ export function FinanceManager({
                     name="usdAmount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "ডলারে (ঐচ্ছিক)" : "USD (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "ডলারে" : "USD"}</FormLabel>
                         <FormControl>
                           <Input inputMode="decimal" placeholder="12.99" {...field} />
                         </FormControl>
@@ -904,7 +904,7 @@ export function FinanceManager({
                     <FormItem>
                       <FormLabel>{bn ? "কবে টাকা দিলেন" : "Paid on"}</FormLabel>
                       <FormControl>
-                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
+                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} max={today} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -931,7 +931,7 @@ export function FinanceManager({
                   name="note"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "নোট (ঐচ্ছিক)" : "Note (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "নোট" : "Note"}</FormLabel>
                       <FormControl>
                         <Textarea rows={2} {...field} />
                       </FormControl>
@@ -1005,7 +1005,7 @@ export function FinanceManager({
                     name="source"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "কার কাছ থেকে (ঐচ্ছিক)" : "From (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "কার কাছ থেকে" : "From"}</FormLabel>
                         <FormControl>
                           <Input {...field} />
                         </FormControl>
@@ -1021,7 +1021,7 @@ export function FinanceManager({
                     <FormItem>
                       <FormLabel>{bn ? "কবে পেয়েছেন" : "Received on"}</FormLabel>
                       <FormControl>
-                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
+                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} max={today} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -1032,7 +1032,7 @@ export function FinanceManager({
                   name="note"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "নোট (ঐচ্ছিক)" : "Note (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "নোট" : "Note"}</FormLabel>
                       <FormControl>
                         <Textarea rows={2} {...field} />
                       </FormControl>

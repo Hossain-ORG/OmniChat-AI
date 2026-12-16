@@ -77,7 +77,7 @@ export function WorkspaceStatusDialog({
               name="reason"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{suspending ? (bn ? "কারণ" : "Reason") : (bn ? "নোট (ঐচ্ছিক)" : "Note (optional)")}</FormLabel>
+                  <FormLabel>{suspending ? (bn ? "কারণ" : "Reason") : (bn ? "নোট" : "Note")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={3}

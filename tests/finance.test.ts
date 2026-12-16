@@ -13,7 +13,7 @@ import {
   nextRenewalDay,
   periodDays,
 } from "../src/lib/finance-shared";
-import { makeExpenseSchema, makeRenewSchema } from "../src/lib/validations/finance";
+import { makeExpenseSchema, makeRenewSchema, makeIncomeSchema } from "../src/lib/validations/finance";
 
 test("days follow the Bangladesh calendar, not UTC", () => {
   // 20:30 UTC on the 16th is 02:30 on the 17th in Dhaka.
@@ -68,10 +68,19 @@ test("an expense that renews needs a later renewal date; dollars allow cents", (
   assert.ok(!schema.safeParse({ ...base, amountBdt: Number.NaN, renewCycle: "NONE", renewsAt: "" }).success);
 
   const renew = makeRenewSchema("en");
-  const r = { id: "x", amountBdt: 1600, usdAmount: "", paidAt: "2027-12-10", note: "" };
+  const r = { id: "x", amountBdt: 1600, usdAmount: "", paidAt: "2026-12-10", note: "" };
   assert.ok(renew.safeParse({ ...r, renewsAt: "" }).success, "empty means no further renewal");
-  assert.ok(renew.safeParse({ ...r, renewsAt: "2028-12-16" }).success);
-  assert.ok(!renew.safeParse({ ...r, renewsAt: "2027-12-01" }).success);
+  assert.ok(renew.safeParse({ ...r, renewsAt: "2027-12-16" }).success);
+  assert.ok(!renew.safeParse({ ...r, renewsAt: "2026-12-01" }).success);
+});
+
+test("money already paid or received can't be dated in the future", () => {
+  const far = "2999-01-01";
+  const base = { title: "Domain", category: "DOMAIN", vendor: "", amountBdt: 1500, usdAmount: "", note: "", renewCycle: "NONE", renewsAt: "" };
+  assert.ok(!makeExpenseSchema("en").safeParse({ ...base, paidAt: far }).success);
+  assert.ok(!makeRenewSchema("en").safeParse({ id: "x", amountBdt: 1600, usdAmount: "", paidAt: far, note: "", renewsAt: "" }).success);
+  assert.ok(!makeIncomeSchema("en").safeParse({ title: "Ad deal", source: "", amountBdt: 5000, note: "", receivedAt: far }).success);
+  assert.ok(makeIncomeSchema("en").safeParse({ title: "Ad deal", source: "", amountBdt: 5000, note: "", receivedAt: "2026-01-05" }).success);
 });
 
 test("the overview filter: month by default, stepping and limits", async () => {

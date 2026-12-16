@@ -478,7 +478,7 @@ export function ProductForm({
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "ক্যাটাগরি (ঐচ্ছিক)" : "Category (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "ক্যাটাগরি" : "Category"}</FormLabel>
                       <FormControl>
                         <CategoryCombobox
                           value={field.value ?? ""}
@@ -580,7 +580,7 @@ export function ProductForm({
                   name="productUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "ওয়েবসাইটে পণ্যের লিংক (ঐচ্ছিক)" : "Product page link (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "ওয়েবসাইটে পণ্যের লিংক" : "Product page link"}</FormLabel>
                       <FormControl>
                         <Input type="url" inputMode="url" placeholder="https://yourshop.com/product/..." {...field} value={field.value ?? ""} />
                       </FormControl>

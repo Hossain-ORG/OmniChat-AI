@@ -871,6 +871,32 @@ export function SettingsForm({
                   <>
                     <Separator />
                     {hasProducts && (
+                      <CardButtonFields
+                        form={form}
+                        bn={bn}
+                        switchName="productCardButton"
+                        textName="productCardButtonText"
+                        title={bn ? "পণ্যের কার্ডে “এটি নিতে চাই” বাটন" : "“এটি নিতে চাই” button on product cards"}
+                        fallback={DEFAULT_PRODUCT_CARD_BUTTON}
+                      />
+                    )}
+                    {hasServices && (
+                      <CardButtonFields
+                        form={form}
+                        bn={bn}
+                        switchName="serviceCardButton"
+                        textName="serviceCardButtonText"
+                        title={bn ? "সার্ভিসের কার্ডে “বুক করতে চাই” বাটন" : "“বুক করতে চাই” button on service cards"}
+                        fallback={DEFAULT_SERVICE_CARD_BUTTON}
+                      />
+                    )}
+                  </>
+                )}
+
+                {(hasProducts || hasServices) && (
+                  <>
+                    <Separator />
+                    {hasProducts && (
                       <FormField
                         control={form.control}
                         name="aiCanEditOrders"
@@ -880,8 +906,8 @@ export function SettingsForm({
                               <FormLabel>{bn ? "AI অর্ডার পরিবর্তন করতে পারবে" : "AI can change orders"}</FormLabel>
                               <FormDescription>
                                 {bn
-                                  ? "চালু থাকলে কাস্টমার চাইলে AI পেন্ডিং অর্ডারের পরিমাণ, প্রোডাক্ট, নাম, ফোন বা ঠিকানা বদলে দেবে। বন্ধ থাকলে AI কিছু বদলাবে না, আপনাকে জানিয়ে দেবে। কনফার্ম হওয়া অর্ডার AI কখনোই বদলায় না।"
-                                  : "On: the AI changes a pending order's quantity, product, name, phone or address when the customer asks. Off: the AI changes nothing and hands the request to your team. Confirmed orders are never changed by the AI."}
+                                  ? "চালু থাকলে কাস্টমারের অনুরোধে AI পেন্ডিং অর্ডার বদলাবে, বন্ধ থাকলে আপনাকে জানাবে। কনফার্ম অর্ডার কখনো বদলায় না।"
+                                  : "On: the AI edits pending orders on request. Off: it tells your team. Confirmed orders never change."}
                               </FormDescription>
                             </div>
                             <FormControl>
@@ -901,8 +927,8 @@ export function SettingsForm({
                               <FormLabel>{bn ? "AI বুকিং পরিবর্তন করতে পারবে" : "AI can change bookings"}</FormLabel>
                               <FormDescription>
                                 {bn
-                                  ? "চালু থাকলে কাস্টমার চাইলে AI পেন্ডিং বুকিংয়ের সার্ভিস, প্যাকেজ, তারিখ, সময়, লোকেশন, নাম বা ফোন বদলে দেবে। বন্ধ থাকলে AI কিছু বদলাবে না, আপনাকে জানিয়ে দেবে। কনফার্ম হওয়া বুকিং AI কখনোই বদলায় না।"
-                                  : "On: the AI changes a pending booking's service, package, date, time, location, name or phone when the customer asks. Off: the AI changes nothing and hands the request to your team. Confirmed bookings are never changed by the AI."}
+                                  ? "চালু থাকলে কাস্টমারের অনুরোধে AI পেন্ডিং বুকিং বদলাবে, বন্ধ থাকলে আপনাকে জানাবে। কনফার্ম বুকিং কখনো বদলায় না।"
+                                  : "On: the AI edits pending bookings on request. Off: it tells your team. Confirmed bookings never change."}
                               </FormDescription>
                             </div>
                             <FormControl>
@@ -919,8 +945,8 @@ export function SettingsForm({
                         <FormItem>
                           <FormLabel>
                             {hasProducts
-                              ? bn ? "অর্ডার/বুকিং পরিবর্তনের অনুরোধে AI যা বলবে (ঐচ্ছিক)" : "What the AI says when it passes a change to your team (optional)"
-                              : bn ? "বুকিং পরিবর্তনের অনুরোধে AI যা বলবে (ঐচ্ছিক)" : "What the AI says when it passes a booking change to your team (optional)"}
+                              ? bn ? "অর্ডার/বুকিং পরিবর্তনের অনুরোধে AI যা বলবে" : "What the AI says when it passes a change to your team"
+                              : bn ? "বুকিং পরিবর্তনের অনুরোধে AI যা বলবে" : "What the AI says when it passes a booking change to your team"}
                           </FormLabel>
                           <FormDescription>
                             {bn
@@ -954,7 +980,7 @@ export function SettingsForm({
                     const len = (field.value ?? "").length;
                     return (
                       <FormItem>
-                        <FormLabel>{bn ? "অতিরিক্ত নির্দেশনা (ঐচ্ছিক)" : "Extra instructions (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "অতিরিক্ত নির্দেশনা" : "Extra instructions"}</FormLabel>
                         <FormControl>
                           <Textarea
                             rows={3}
@@ -986,41 +1012,6 @@ export function SettingsForm({
               </CardContent>
             </Card>
 
-            {(hasProducts || hasServices) && (
-              <Card className="mt-4">
-                <CardHeader>
-                  <CardTitle>{bn ? "কার্ডের বাটন" : "Card buttons"}</CardTitle>
-                  <CardDescription>
-                    {bn
-                      ? "AI যখন পণ্য বা সার্ভিসের কার্ড পাঠায় (Messenger, Instagram, ওয়েবসাইট চ্যাট), তাতে “বিস্তারিত” বাটন সবসময় থাকে। নিচের বাটনটা রাখবেন কিনা আর তাতে কী লেখা থাকবে, এখান থেকে ঠিক করুন।"
-                      : "Cards the AI sends (Messenger, Instagram, website chat) always have a “Details” button. Choose whether the main button shows and what it says."}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-5">
-                  {hasProducts && (
-                    <CardButtonFields
-                      form={form}
-                      bn={bn}
-                      switchName="productCardButton"
-                      textName="productCardButtonText"
-                      title={bn ? "পণ্যের কার্ডে “এটি নিতে চাই” বাটন" : "“এটি নিতে চাই” button on product cards"}
-                      fallback={DEFAULT_PRODUCT_CARD_BUTTON}
-                    />
-                  )}
-                  {hasProducts && hasServices && <Separator />}
-                  {hasServices && (
-                    <CardButtonFields
-                      form={form}
-                      bn={bn}
-                      switchName="serviceCardButton"
-                      textName="serviceCardButtonText"
-                      title={bn ? "সার্ভিসের কার্ডে “বুক করতে চাই” বাটন" : "“বুক করতে চাই” button on service cards"}
-                      fallback={DEFAULT_SERVICE_CARD_BUTTON}
-                    />
-                  )}
-                </CardContent>
-              </Card>
-            )}
           </TabsContent>
 
           {/* Tab 4: Comments */}
@@ -1096,7 +1087,7 @@ export function SettingsForm({
                   name="commentReplyTemplate"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{bn ? "নির্দিষ্ট পাবলিক রিপ্লাই (ঐচ্ছিক)" : "Fixed public reply (optional)"}</FormLabel>
+                      <FormLabel>{bn ? "নির্দিষ্ট পাবলিক রিপ্লাই" : "Fixed public reply"}</FormLabel>
                       <FormDescription>
                         {bn ? (
                           <>
@@ -1327,8 +1318,8 @@ function CardButtonFields({
               <FormLabel>{title}</FormLabel>
               <FormDescription>
                 {bn
-                  ? "বন্ধ করলে কার্ডে এই বাটন দেখাবে না, শুধু “বিস্তারিত” থাকবে। কাস্টমার তখনো মেসেজ লিখে অর্ডার/বুকিং করতে পারবে।"
-                  : "Off: the card shows only “Details”. Customers can still order or book by writing a message."}
+                  ? "AI যে পণ্য/সার্ভিসের কার্ড পাঠায় তাতে “বিস্তারিত” সবসময় থাকে। বন্ধ করলে এই বাটন দেখাবে না; কাস্টমার তখনো মেসেজ লিখে অর্ডার/বুকিং করতে পারবে।"
+                  : "Cards the AI sends always have “Details”. Off: this button is hidden; customers can still order or book by writing a message."}
               </FormDescription>
             </div>
             <FormControl>
@@ -1343,7 +1334,7 @@ function CardButtonFields({
           name={textName}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{bn ? "বাটনে কী লেখা থাকবে (ঐচ্ছিক)" : "Button text (optional)"}</FormLabel>
+              <FormLabel>{bn ? "বাটনে কী লেখা থাকবে" : "Button text"}</FormLabel>
               <FormControl>
                 <Input placeholder={fallback} maxLength={CARD_BUTTON_TEXT_MAX} {...field} value={field.value ?? ""} />
               </FormControl>

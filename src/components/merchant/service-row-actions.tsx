@@ -152,7 +152,7 @@ export function ServiceRowActions({
               : "h-8 gap-1 px-2 text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white"
           }
           onClick={openConnectModal}
-          title={bn ? "পোস্ট লিংক যুক্ত করুন (ঐচ্ছিক)" : "Connect Facebook/Instagram post (optional)"}
+          title={bn ? "পোস্ট লিংক যুক্ত করুন" : "Connect Facebook/Instagram post"}
         >
           <Link2 className="h-3.5 w-3.5" />
           <span className="hidden xl:inline">{bn ? "পোস্ট" : "Post"}</span>

@@ -494,7 +494,7 @@ export function AnnouncementsManager({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>{bn ? "ভার্সন / ট্যাগ (ঐচ্ছিক)" : "Version / Tag (optional)"}</Label>
+                <Label>{bn ? "ভার্সন / ট্যাগ" : "Version / Tag"}</Label>
                 <Input
                   value={version}
                   onChange={(e) => setVersion(e.target.value)}
@@ -535,7 +535,7 @@ export function AnnouncementsManager({
             </div>
 
             <div className="space-y-2">
-              <Label>{bn ? "ছবি বা ডকুমেন্ট সংযুক্তি (ঐচ্ছিক)" : "Photo or document attachment (optional)"}</Label>
+              <Label>{bn ? "ছবি বা ডকুমেন্ট সংযুক্তি" : "Photo or document attachment"}</Label>
               {attachmentUrl ? (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <div className="flex min-w-0 items-center gap-3">

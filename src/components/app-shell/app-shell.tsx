@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { toast } from "@/lib/toast";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
 import {
   Bell,
@@ -74,7 +73,7 @@ interface NavItem {
   key: NavKey;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport";
+  badgeKey?: "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport" | "bellCount";
   /** Optional business-type visibility gate for merchant nav items. */
   scope?: "products" | "services" | "creator" | "business";
   /** Gradient for the active icon chip. */
@@ -120,7 +119,7 @@ const MERCHANT_NAV: NavSection[] = [
       { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
       { href: "/dashboard/team", key: "team", icon: UsersRound, tint: "from-[#22d3a6] to-[#1f5bff]" },
       { href: "/dashboard/activity", key: "activity", icon: History, tint: "from-[#f59e0b] to-[#9b1cff]" },
-      { href: "/dashboard/notifications", key: "notifications", icon: Bell, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+      { href: "/dashboard/notifications", key: "notifications", icon: Bell, badgeKey: "bellCount", tint: "from-[#f59e0b] to-[#ff4f8b]" },
       { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#9b1cff]" },
     ],
@@ -149,7 +148,7 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionAdminSystem",
     items: [
-      { href: "/admin/notifications", key: "notifications", icon: Bell, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+      { href: "/admin/notifications", key: "notifications", icon: Bell, badgeKey: "bellCount", tint: "from-[#f59e0b] to-[#ff4f8b]" },
       { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/admin/media", key: "mediaLibrary", icon: Images, tint: "from-[#22d3ee] to-[#6366f1]" },
       { href: "/admin/ai-keys", key: "aiKeys", icon: KeyRound, tint: "from-[#f59e0b] to-[#1f5bff]" },
@@ -200,6 +199,8 @@ interface AppShellProps {
   unseenTopups?: number;
   pendingTopups?: number;
   pendingSupport?: number;
+  /** Unread notifications (same as the bell). */
+  bellCount?: number;
   lang: Lang;
   children: ReactNode;
 }
@@ -216,6 +217,7 @@ function NavLinks({
   unseenTopups,
   pendingTopups,
   pendingSupport,
+  bellCount,
   t,
   lang,
   onNavigate,
@@ -231,6 +233,7 @@ function NavLinks({
   unseenTopups: number;
   pendingTopups: number;
   pendingSupport: number;
+  bellCount: number;
   t: Dict;
   lang: Lang;
   onNavigate?: () => void;
@@ -322,6 +325,11 @@ function NavLinks({
                       {localDigits(pendingTopups > 99 ? "99+" : pendingTopups, lang)}
                     </span>
                   )}
+                  {item.badgeKey === "bellCount" && bellCount > 0 && (
+                    <span className="rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                      {localDigits(bellCount > 99 ? "99+" : bellCount, lang)}
+                    </span>
+                  )}
                   {item.badgeKey === "pendingSupport" && pendingSupport > 0 && (
                     <span className="rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ef4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
                       {localDigits(pendingSupport > 99 ? "99+" : pendingSupport, lang)}
@@ -409,7 +417,7 @@ function SupportContactMenu({ contact, lang }: { contact: ShellSupportContact; l
   );
 }
 
-function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, unseenTopups = 0, pendingTopups = 0, pendingSupport = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport" | "lang"> & { onNavigate?: () => void }) {
+function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenBookings = 0, unrepliedComments = 0, unreadAnnouncements = 0, unseenTopups = 0, pendingTopups = 0, pendingSupport = 0, bellCount = 0, lang, onNavigate }: Pick<AppShellProps, "variant" | "workspace" | "unread" | "unseenOrders" | "unseenBookings" | "unrepliedComments" | "unreadAnnouncements" | "unseenTopups" | "pendingTopups" | "pendingSupport" | "bellCount" | "lang"> & { onNavigate?: () => void }) {
   const t = DICTS[lang];
   const sections = variant === "admin" ? ADMIN_NAV : MERCHANT_NAV;
   return (
@@ -429,7 +437,7 @@ function SidebarBody({ variant, workspace, unread = 0, unseenOrders = 0, unseenB
       )}
 
       <div className="scrollbar-dark flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-3">
-        <NavLinks sections={sections} access={variant === "merchant" ? workspace?.access : undefined} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} t={t} lang={lang} onNavigate={onNavigate} />
+        <NavLinks sections={sections} access={variant === "merchant" ? workspace?.access : undefined} businessType={workspace?.businessType} unread={unread} unseenOrders={unseenOrders} unseenBookings={unseenBookings} unrepliedComments={unrepliedComments} unreadAnnouncements={unreadAnnouncements} unseenTopups={unseenTopups} pendingTopups={pendingTopups} pendingSupport={pendingSupport} bellCount={bellCount} t={t} lang={lang} onNavigate={onNavigate} />
       </div>
 
       {/* Language switch stays pinned to the bottom; only the nav above scrolls. */}
@@ -523,7 +531,6 @@ function CreditsMenu({ workspace, lang }: { workspace: ShellWorkspace; lang: Lan
             </span>
           </div>
         </div>
-        <p className="px-1 py-2 text-[11px] leading-relaxed text-slate-400">{t.bar.creditsHint}</p>
         {/* Moderators without billing see the balance only, with no link to the ledger or top-up. */}
         {(!workspace.access || hasModule(workspace.access, "billing")) && (
           <>
@@ -611,11 +618,12 @@ function TopBar(
     onUnseenTopupsChange?: (count: number) => void;
     onPendingTopupsChange?: (count: number) => void;
     onPendingSupportChange?: (count: number) => void;
+    onBellCountChange?: (count: number) => void;
     onAiOrderCreated?: () => void;
     onAiBookingCreated?: () => void;
   },
 ) {
-  const { variant, user, workspace, supportContact, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onUnseenTopupsChange, onPendingTopupsChange, onPendingSupportChange, onAiOrderCreated, onAiBookingCreated } = props;
+  const { variant, user, workspace, supportContact, lang, onMenu, onUnreadChange, onUnseenOrdersChange, onUnseenBookingsChange, onUnrepliedCommentsChange, onUnreadAnnouncementsChange, onUnseenTopupsChange, onPendingTopupsChange, onPendingSupportChange, onBellCountChange, onAiOrderCreated, onAiBookingCreated } = props;
   const t = DICTS[lang];
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070b]/75 backdrop-blur-xl">
@@ -650,6 +658,7 @@ function TopBar(
               lang={lang}
               onPendingTopupsChange={onPendingTopupsChange}
               onPendingSupportChange={onPendingSupportChange}
+              onBellCountChange={onBellCountChange}
             />
           )}
           {variant === "merchant" && (
@@ -663,6 +672,7 @@ function TopBar(
               onUnseenTopupsChange={onUnseenTopupsChange}
               onAiOrderCreated={onAiOrderCreated}
               onAiBookingCreated={onAiBookingCreated}
+              onBellCountChange={onBellCountChange}
             />
           )}
           <ThemeSwitcher lang={lang} />
@@ -694,6 +704,10 @@ export function AppShell(props: AppShellProps) {
   const [liveUnseenTopups, setLiveUnseenTopups] = useState(props.unseenTopups ?? 0);
   const [livePendingTopups, setLivePendingTopups] = useState(props.pendingTopups ?? 0);
   const [livePendingSupport, setLivePendingSupport] = useState(props.pendingSupport ?? 0);
+  const [liveBellCount, setLiveBellCount] = useState(props.bellCount ?? 0);
+  useEffect(() => {
+    setLiveBellCount(props.bellCount ?? 0);
+  }, [props.bellCount]);
   useEffect(() => {
     setLiveUnread(props.unread ?? 0);
   }, [props.unread]);
@@ -749,7 +763,7 @@ export function AppShell(props: AppShellProps) {
           <SheetTitle>Navigation</SheetTitle>
           <SheetDescription>Main navigation</SheetDescription>
         </SheetHeader>
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} onNavigate={() => setOpen(false)} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} bellCount={liveBellCount} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
@@ -757,7 +771,7 @@ export function AppShell(props: AppShellProps) {
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
-        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} />
+        <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} bellCount={liveBellCount} />
       </aside>
       <div className="min-w-0 flex-1">
         <TopBar
@@ -771,6 +785,7 @@ export function AppShell(props: AppShellProps) {
           onUnseenTopupsChange={(count) => setLiveUnseenTopups(onTopupPage ? 0 : count)}
           onPendingTopupsChange={setLivePendingTopups}
           onPendingSupportChange={setLivePendingSupport}
+          onBellCountChange={setLiveBellCount}
           onAiOrderCreated={() => {
             if (!onOrdersPage) setLiveUnseenOrders((prev) => prev + 1);
           }}

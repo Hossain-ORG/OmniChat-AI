@@ -37,15 +37,24 @@ export function AdminAlertWatcher({
   lang,
   onPendingTopupsChange,
   onPendingSupportChange,
+  onBellCountChange,
 }: {
   lang: Lang;
   onPendingTopupsChange?: (count: number) => void;
   onPendingSupportChange?: (count: number) => void;
+  /** The bell's unread count, for the sidebar "Notifications" badge. */
+  onBellCountChange?: (count: number) => void;
 }) {
   const bn = lang === "bn";
   const router = useRouter();
 
   const [bellCount, setBellCount] = useState(0);
+  const bellCountRef = useRef(onBellCountChange);
+  bellCountRef.current = onBellCountChange;
+  const bellLoadedRef = useRef(false);
+  useEffect(() => {
+    if (bellLoadedRef.current) bellCountRef.current?.(bellCount);
+  }, [bellCount]);
   const [items, setItems] = useState<BellItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -98,6 +107,7 @@ export function AdminAlertWatcher({
       const data = (await res.json()) as AdminNotificationsResponse;
 
       if (data.pusher !== undefined) setPusherCfg(data.pusher);
+      bellLoadedRef.current = true;
       setBellCount(data.bellCount ?? 0);
       setItems(data.items ?? []);
       setHasMore(Boolean(data.hasMore));

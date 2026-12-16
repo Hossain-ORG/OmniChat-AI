@@ -10,6 +10,7 @@ import { ProfileTypeOnboardingModal } from "@/components/merchant/profile-type-o
 import { SuspensionWatcher } from "@/components/app-shell/suspension-watcher";
 import { Button } from "@/components/ui/button";
 import { canEditModule, hasModule } from "@/lib/permissions";
+import { countUnread } from "@/lib/notification-store";
 
 export const dynamic = "force-dynamic";
 /** Private panel: never indexed (robots.txt also disallows it). */
@@ -32,11 +33,11 @@ function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon:
 }
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const { user, workspace, access } = await requireWorkspace();
+  const { user, workspace, membership, access } = await requireWorkspace();
   const { lang, t } = await getI18n();
   const can = (m: Parameters<typeof hasModule>[1]) => hasModule(access, m);
   const zero = Promise.resolve(0);
-  const [unread, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, unseenTopups, billingSetting, myWorkspaces] = await Promise.all([
+  const [unread, unseenOrders, unseenBookings, unrepliedComments, unreadAnnouncements, unseenTopups, billingSetting, myWorkspaces, bellCount] = await Promise.all([
     can("inbox")
       ? prisma.conversation.count({
           where: { workspaceId: workspace.id, unreadCount: { gt: 0 }, NOT: { externalUserId: { startsWith: "sandbox_" } } },
@@ -74,6 +75,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       orderBy: { createdAt: "asc" },
       select: { role: true, workspace: { select: { id: true, name: true } } },
     }),
+    // Same unread count as the bell (module-filtered for moderators).
+    prisma.membership
+      .findUnique({ where: { id: membership.id }, select: { createdAt: true } })
+      .then((m) => countUnread({ kind: "member", userId: user.id, workspaceId: workspace.id, access, since: m?.createdAt ?? null })),
   ]);
   const credits = totalCredits(workspace);
 
@@ -103,6 +108,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       unrepliedComments={unrepliedComments}
       unreadAnnouncements={unreadAnnouncements}
       unseenTopups={unseenTopups}
+      bellCount={bellCount}
     >
       {billingSetting?.announcementActive && billingSetting.announcementText && (
         <div className="mb-6 flex items-center gap-2.5 rounded-2xl border border-[#7db4ff]/30 bg-gradient-to-r from-[#1f5bff]/15 via-[#9b1cff]/10 to-transparent px-4 py-3 text-sm text-slate-100 backdrop-blur">

@@ -285,8 +285,8 @@ export function TopupReviewActions({
                   ? "বাতিলের কারণ"
                   : "Rejection reason"
                 : bn
-                  ? "নোট (ঐচ্ছিক)"
-                  : "Note (optional)"}
+                  ? "নোট"
+                  : "Note"}
             </Label>
             <Textarea
               id={`note-${requestId}`}

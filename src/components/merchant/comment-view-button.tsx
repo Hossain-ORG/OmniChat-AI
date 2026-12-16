@@ -205,7 +205,7 @@ export function CommentViewButton({
             ) : readOnly ? null : (
               <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                 <Label htmlFor={`dm-${comment.id}`} className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  {bn ? "ইনবক্স মেসেজ পাঠান (ঐচ্ছিক)" : "Send inbox message (optional)"}
+                  {bn ? "ইনবক্স মেসেজ পাঠান" : "Send inbox message"}
                 </Label>
                 <Textarea
                   id={`dm-${comment.id}`}

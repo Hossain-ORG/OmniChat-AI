@@ -103,7 +103,7 @@ export function BillingSettingsCard({
                 name="bkashNote"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{bn ? "নির্দেশনা / অ্যাকাউন্ট ধরন (ঐচ্ছিক)" : "Note / Account type (optional)"}</FormLabel>
+                    <FormLabel>{bn ? "নির্দেশনা / অ্যাকাউন্ট ধরন" : "Note / Account type"}</FormLabel>
                     <FormControl>
                       <Input placeholder={bn ? "যেমন: পার্সোনাল (শুধু Send Money)" : "e.g. Personal (Send Money only)"} {...field} />
                     </FormControl>

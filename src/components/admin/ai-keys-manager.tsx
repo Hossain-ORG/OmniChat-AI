@@ -767,7 +767,7 @@ export function AiKeysManager({
                     name="accountEmail"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{bn ? "কোন ইমেইলের key (ঐচ্ছিক)" : "Account email (optional)"}</FormLabel>
+                        <FormLabel>{bn ? "কোন ইমেইলের key" : "Account email"}</FormLabel>
                         <FormControl>
                           <Input type="email" placeholder="name@gmail.com" {...field} />
                         </FormControl>
@@ -943,7 +943,7 @@ export function AiKeysManager({
                 >
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-slate-200">
                     <span>
-                      {bn ? "লিমিট" : "Limits"} <span className="font-normal text-muted-foreground">{bn ? "(ঐচ্ছিক)" : "(optional)"}</span>
+                      {bn ? "লিমিট" : "Limits"}
                     </span>
                     <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
                   </summary>

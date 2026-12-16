@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Lang } from "@/lib/i18n";
-import { FINANCE_CATEGORIES, RENEWAL_CYCLES, isValidDayKey } from "@/lib/finance-shared";
+import { FINANCE_CATEGORIES, RENEWAL_CYCLES, dayKeyOf, isValidDayKey } from "@/lib/finance-shared";
 
 const nanToUndefined = (v: unknown) => (typeof v === "number" && Number.isNaN(v) ? undefined : v);
 
@@ -26,6 +26,9 @@ function parts(bn: boolean) {
       .string()
       .trim()
       .refine((v) => isValidDayKey(v), { message: required });
+  /** A day that has already happened (today in Bangladesh at the latest). */
+  const pastDay = (required: string) =>
+    day(required).refine((v) => v <= dayKeyOf(), { message: bn ? "ভবিষ্যতের তারিখ দেওয়া যাবে না" : "The date can't be in the future" });
   const optionalDay = z
     .string()
     .trim()
@@ -36,7 +39,7 @@ function parts(bn: boolean) {
     .trim()
     .min(2, bn ? "নাম কমপক্ষে ২ অক্ষরের দিন" : "At least 2 characters")
     .max(100, bn ? "সর্বোচ্চ ১০০ অক্ষর" : "Max 100 characters");
-  return { amount, usd, day, optionalDay, text, title };
+  return { amount, usd, day, pastDay, optionalDay, text, title };
 }
 
 export function makeExpenseSchema(lang: Lang = "en") {
@@ -51,7 +54,7 @@ export function makeExpenseSchema(lang: Lang = "en") {
       amountBdt: p.amount,
       usdAmount: p.usd,
       note: p.text(500),
-      paidAt: p.day(bn ? "কবে কিনেছেন সেই তারিখ দিন" : "Enter the payment date"),
+      paidAt: p.pastDay(bn ? "কবে কিনেছেন সেই তারিখ দিন" : "Enter the payment date"),
       renewCycle: z.enum(RENEWAL_CYCLES),
       renewsAt: p.optionalDay,
     })
@@ -75,7 +78,7 @@ export function makeRenewSchema(lang: Lang = "en") {
       id: z.string().min(1),
       amountBdt: p.amount,
       usdAmount: p.usd,
-      paidAt: p.day(bn ? "কবে টাকা দিলেন সেই তারিখ দিন" : "Enter the payment date"),
+      paidAt: p.pastDay(bn ? "কবে টাকা দিলেন সেই তারিখ দিন" : "Enter the payment date"),
       renewsAt: p.optionalDay,
       note: p.text(500),
     })
@@ -96,7 +99,7 @@ export function makeIncomeSchema(lang: Lang = "en") {
     source: p.text(80),
     amountBdt: p.amount,
     note: p.text(500),
-    receivedAt: p.day(bn ? "কবে পেয়েছেন সেই তারিখ দিন" : "Enter the date received"),
+    receivedAt: p.pastDay(bn ? "কবে পেয়েছেন সেই তারিখ দিন" : "Enter the date received"),
   });
 }
 export type IncomeInput = z.input<ReturnType<typeof makeIncomeSchema>>;

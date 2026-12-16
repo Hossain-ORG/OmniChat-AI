@@ -676,7 +676,7 @@ export function ManualOrderDialog({
                 name="note"
                 render={({ field }) => (
                   <FormItem className="min-w-0">
-                    <FormLabel>{bn ? "নোট (ঐচ্ছিক)" : "Note (optional)"}</FormLabel>
+                    <FormLabel>{bn ? "নোট" : "Note"}</FormLabel>
                     <FormControl>
                       <Textarea
                         placeholder={bn ? "কাস্টমারের বিশেষ কোনো নির্দেশনা থাকলে লিখুন…" : "Optional delivery or order note…"}
