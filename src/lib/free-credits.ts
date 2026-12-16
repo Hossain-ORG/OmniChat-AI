@@ -2,7 +2,7 @@ import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 /*
- * One welcome bonus per Facebook Page / Instagram account (docs/next-module-account-lifecycle.md).
+ * One welcome bonus per Facebook Page / Instagram account.
  * The email rule lives in provisionWorkspace(); this one catches a new email bringing a page that
  * already brought its bonus to another business. The merchant is warned (pageBonusRisk) before
  * connecting, and the connect actions refuse unless they agreed.

@@ -365,7 +365,7 @@ export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
 });
 
 // ---------------------------------------------------------------------------
-// Team permissions (see src/lib/permissions.ts and docs/next-module-team-moderators.md)
+// Team permissions (see src/lib/permissions.ts)
 // ---------------------------------------------------------------------------
 
 const LAST_ACTIVE_EVERY_MS = 5 * 60_000;

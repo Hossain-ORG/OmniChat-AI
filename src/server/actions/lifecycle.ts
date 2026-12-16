@@ -26,7 +26,7 @@ import { purgeUser, requestAccountDeletion, restoreAccount } from "@/lib/account
 import { logActivity } from "@/lib/activity";
 
 /*
- * Account lifecycle (docs/next-module-account-lifecycle.md): what a signed-in user with no
+ * Account lifecycle: what a signed-in user with no
  * workspace can do from /welcome. Every action works on the caller's own account only.
  */
 

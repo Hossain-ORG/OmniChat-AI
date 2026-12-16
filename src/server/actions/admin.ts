@@ -117,7 +117,7 @@ export async function setModeratorLimitAction(input: unknown): Promise<ActionRes
 }
 
 // ---------------------------------------------------------------------------
-// Accounts (docs/next-module-account-lifecycle.md)
+// Accounts
 // ---------------------------------------------------------------------------
 
 /** Support restores a deleted account (any time before the purge), e.g. after the user emailed. */

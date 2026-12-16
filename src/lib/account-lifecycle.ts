@@ -1,4 +1,4 @@
-/** Account lifecycle rules (docs/next-module-account-lifecycle.md). Pure: safe on the client. */
+/** Account lifecycle rules. Pure: safe on the client. */
 
 /** Workspaces (own business + teams) one account may be in, unless a platform admin raises User.maxWorkspaces. */
 export const MAX_WORKSPACES_PER_USER = 1;

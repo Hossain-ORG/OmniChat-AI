@@ -5,7 +5,7 @@ import { TEAM_TX_OPTIONS } from "@/lib/team";
 import { logActivity } from "@/lib/activity";
 
 /*
- * Account deletion (docs/next-module-account-lifecycle.md):
+ * Account deletion:
  *  - requestAccountDeletion: soft. Bot stops, Meta tokens removed, team removed. Restorable.
  *  - restoreAccount: back to ACTIVE (Facebook / Instagram pages must be connected again).
  *  - purgeUser: the business data is removed for good. The credit ledger, top-up requests, an empty
