@@ -13,6 +13,7 @@ import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { deleteMediaAction, refreshMediaAction } from "@/server/actions/media";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type ResourceType = "image" | "video" | "raw";
 
@@ -159,12 +160,10 @@ export function MediaGallery({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex cursor-pointer items-center gap-2 text-slate-300">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-primary"
+              <Checkbox
                 checked={allPageSelected}
                 disabled={pageDeletable.length === 0}
-                onChange={(e) => selectMany(pageDeletable, e.target.checked)}
+                onCheckedChange={(v) => selectMany(pageDeletable, v === true)}
               />
               {bn ? "এই পেজের অব্যবহৃত সব" : "All unused on this page"}
             </label>
@@ -200,12 +199,11 @@ export function MediaGallery({
                   <Preview item={item} />
                 </button>
                 {item.deletable && (
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={bn ? "সিলেক্ট করুন" : "Select"}
-                    className="absolute left-2 top-2 h-4 w-4 cursor-pointer accent-red-500"
+                    className="absolute left-2 top-2 border-white/70 bg-black/50 data-[state=checked]:border-red-500 data-[state=checked]:bg-red-500 data-[state=checked]:text-white"
                     checked={isSel}
-                    onChange={() => toggle(item)}
+                    onCheckedChange={() => toggle(item)}
                   />
                 )}
                 <div className="space-y-1.5 p-2.5">

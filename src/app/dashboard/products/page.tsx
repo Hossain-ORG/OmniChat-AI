@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Package, PackageX, Plus } from "lucide-rea
 import type { Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatMoney, formatNumber } from "@/lib/utils";
 import { merchantProductFilterSchema } from "@/lib/validations/admin";
@@ -21,7 +21,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Products" };
+export const generateMetadata = pageTitle("Products", "পণ্য");
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace, access }, { lang }] = await Promise.all([requireModule("products"), getI18n()]);

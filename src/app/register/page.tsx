@@ -9,7 +9,11 @@ import { RegisterForm } from "@/components/auth/register-form";
 import { GoogleButton } from "@/components/auth/google-button";
 import { Separator } from "@/components/ui/separator";
 
-export const metadata: Metadata = { title: "ফ্রি অ্যাকাউন্ট খুলুন" };
+export const metadata: Metadata = {
+  title: "ফ্রি অ্যাকাউন্ট খুলুন",
+  description: "ফ্রি ক্রেডিটসহ Aialap অ্যাকাউন্ট খুলুন: Facebook পেজ, Instagram আর ওয়েবসাইটে AI অটো রিপ্লাই ও অর্ডার নেওয়া কয়েক মিনিটেই চালু করুন। কার্ড লাগবে না।",
+  alternates: { canonical: "/register" },
+};
 
 export default async function RegisterPage() {
   const user = await getCurrentUser();

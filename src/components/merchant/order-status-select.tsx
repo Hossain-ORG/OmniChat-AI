@@ -2,15 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { OrderStatus } from "@prisma/client";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { updateOrderStatusAction } from "@/server/actions/orders";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 const TONE: Record<OrderStatus, string> = {
   PENDING: "border-amber-400/30 bg-amber-400/10 text-amber-200",
@@ -63,44 +61,33 @@ export function OrderStatusSelect({ orderId, status, lang = "en" }: { orderId: s
           setConfirmNext(nextStatus);
         }}
       >
-        <SelectTrigger className={cn("h-8 w-[130px] text-xs font-semibold", TONE[value])} aria-label="Order status">
+        <SelectTrigger className={cn("h-8 w-[130px] text-xs font-semibold", TONE[value])} aria-label={bn ? "অর্ডার স্ট্যাটাস" : "Order status"}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="PENDING">Pending</SelectItem>
-          <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-          <SelectItem value="CANCELLED">Cancelled</SelectItem>
+          {(Object.keys(LABEL) as OrderStatus[]).map((s) => (
+            <SelectItem key={s} value={s}>
+              {LABEL[s][lang]}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
 
-      <Dialog open={Boolean(confirmNext)} onOpenChange={(open) => !open && !pending && setConfirmNext(null)}>
-        <DialogContent className="flex max-w-md flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-white/[0.08] px-6 py-4 pr-12">
-            <DialogTitle>{bn ? "অর্ডার স্ট্যাটাস পরিবর্তন করবেন?" : "Change order status?"}</DialogTitle>
-            <DialogDescription>
-              {confirmNext && (
-                bn
-                  ? `অর্ডারের অবস্থা "${LABEL[value].bn}" থেকে "${LABEL[confirmNext].bn}" করা হবে।${confirmNext === "CANCELLED" ? " অর্ডার বাতিল করলে পণ্যের স্টক অটোমেটিক ফিরে আসবে।" : value === "CANCELLED" ? " পুনরায় চালু করলে পণ্যের স্টক আবার কমবে।" : ""}`
-                  : `Order status will change from "${LABEL[value].en}" to "${LABEL[confirmNext].en}".${confirmNext === "CANCELLED" ? " Cancelling will restore product stock automatically." : value === "CANCELLED" ? " Re-opening will deduct product stock again." : ""}`
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="shrink-0 border-t border-white/[0.08] bg-card px-6 py-4">
-            <Button type="button" variant="outline" onClick={() => setConfirmNext(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              variant={confirmNext === "CANCELLED" ? "destructive" : "default"}
-              onClick={handleConfirm}
-              disabled={pending}
-            >
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {bn ? "নিশ্চিত করুন" : "Confirm"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(confirmNext)}
+        onOpenChange={(open) => !open && setConfirmNext(null)}
+        title={bn ? "অর্ডার স্ট্যাটাস পরিবর্তন করবেন?" : "Change order status?"}
+        description={
+          confirmNext &&
+          (bn
+            ? `অর্ডারের অবস্থা "${LABEL[value].bn}" থেকে "${LABEL[confirmNext].bn}" করা হবে।${confirmNext === "CANCELLED" ? " অর্ডার বাতিল করলে পণ্যের স্টক অটোমেটিক ফিরে আসবে।" : value === "CANCELLED" ? " পুনরায় চালু করলে পণ্যের স্টক আবার কমবে।" : ""}`
+            : `Order status will change from "${LABEL[value].en}" to "${LABEL[confirmNext].en}".${confirmNext === "CANCELLED" ? " Cancelling will restore product stock automatically." : value === "CANCELLED" ? " Re-opening will deduct product stock again." : ""}`)
+        }
+        confirmLabel={bn ? "হ্যাঁ, পরিবর্তন করুন" : "Yes, change"}
+        destructive={confirmNext === "CANCELLED"}
+        pending={pending}
+        onConfirm={handleConfirm}
+      />
     </>
   );
 }

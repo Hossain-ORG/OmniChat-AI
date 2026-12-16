@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import {
   expenseByCategory,
   financeTotals,
@@ -16,7 +16,7 @@ import { FINANCE_CATEGORIES, dayKeyOf, parsePeriod, periodRange, type FinanceCat
 import { FinanceManager } from "@/components/admin/finance-manager";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Finance" };
+export const generateMetadata = pageTitle("Finance", "হিসাব");
 
 const PAGE_SIZE = 20;
 

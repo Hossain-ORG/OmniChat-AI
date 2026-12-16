@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Bell, Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
+import { Bell, Bot, Briefcase, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
 import { NOTIFICATION_LABELS, NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import type { Workspace } from "@prisma/client";
@@ -13,7 +13,6 @@ import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
@@ -33,6 +32,7 @@ import { updateSettingsAction } from "@/server/actions/settings";
 import { offerEndToDateInput } from "@/lib/delivery";
 import { CARD_BUTTON_TEXT_MAX, DEFAULT_PRODUCT_CARD_BUTTON, DEFAULT_SERVICE_CARD_BUTTON } from "@/lib/card-buttons";
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 type TabKey = "profile" | "delivery" | "support" | "comments" | "notifications";
 
@@ -933,7 +933,7 @@ export function SettingsForm({
                               maxCount={SHORT_TEXT_MAX}
                               placeholder={
                                 bn
-                                  ? "আপনার অনুরোধটি এডমিনকে জানানো হয়েছে। এডমিন শীঘ্রই আপনাকে বিস্তারিত জানাবেন।"
+                                  ? "আপনার অনুরোধটি অ্যাডমিনকে জানানো হয়েছে। অ্যাডমিন শীঘ্রই আপনাকে বিস্তারিত জানাবেন।"
                                   : "Your request has been passed to our admin. They will contact you with the details shortly."
                               }
                               {...field}
@@ -1273,43 +1273,28 @@ export function SettingsForm({
         )}
       </form>
 
-      <Dialog open={pendingBizType !== null} onOpenChange={(o) => !o && setPendingBizType(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{bn ? "প্রোফাইলের ধরন পরিবর্তন করবেন?" : "Switch profile type?"}</DialogTitle>
-            <DialogDescription>
-              {pendingBizType === "CONTENT_CREATOR"
-                ? bn
-                  ? "কনটেন্ট ক্রিয়েটর মোডে গেলে AI আপনার আগের কোনো পণ্য, দাম, অর্ডার বা সার্ভিস নিয়ে কথা বলবে না এবং ড্যাশবোর্ডে পোস্ট রিসোর্স মেনু দেখাবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
-                  : "Switching to Content Creator makes the AI completely ignore products, prices, orders, and services, and updates your dashboard for post resources. Click Confirm, then Save settings."
-                : bn
-                  ? "ব্যবসা মোডে গেলে AI আপনার ক্রিয়েটর পোস্ট রিসোর্স ভুলে যাবে এবং নির্বাচিত ব্যবসার ধরন অনুযায়ী ড্যাশবোর্ড ও AI আচরণ পরিবর্তন হবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
-                  : "Switching to Business mode makes the AI ignore creator post resources and updates your dashboard and AI behavior accordingly. Click Confirm, then Save settings."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingBizType(null)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                if (pendingBizType) {
-                  form.setValue("businessType", pendingBizType, { shouldDirty: true, shouldValidate: true });
-                  toast.info(
-                    bn
-                      ? 'পরিবর্তনটি কার্যকর করতে নিচের "সেভ করুন" বাটনে ক্লিক করুন।'
-                      : 'Click "Save settings" below to apply this change.',
-                  );
-                }
-                setPendingBizType(null);
-              }}
-            >
-              {bn ? "হ্যাঁ, পরিবর্তন করুন" : "Confirm switch"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={pendingBizType !== null}
+        onOpenChange={(o) => !o && setPendingBizType(null)}
+        title={bn ? "প্রোফাইলের ধরন পরিবর্তন করবেন?" : "Switch profile type?"}
+        description={
+          pendingBizType === "CONTENT_CREATOR"
+            ? bn
+              ? "কনটেন্ট ক্রিয়েটর মোডে গেলে AI আপনার আগের কোনো পণ্য, দাম, অর্ডার বা সার্ভিস নিয়ে কথা বলবে না এবং ড্যাশবোর্ডে পোস্ট রিসোর্স মেনু দেখাবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
+              : "Switching to Content Creator makes the AI completely ignore products, prices, orders, and services, and updates your dashboard for post resources. Click Confirm, then Save settings."
+            : bn
+              ? "ব্যবসা মোডে গেলে AI আপনার ক্রিয়েটর পোস্ট রিসোর্স ভুলে যাবে এবং নির্বাচিত ব্যবসার ধরন অনুযায়ী ড্যাশবোর্ড ও AI আচরণ পরিবর্তন হবে। নিশ্চিত করতে নিচে ক্লিক করুন (এরপর সেভ করুন চাপুন)।"
+              : "Switching to Business mode makes the AI ignore creator post resources and updates your dashboard and AI behavior accordingly. Click Confirm, then Save settings."
+        }
+        confirmLabel={bn ? "হ্যাঁ, পরিবর্তন করুন" : "Confirm switch"}
+        onConfirm={() => {
+          if (pendingBizType) {
+            form.setValue("businessType", pendingBizType, { shouldDirty: true, shouldValidate: true });
+            toast.info(bn ? 'পরিবর্তনটি কার্যকর করতে নিচের "সেভ করুন" বাটনে ক্লিক করুন।' : 'Click "Save settings" below to apply this change.');
+          }
+          setPendingBizType(null);
+        }}
+      />
     </Form>
   );
 }

@@ -16,7 +16,7 @@ import { GoogleIcon } from "@/components/shared/brand-icons";
 import { AcceptInviteButton } from "@/components/team/accept-invite-button";
 import { logoutAction } from "@/server/actions/auth";
 
-export const metadata: Metadata = { title: "টিম ইনভাইট" };
+export const metadata: Metadata = { title: "টিম ইনভাইট", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {

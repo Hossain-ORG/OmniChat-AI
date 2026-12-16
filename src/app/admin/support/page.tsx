@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { cn, formatDateTime, formatNumber, initials, timeAgo, truncate } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Support chats" };
+export const generateMetadata = pageTitle("Support chats", "সাপোর্ট চ্যাট");
 
 export default async function AdminSupportPage({
   searchParams,

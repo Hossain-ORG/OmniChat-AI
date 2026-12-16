@@ -1,11 +1,11 @@
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { NotificationsTable } from "@/components/shared/notifications-table";
 import { ADMIN_NOTIFICATION_TYPES } from "@/components/shared/notification-meta";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Notifications" };
+export const generateMetadata = pageTitle("Notifications", "নোটিফিকেশন");
 
 /** Every super admin notification: top-up requests, support chats, renewals and AI key problems. */
 export default async function AdminNotificationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

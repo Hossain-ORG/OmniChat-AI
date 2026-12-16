@@ -1,6 +1,6 @@
 import { requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { hasModule, isOwnerRole, type ModuleKey } from "@/lib/permissions";
 import type { NotificationViewer } from "@/lib/notification-store";
 import { PageHeader } from "@/components/shared/page-header";
@@ -8,7 +8,7 @@ import { NotificationsTable } from "@/components/shared/notifications-table";
 import { MERCHANT_NOTIFICATION_TYPES } from "@/components/shared/notification-meta";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Notifications" };
+export const generateMetadata = pageTitle("Notifications", "নোটিফিকেশন");
 
 /** Stored type → what a member needs to get it (same as the module saved with each row). */
 const NEEDS: Record<(typeof MERCHANT_NOTIFICATION_TYPES)[number], ModuleKey | "owner" | null> = {

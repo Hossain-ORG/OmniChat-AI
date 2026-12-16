@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { canEditModule, hasModule } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
+/** Private panel: never indexed (robots.txt also disallows it). */
+export const metadata = { robots: { index: false, follow: false } };
 
 function Banner({ tone, icon, children, action }: { tone: "red" | "amber"; icon: ReactNode; children: ReactNode; action?: ReactNode }) {
   const cls =

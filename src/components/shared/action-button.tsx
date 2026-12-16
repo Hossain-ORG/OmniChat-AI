@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button, type ButtonProps } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { withTopLoader } from "@/components/shared/top-loader";
 import type { ActionResult } from "@/lib/action-result";
 
@@ -47,25 +47,16 @@ export function ActionButton<P>({ action, payload, children, variant = "outline"
   return (
     <>
       {button}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{confirm.title}</DialogTitle>
-            <DialogDescription>{confirm.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" disabled={pending}>
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button variant={confirm.destructive ? "destructive" : "default"} onClick={run} disabled={pending}>
-              {pending && <Loader2 className="animate-spin" />}
-              {confirm.confirmLabel ?? "Confirm"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={confirm.title}
+        description={confirm.description}
+        confirmLabel={confirm.confirmLabel}
+        destructive={confirm.destructive}
+        pending={pending}
+        onConfirm={run}
+      />
     </>
   );
 }

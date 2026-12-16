@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { getSystemHealthSnapshot } from "@/lib/system-health";
 import { financeTotals, maybeRunRenewalReminders, monthlyFixedCost, upcomingRenewals } from "@/lib/finance";
@@ -40,7 +40,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Platform overview" };
+export const generateMetadata = pageTitle("Platform overview", "প্ল্যাটফর্ম ওভারভিউ");
 
 export default async function AdminOverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();

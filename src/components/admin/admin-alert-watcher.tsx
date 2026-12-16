@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { localDigits, type Lang } from "@/lib/i18n";
+import { playNotificationChime } from "@/lib/notification-sound";
 
 interface AdminNotificationsResponse {
   pusher?: { key: string; cluster: string } | null;
@@ -31,35 +32,6 @@ interface AdminNotificationsResponse {
 /** A new bell row: id + time (a refreshed row, e.g. a new support message, counts as new again). */
 const itemKey = (i: BellItem) => `${i.id}:${i.createdAt}`;
 
-function playNotificationChime() {
-  if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
-  try {
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration);
-    };
-    playTone(880, now, 0.14);
-    playTone(1174.66, now + 0.12, 0.2);
-    setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 500);
-  } catch {
-    // ignore autoplay restrictions
-  }
-}
 
 export function AdminAlertWatcher({
   lang,

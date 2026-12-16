@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Eye, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Eye, XCircle } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { TopupRequestStatus } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { cancelTopupRequestAction } from "@/server/actions/billing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function CancelTopupButton({
   requestId,
@@ -58,27 +59,21 @@ export function CancelTopupButton({
         {bn ? "বাতিল করুন" : "Cancel"}
       </Button>
 
-      <Dialog open={open} onOpenChange={(next) => !submitting && setOpen(next)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "টপ-আপ রিকোয়েস্ট বাতিল করবেন?" : "Cancel top-up request?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? `আপনি কি TrxID "${transactionId}"-এর পেন্ডিং রিকোয়েস্টটি বাতিল করতে চান?`
-                : `Are you sure you want to cancel your pending request for TrxID "${transactionId}"?`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={submitting}>
-              {bn ? "ফিরে যান" : "Keep"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={confirmCancel} disabled={submitting}>
-              {submitting && <Loader2 className="animate-spin" />}
-              {bn ? "হ্যাঁ, বাতিল করুন" : "Yes, cancel"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={bn ? "টপ-আপ রিকোয়েস্ট বাতিল করবেন?" : "Cancel top-up request?"}
+        description={
+          bn
+            ? `আপনি কি TrxID "${transactionId}"-এর পেন্ডিং রিকোয়েস্টটি বাতিল করতে চান?`
+            : `Are you sure you want to cancel your pending request for TrxID "${transactionId}"?`
+        }
+        cancelLabel={bn ? "ফিরে যান" : "Keep"}
+        confirmLabel={bn ? "হ্যাঁ, বাতিল করুন" : "Yes, cancel"}
+        destructive
+        pending={submitting}
+        onConfirm={confirmCancel}
+      />
     </>
   );
 }

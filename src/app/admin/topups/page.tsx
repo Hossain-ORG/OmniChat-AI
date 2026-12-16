@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, CreditCard, Wallet, XCircle } from "lucide-react";
 import type { Prisma, TopupRequestStatus } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Top-up requests" };
+export const generateMetadata = pageTitle("Top-up requests", "টপ-আপ রিকোয়েস্ট");
 
 export default async function AdminTopupsPage({
   searchParams,

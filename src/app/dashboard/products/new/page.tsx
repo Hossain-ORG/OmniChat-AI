@@ -1,11 +1,11 @@
 import { requireModule } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shared/page-header";
 import { ProductForm } from "@/components/merchant/product-dialog";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add product" };
+export const generateMetadata = pageTitle("Add product", "পণ্য যোগ করুন");
 
 export default async function NewProductPage() {
   const [{ workspace }, { lang }] = await Promise.all([requireModule("products", { edit: true }), getI18n()]);

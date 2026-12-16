@@ -217,13 +217,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                 : `${n(creatorSentTotal)} deliveries sent`
               : isBoth
                 ? bn
-                  ? `${n(ordersCount)} অর্ডার · ${n(bookingsCount)} বুকিং · ${formatMoney(combinedRev, workspace.currency)}`
-                  : `${n(ordersCount)} orders · ${n(bookingsCount)} bookings · ${formatMoney(combinedRev, workspace.currency)}`
+                  ? `${n(ordersCount)} অর্ডার · ${n(bookingsCount)} বুকিং · ${localDigits(formatMoney(combinedRev, workspace.currency), lang)}`
+                  : `${n(ordersCount)} orders · ${n(bookingsCount)} bookings · ${localDigits(formatMoney(combinedRev, workspace.currency), lang)}`
                 : hasServices
                   ? bn
-                    ? `আয় ${formatMoney(bookingRev, workspace.currency)}`
-                    : `${formatMoney(bookingRev, workspace.currency)} confirmed`
-                  : o.ordersHint(formatMoney(orderRev, workspace.currency))
+                    ? `আয় ${localDigits(formatMoney(bookingRev, workspace.currency), lang)}`
+                    : `${localDigits(formatMoney(bookingRev, workspace.currency), lang)} confirmed`
+                  : o.ordersHint(localDigits(formatMoney(orderRev, workspace.currency), lang))
           }
           icon={isCreator ? <Sparkles /> : hasServices && !hasProducts ? <CalendarCheck2 /> : <ReceiptText />}
           tone="emerald"
@@ -465,7 +465,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                         <TableCell>
                           <OrderStatusBadge status={order.status} />
                         </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums text-white">{formatMoney(order.total, workspace.currency)}</TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums text-white">{localDigits(formatMoney(order.total, workspace.currency), lang)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -531,7 +531,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                           <BookingStatusBadge status={b.status} lang={lang} />
                         </TableCell>
                         <TableCell className="text-right font-semibold tabular-nums text-white">
-                          {formatMoney(b.price, workspace.currency)}
+                          {localDigits(formatMoney(b.price, workspace.currency), lang)}
                         </TableCell>
                       </TableRow>
                     ))}

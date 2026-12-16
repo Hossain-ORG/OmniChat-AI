@@ -2,15 +2,14 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, Headset, Loader2 } from "lucide-react";
+import { Bot, Headset } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { withTopLoader } from "@/components/shared/top-loader";
 import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { setHumanTakeoverAction } from "@/server/actions/inbox";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function TakeoverSwitch({
   conversationId,
@@ -72,44 +71,24 @@ export function TakeoverSwitch({
         />
       </label>
 
-      <Dialog open={confirmAiNext !== null} onOpenChange={(open) => !open && !pending && setConfirmAiNext(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {confirmAiNext
-                ? bn
-                  ? "অটো-রিপ্লাই চালু করবেন?"
-                  : "Turn on auto-reply?"
-                : bn
-                  ? "অটো-রিপ্লাই বন্ধ করবেন?"
-                  : "Turn off auto-reply?"}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmAiNext
-                ? bn
-                  ? "চালু করলে AI আবার এই চ্যাটে কাস্টমারের প্রশ্নের অটোমেটিক উত্তর দেওয়া শুরু করবে।"
-                  : "The AI will resume answering customer messages automatically in this chat."
-                : bn
-                  ? "বন্ধ করলে এই চ্যাটে AI আর অটোমেটিক রিপ্লাই দেবে না—আপনাকে নিজে রিপ্লাই দিতে হবে।"
-                  : "The AI will stop auto-replying in this chat until you turn it back on."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmAiNext(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              variant={confirmAiNext ? "success" : "destructive"}
-              disabled={pending}
-              onClick={confirmChange}
-            >
-              {pending && <Loader2 className="animate-spin" />}
-              {confirmAiNext ? (bn ? "অটো-রিপ্লাই চালু করুন" : "Turn on auto-reply") : bn ? "অটো-রিপ্লাই বন্ধ করুন" : "Turn off auto-reply"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmAiNext !== null}
+        onOpenChange={(open) => !open && setConfirmAiNext(null)}
+        title={confirmAiNext ? (bn ? "অটো-রিপ্লাই চালু করবেন?" : "Turn on auto-reply?") : bn ? "অটো-রিপ্লাই বন্ধ করবেন?" : "Turn off auto-reply?"}
+        description={
+          confirmAiNext
+            ? bn
+              ? "চালু করলে AI আবার এই চ্যাটে কাস্টমারের প্রশ্নের অটোমেটিক উত্তর দেওয়া শুরু করবে।"
+              : "The AI will resume answering customer messages automatically in this chat."
+            : bn
+              ? "বন্ধ করলে এই চ্যাটে AI আর অটোমেটিক রিপ্লাই দেবে না—আপনাকে নিজে রিপ্লাই দিতে হবে।"
+              : "The AI will stop auto-replying in this chat until you turn it back on."
+        }
+        confirmLabel={confirmAiNext ? (bn ? "অটো-রিপ্লাই চালু করুন" : "Turn on auto-reply") : bn ? "অটো-রিপ্লাই বন্ধ করুন" : "Turn off auto-reply"}
+        variant={confirmAiNext ? "success" : "destructive"}
+        pending={pending}
+        onConfirm={confirmChange}
+      />
     </>
   );
 }

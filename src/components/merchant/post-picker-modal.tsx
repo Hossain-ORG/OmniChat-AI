@@ -239,7 +239,7 @@ export function PostPickerModal({
           </Button>
           <Button type="button" onClick={() => onSave("")} disabled={saving}>
             {saving && <Loader2 className="animate-spin" />}
-            {bn ? "সংরক্ষণ করুন" : "Save links"}
+            {bn ? "লিংক সেভ করুন" : "Save links"}
           </Button>
         </DialogFooter>
       </DialogContent>

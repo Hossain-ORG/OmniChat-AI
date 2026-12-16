@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { localDigits, type Lang } from "@/lib/i18n";
 
@@ -35,18 +35,26 @@ function toIsoDate(d: Date): string {
 export function DatePicker({
   value,
   onChange,
-  placeholder = "Pick a date",
+  placeholder,
   className,
   lang = "en",
+  min,
+  clearable = false,
 }: {
   value: string;
   onChange: (next: string) => void;
+  /** Defaults to "Pick a date" / "তারিখ বেছে নিন". */
   placeholder?: string;
   className?: string;
   /** Bangla month and day names and digits when "bn"; English by default. */
   lang?: Lang;
+  /** Earliest pickable day (YYYY-MM-DD); earlier days are disabled. */
+  min?: string;
+  /** Shows an × button that empties the field. */
+  clearable?: boolean;
 }) {
   const bn = lang === "bn";
+  const shownPlaceholder = placeholder ?? (bn ? "তারিখ বেছে নিন" : "Pick a date");
   const monthNames = bn ? MONTHS_BN : MONTHS.map((m) => m.slice(0, 3));
   const num = (v: number) => (bn ? localDigits(v, "bn") : String(v));
   const [open, setOpen] = useState(false);
@@ -129,9 +137,19 @@ export function DatePicker({
           displayLabel ? "text-slate-100" : "text-muted-foreground/70",
         )}
       >
-        <span className="truncate">{displayLabel || placeholder}</span>
-        <CalendarIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="truncate">{displayLabel || shownPlaceholder}</span>
+        <CalendarIcon className={cn("h-4 w-4 shrink-0 text-muted-foreground", clearable && value && "invisible")} />
       </button>
+      {clearable && value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-white"
+          aria-label={bn ? "তারিখ মুছুন" : "Clear date"}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
 
       {open &&
         coords &&
@@ -147,7 +165,7 @@ export function DatePicker({
                 type="button"
                 onClick={() => setViewDate(new Date(year, month - 1, 1))}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white"
-                aria-label="Previous month"
+                aria-label={bn ? "আগের মাস" : "Previous month"}
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -157,7 +175,7 @@ export function DatePicker({
                   value={month}
                   onChange={(e) => setViewDate(new Date(year, Number(e.target.value), 1))}
                   className="h-7 rounded-md border border-white/10 bg-[#151b2c] px-1.5 text-xs font-medium text-white outline-none focus:border-primary"
-                  aria-label="Select month"
+                  aria-label={bn ? "মাস বেছে নিন" : "Select month"}
                 >
                   {monthNames.map((m, idx) => (
                     <option key={m} value={idx}>
@@ -169,7 +187,7 @@ export function DatePicker({
                   value={year}
                   onChange={(e) => setViewDate(new Date(Number(e.target.value), month, 1))}
                   className="h-7 rounded-md border border-white/10 bg-[#151b2c] px-1.5 text-xs font-medium text-white outline-none focus:border-primary"
-                  aria-label="Select year"
+                  aria-label={bn ? "বছর বেছে নিন" : "Select year"}
                 >
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>
@@ -183,7 +201,7 @@ export function DatePicker({
                 type="button"
                 onClick={() => setViewDate(new Date(year, month + 1, 1))}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white"
-                aria-label="Next month"
+                aria-label={bn ? "পরের মাস" : "Next month"}
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -203,16 +221,18 @@ export function DatePicker({
                 const iso = toIsoDate(new Date(year, month, day));
                 const isSelected = value === iso;
                 const isToday = iso === todayIso;
+                const isDisabled = Boolean(min && iso < min);
                 return (
                   <button
                     key={iso}
                     type="button"
+                    disabled={isDisabled}
                     onClick={() => {
                       onChange(iso);
                       setOpen(false);
                     }}
                     className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                      "flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent",
                       isSelected
                         ? "bg-primary font-semibold text-primary-foreground"
                         : isToday

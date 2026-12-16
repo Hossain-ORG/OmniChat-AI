@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { initials } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
 import { updateAvatarAction } from "@/server/actions/account";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function ProfileAvatarEditor({
   name,
@@ -316,27 +317,16 @@ export function ProfileAvatarEditor({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmRemoveOpen} onOpenChange={(o) => !saving && setConfirmRemoveOpen(o)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "প্রোফাইল ছবি মুছে ফেলবেন?" : "Remove profile photo?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "আপনি কি নিশ্চিত যে আপনার প্রোফাইল ছবিটি মুছে ফেলতে চান?"
-                : "Are you sure you want to remove your profile photo?"}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmRemoveOpen(false)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" disabled={saving} onClick={() => void handleRemove()}>
-              {saveMode === "remove" && <Loader2 className="h-4 w-4 animate-spin" />}
-              {bn ? "হ্যাঁ, মুছুন" : "Yes, remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmRemoveOpen}
+        onOpenChange={setConfirmRemoveOpen}
+        title={bn ? "প্রোফাইল ছবি মুছে ফেলবেন?" : "Remove profile photo?"}
+        description={bn ? "আপনি কি নিশ্চিত যে আপনার প্রোফাইল ছবিটি মুছে ফেলতে চান?" : "Are you sure you want to remove your profile photo?"}
+        confirmLabel={bn ? "হ্যাঁ, মুছুন" : "Yes, remove"}
+        destructive
+        pending={saving}
+        onConfirm={() => void handleRemove()}
+      />
     </>
   );
 }

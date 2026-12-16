@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireOwner } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { normalizePermissions } from "@/lib/permissions";
 import { idSchema } from "@/lib/validations/common";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { MemberEditorForm } from "@/components/team/member-editor-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Moderator access" };
+export const generateMetadata = pageTitle("Moderator access", "মডারেটরের অনুমতি");
 
 export default async function EditModeratorPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ workspace }, { lang }, { id }] = await Promise.all([requireOwner(), getI18n(), params]);

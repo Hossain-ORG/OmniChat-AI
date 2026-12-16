@@ -126,6 +126,50 @@ const PAIRS: ReadonlyArray<readonly [en: string, bn: string]> = [
   ["Missing image file", "কোনো ছবি পাওয়া যায়নি"],
   ["Invalid multipart form data", "আপলোড করা ডেটা সঠিক নয়"],
   ["Invalid upload kind", "এই ধরনের আপলোড সাপোর্ট করে না"],
+  ["Could not decode image", "ছবিটি খোলা যায়নি"],
+  ["Cloudinary is not configured", "ছবি রাখার সার্ভিস (Cloudinary) সেট করা নেই"],
+  ["Invalid URL", "লিংকটি সঠিক নয়"],
+  ["Unsupported host", "এই সাইটের ফাইল দেখানো যায় না"],
+  ["Unsupported document", "এই ধরনের ডকুমেন্ট দেখানো যায় না"],
+
+  // Generic API errors that can reach a toast
+  ["Forbidden", "এটি করার অনুমতি নেই"],
+  ["Invalid JSON", "পাঠানো ডেটা সঠিক নয়"],
+  ["Invalid body", "পাঠানো ডেটা সঠিক নয়"],
+  ["Invalid query", "অনুরোধটি সঠিক নয়"],
+  ["Invalid message", "মেসেজটি সঠিক নয়"],
+  ["Too many messages. Please wait a little and try again.", "অনেক মেসেজ পাঠানো হয়েছে। একটু অপেক্ষা করে আবার চেষ্টা করুন।"],
+  ["Invalid push subscription", "পুশ নোটিফিকেশন চালু করা যায়নি"],
+
+  // Orders / channels / creator resources / AI keys / credits
+  ["Order not found.", "অর্ডার পাওয়া যায়নি।"],
+  ["A cancelled order cannot be edited. Re-open it first.", "বাতিল করা অর্ডার এডিট করা যায় না। আগে অর্ডারটি আবার চালু করুন।"],
+  ["Select at least one Facebook Page to connect", "কানেক্ট করতে অন্তত একটি Facebook পেজ বেছে নিন"],
+  ["Select a post", "একটি পোস্ট বেছে নিন"],
+  ["Select at least one post", "অন্তত একটি পোস্ট বেছে নিন"],
+  ["Key not found", "Key পাওয়া যায়নি"],
+  ["Stored key could not be decrypted. Enter the key again.", "সেভ করা key পড়া যায়নি। key-টি আবার দিন।"],
+  ["Credit amount must be a positive integer", "ক্রেডিটের পরিমাণ ১ বা তার বেশি পূর্ণ সংখ্যা হতে হবে"],
+
+  // Sign-up / auth (these schemas are written in Bangla; English for readers who chose English)
+  ["Email is too long", "ইমেইল অনেক লম্বা"],
+  ["Password must be at least 8 characters", "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে"],
+  ["Password is too long", "পাসওয়ার্ড অনেক লম্বা"],
+  ["Add at least one letter (a-z) to the password", "পাসওয়ার্ডে অন্তত একটি অক্ষর (a-z) রাখুন"],
+  ["Add at least one number to the password", "পাসওয়ার্ডে অন্তত একটি সংখ্যা রাখুন"],
+  ["Type the password again", "পাসওয়ার্ডটি আবার লিখুন"],
+  ["This reset link is not valid", "রিসেট লিংকটি সঠিক নয়"],
+  ["Name must be at least 2 characters", "নাম কমপক্ষে ২ অক্ষরের হতে হবে"],
+  ["Name is too long", "নাম অনেক লম্বা"],
+  ["Business name must be at least 2 characters", "ব্যবসার নাম কমপক্ষে ২ অক্ষরের হতে হবে"],
+  ["Business name is too long", "ব্যবসার নাম অনেক লম্বা"],
+  ["Accept the Terms and Privacy Policy to create an account", "অ্যাকাউন্ট খুলতে শর্তাবলী ও প্রাইভেসি পলিসিতে সম্মতি দিন"],
+  ["Sign up with the email the invite was sent to.", "ইনভাইটের ইমেইল দিয়েই অ্যাকাউন্ট খুলুন।"],
+  ["The account for this email is being deleted.", "এই ইমেইলের অ্যাকাউন্টটি ডিলিট হওয়ার প্রক্রিয়ায় আছে।"],
+  [
+    "Email confirmed. The invite no longer works, but you can start your own business or wait for a new invite.",
+    "ইমেইল কনফার্ম হয়েছে। ইনভাইটটি আর কাজ করছে না, তবে আপনি নিজের ব্যবসা খুলতে পারেন বা নতুন ইনভাইটের অপেক্ষা করতে পারেন।",
+  ],
 ];
 
 /** Field names used inside the patterns below ("<Field> is too long", ...). */
@@ -165,8 +209,9 @@ const EN_TO_BN = new Map(PAIRS.map(([en, bn]) => [norm(en), bn]));
 const BN_TO_EN = new Map(PAIRS.map(([en, bn]) => [norm(bn), en]));
 const FIELD_BN = new Map(FIELDS.map(([en, bn]) => [en.toLowerCase(), bn]));
 
+/** Bangla "য়/ড়/ঢ়" can be typed as one code point or as letter + nukta; NFC makes both spellings match. */
 function norm(s: string): string {
-  return s.trim().replace(/\s+/g, " ");
+  return s.normalize("NFC").trim().replace(/\s+/g, " ");
 }
 
 const fieldBn = (en: string) => FIELD_BN.get(en.trim().toLowerCase()) ?? en;
@@ -190,12 +235,17 @@ const toAsciiDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String("০�
 
 /** Bangla messages with a number inside → English. */
 const BN_PATTERNS: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^স্বাগতম, (.+)!$/, (m) => `Welcome, ${m[1]}!`],
   [/^অনেকবার চেষ্টা করা হয়েছে। (\S+) মিনিট পর আবার চেষ্টা করুন।$/, (m) => `Too many attempts. Please try again in ${toAsciiDigits(m[1])} minutes.`],
   [
     /^এই নেটওয়ার্ক থেকে অনেকগুলো অ্যাকাউন্ট খোলা হয়েছে। (\S+) মিনিট পর আবার চেষ্টা করুন।$/,
     (m) => `Too many accounts were created from this network. Please try again in ${toAsciiDigits(m[1])} minutes.`,
   ],
 ];
+
+for (const list of [EN_PATTERNS, BN_PATTERNS] as Array<Array<[RegExp, (m: RegExpMatchArray) => string]>>) {
+  for (const entry of list) entry[0] = new RegExp(entry[0].source.normalize("NFC"), entry[0].flags);
+}
 
 const BANGLA_CHARS = /[ঀ-৿]/;
 

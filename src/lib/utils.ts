@@ -131,3 +131,9 @@ export function parseSequenceFromCode(digits: string): number {
   if (!/^\d+$/.test(digits)) return Number.NaN;
   return digits.length === 9 ? Number(digits.slice(4)) : Number(digits);
 }
+
+/** wa.me link for a Bangladeshi number ("017…" → "88017…"). */
+export function waLink(n: string): string {
+  const d = n.replace(/\D/g, "");
+  return `https://wa.me/${d.startsWith("0") ? `88${d}` : d}`;
+}

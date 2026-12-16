@@ -3,7 +3,7 @@ import { CheckCircle2, Clock, Coins, Gift, TrendingDown, Wallet, XCircle } from 
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
@@ -17,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
-export const metadata = { title: "Top-up" };
+export const generateMetadata = pageTitle("Top-up", "টপ-আপ");
 
 export default async function TopupPage({
   searchParams,

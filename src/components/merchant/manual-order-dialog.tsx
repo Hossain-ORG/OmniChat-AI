@@ -20,6 +20,7 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { cn, formatMoney } from "@/lib/utils";
 import { getCreateManualOrderSchema, type CreateManualOrderInput } from "@/lib/validations/order";
 import { createManualOrderAction, editOrderAction } from "@/server/actions/orders";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export interface ManualOrderEdit {
   orderId: string;
@@ -741,40 +742,36 @@ export function ManualOrderDialog({
     </Dialog>
 
     {edit && (
-      <Dialog open={pendingEdit !== null} onOpenChange={(next) => !next && !savingEdit && setPendingEdit(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <TriangleAlert className="h-5 w-5 text-amber-400" />
-              {bn ? "অর্ডার আপডেট করবেন?" : "Update this order?"}
-            </DialogTitle>
-            <DialogDescription>
-              {bn
-                ? `অর্ডার #${localDigits(edit.orderCode, lang)} পরিবর্তন হবে এবং স্টক সেই অনুযায়ী সমন্বয় হবে।`
-                : `Order #${edit.orderCode} will be changed and product stock adjusted to match.`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 text-sm">
-            <div className="flex justify-between text-muted-foreground">
-              <span>{bn ? "আগের মোট" : "Previous total"}</span>
-              <span className="tabular-nums">{localDigits(formatMoney(edit.previousTotal, currency), lang)}</span>
-            </div>
-            <div className="flex justify-between font-semibold text-white">
-              <span>{bn ? "নতুন মোট" : "New total"}</span>
-              <span className="tabular-nums">{localDigits(formatMoney(total, currency), lang)}</span>
-            </div>
+      <ConfirmDialog
+        open={pendingEdit !== null}
+        onOpenChange={(next) => !next && setPendingEdit(null)}
+        title={
+          <>
+            <TriangleAlert className="h-5 w-5 text-amber-400" />
+            {bn ? "অর্ডার আপডেট করবেন?" : "Update this order?"}
+          </>
+        }
+        description={
+          bn
+            ? `অর্ডার #${localDigits(edit.orderCode, lang)} পরিবর্তন হবে এবং স্টক সেই অনুযায়ী সমন্বয় হবে।`
+            : `Order #${edit.orderCode} will be changed and product stock adjusted to match.`
+        }
+        cancelLabel={bn ? "না, ফিরে যান" : "No, go back"}
+        confirmLabel={bn ? "হ্যাঁ, আপডেট করুন" : "Yes, update"}
+        pending={savingEdit}
+        onConfirm={() => void confirmEdit()}
+      >
+        <div className="space-y-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 text-sm">
+          <div className="flex justify-between text-muted-foreground">
+            <span>{bn ? "আগের মোট" : "Previous total"}</span>
+            <span className="tabular-nums">{localDigits(formatMoney(edit.previousTotal, currency), lang)}</span>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingEdit(null)} disabled={savingEdit}>
-              {bn ? "না, ফিরে যান" : "No, go back"}
-            </Button>
-            <Button type="button" onClick={() => void confirmEdit()} disabled={savingEdit}>
-              {savingEdit && <Loader2 className="h-4 w-4 animate-spin" />}
-              {bn ? "হ্যাঁ, আপডেট করুন" : "Yes, update"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <div className="flex justify-between font-semibold text-white">
+            <span>{bn ? "নতুন মোট" : "New total"}</span>
+            <span className="tabular-nums">{localDigits(formatMoney(total, currency), lang)}</span>
+          </div>
+        </div>
+      </ConfirmDialog>
     )}
     </>
   );

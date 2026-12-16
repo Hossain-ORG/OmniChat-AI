@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Eye, Loader2, MapPin, Pencil, Phone, UserRound } from "lucide-react";
+import { Calendar, Clock, Eye, MapPin, Pencil, Phone, UserRound } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { Booking, BookingStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney } from "@/lib/utils";
 import { updateBookingStatusAction } from "@/server/actions/bookings";
 import { ManualBookingDialog, type ManualBookingEdit, type ManualBookingServiceOption } from "@/components/merchant/manual-booking-dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function BookingStatusBadge({ status, lang = "en" }: { status: BookingStatus; lang?: Lang }) {
   const bn = lang === "bn";
@@ -240,34 +241,22 @@ export function BookingRowActions({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmNext !== null} onOpenChange={(o) => !o && !pending && setConfirmNext(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{bn ? "বুকিং স্ট্যাটাস পরিবর্তন করবেন?" : "Change booking status?"}</DialogTitle>
-            <DialogDescription>
-              {confirmNext
-                ? bn
-                  ? `বুকিং ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName})-এর স্ট্যাটাস "${statusLabel(booking.status)}" থেকে "${statusLabel(confirmNext)}" করতে চান?`
-                  : `Change booking ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName}) status from "${statusLabel(booking.status)}" to "${statusLabel(confirmNext)}"?`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmNext(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              variant={confirmNext === "CANCELLED" ? "destructive" : "default"}
-              onClick={handleConfirmStatusChange}
-              disabled={pending}
-            >
-              {pending && <Loader2 className="animate-spin" />}
-              {bn ? "হ্যাঁ, পরিবর্তন করুন" : "Confirm"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmNext !== null}
+        onOpenChange={(o) => !o && setConfirmNext(null)}
+        title={bn ? "বুকিং স্ট্যাটাস পরিবর্তন করবেন?" : "Change booking status?"}
+        description={
+          confirmNext
+            ? bn
+              ? `বুকিং ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName})-এর স্ট্যাটাস "${statusLabel(booking.status)}" থেকে "${statusLabel(confirmNext)}" করতে চান?`
+              : `Change booking ${formatBookingCode(booking.bookingNumber, booking.createdAt)} (${booking.customerName}) status from "${statusLabel(booking.status)}" to "${statusLabel(confirmNext)}"?`
+            : null
+        }
+        confirmLabel={bn ? "হ্যাঁ, পরিবর্তন করুন" : "Yes, change"}
+        destructive={confirmNext === "CANCELLED"}
+        pending={pending}
+        onConfirm={handleConfirmStatusChange}
+      />
 
       {edit && (
         <ManualBookingDialog

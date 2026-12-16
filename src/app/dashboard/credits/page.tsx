@@ -19,7 +19,7 @@ import {
 import { requireModule } from "@/lib/auth";
 import { totalCredits } from "@/lib/credits";
 import { localDigits } from "@/lib/i18n";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { merchantCreditFilterSchema } from "@/lib/validations/admin";
@@ -28,7 +28,7 @@ import { Coins, Gift, TrendingDown, Wallet } from "lucide-react";
 import Link from "next/link";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Credit history" };
+export const generateMetadata = pageTitle("Credit history", "ক্রেডিটের হিসাব");
 
 export default async function CreditsPage({
   searchParams,

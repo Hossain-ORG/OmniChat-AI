@@ -30,6 +30,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export interface ApiKeyItem {
   id: string;
@@ -654,27 +655,21 @@ curl_close($ch);`;
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(revokeTarget)} onOpenChange={(o) => !o && setRevokeTarget(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "API Key বাতিল করবেন?" : "Revoke API Key?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? `"${revokeTarget?.name}" বাতিল করলে এই Key দিয়ে আর কোনো সিঙ্ক কাজ করবে না।`
-                : `Revoking "${revokeTarget?.name}" will immediately block any website using this key.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRevokeTarget(null)}>
-              {bn ? "ফিরে যান" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={handleRevoke} disabled={revoking}>
-              {revoking && <Loader2 className="animate-spin" />}
-              {bn ? "হ্যাঁ, বাতিল করুন" : "Yes, Revoke"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        onOpenChange={(o) => !o && setRevokeTarget(null)}
+        title={bn ? "API Key বাতিল করবেন?" : "Revoke API Key?"}
+        description={
+          bn
+            ? `"${revokeTarget?.name}" বাতিল করলে এই Key দিয়ে আর কোনো সিঙ্ক কাজ করবে না।`
+            : `Revoking "${revokeTarget?.name}" will immediately block any website using this key.`
+        }
+        cancelLabel={bn ? "ফিরে যান" : "Cancel"}
+        confirmLabel={bn ? "হ্যাঁ, বাতিল করুন" : "Yes, revoke"}
+        destructive
+        pending={revoking}
+        onConfirm={handleRevoke}
+      />
     </div>
   );
 }

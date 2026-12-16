@@ -6,7 +6,7 @@ import type { CommentReplyStatus, Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendWorkspaceCommentNotification } from "@/lib/notifications";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatDateTime, formatNumber } from "@/lib/utils";
 import { commentFilterSchema } from "@/lib/validations/admin";
@@ -24,7 +24,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Comments" };
+export const generateMetadata = pageTitle("Comments", "কমেন্ট");
 
 function CommentStatusBadge({ status, lang }: { status: CommentReplyStatus; lang: Lang }) {
   const bn = lang === "bn";

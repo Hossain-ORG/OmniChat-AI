@@ -26,6 +26,7 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { NotificationMenuList, type BellItem } from "@/components/shared/notification-menu-list";
 import type { NotificationType } from "@/lib/notification-prefs";
 import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications } from "@/lib/notification-mute-client";
+import { playNotificationChime } from "@/lib/notification-sound";
 
 interface HumanAlert {
   kind?: "human" | "topup";
@@ -90,37 +91,6 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-function playNotificationChime() {
-  if (typeof window === "undefined") return;
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
-  try {
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration);
-    };
-
-    playTone(880, now, 0.16);
-    playTone(1174.66, now + 0.14, 0.24);
-    setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 600);
-  } catch {
-    // Ignore autoplay restriction errors until user interacts
-  }
-}
 
 async function registerWebPushSubscription(vapidPublicKey: string): Promise<boolean> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {

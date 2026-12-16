@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { canEditModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber, formatOrderCode, parseSequenceFromCode } from "@/lib/utils";
 import { merchantOrderFilterSchema } from "@/lib/validations/admin";
@@ -22,7 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Orders" };
+export const generateMetadata = pageTitle("Orders", "অর্ডার");
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [{ workspace, access }, { lang }] = await Promise.all([requireModule("orders"), getI18n()]);

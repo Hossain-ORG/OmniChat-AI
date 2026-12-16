@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Ban, Mail, Phone } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WhatsappIcon } from "@/components/shared/brand-icons";
+import { waLink } from "@/lib/utils";
 
 export interface SuspendedInfo {
   workspaceName: string;
@@ -15,10 +16,6 @@ export interface SuspendedInfo {
 }
 
 /** wa.me wants digits only, with the country code (01XXXXXXXXX → 8801XXXXXXXXX). */
-function waLink(n: string) {
-  const d = n.replace(/\D/g, "");
-  return `https://wa.me/${d.startsWith("0") ? `88${d}` : d}`;
-}
 
 /** Shown on the login page when a suspended workspace's user is signed out or tries to sign in. */
 export function SuspendedDialog({ info }: { info: SuspendedInfo }) {

@@ -1,7 +1,7 @@
 import { CheckCircle2, HardDrive, Images, Trash2 } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
 import { parsePage } from "@/lib/pagination";
@@ -14,7 +14,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { MediaGallery, MediaRefreshButton, type MediaGalleryItem } from "@/components/admin/media-gallery";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Media library" };
+export const generateMetadata = pageTitle("Media library", "মিডিয়া লাইব্রেরি");
 
 const PAGE_SIZE = 24;
 

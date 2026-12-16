@@ -2,7 +2,7 @@ import Link from "next/link";
 import { UserSearch } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber, initials } from "@/lib/utils";
@@ -20,7 +20,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Users" };
+export const generateMetadata = pageTitle("Users", "ইউজার");
 export const dynamic = "force-dynamic";
 
 const DAY_MS = 86_400_000;

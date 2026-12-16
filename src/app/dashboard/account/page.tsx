@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { localDigits } from "@/lib/i18n";
 import { ACCOUNT_SELF_RESTORE_DAYS } from "@/lib/account-lifecycle";
 import { DeleteAccountButton } from "@/components/lifecycle/delete-account-button";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { canReceiveNotification } from "@/lib/permissions";
 import { MyNotificationsForm } from "@/components/team/my-notifications-form";
@@ -14,7 +14,7 @@ import { PasswordForm, ProfileForm } from "@/components/merchant/account-forms";
 import { ProfileAvatarEditor } from "@/components/merchant/profile-avatar-editor";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export const metadata = { title: "Account" };
+export const generateMetadata = pageTitle("Account", "অ্যাকাউন্ট");
 
 export default async function AccountPage() {
   const { user, workspace, membership, access } = await requireWorkspace();

@@ -1,10 +1,10 @@
 import { requireModule } from "@/lib/auth";
 import { canEditModule } from "@/lib/permissions";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsForm } from "@/components/merchant/settings-form";
 
-export const metadata = { title: "Business settings" };
+export const generateMetadata = pageTitle("Business settings", "ব্যবসার সেটিংস");
 
 export default async function SettingsPage() {
   const [{ workspace, membership, role, access }, { lang }] = await Promise.all([requireModule("settings"), getI18n()]);

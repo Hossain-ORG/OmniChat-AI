@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Coins, History, MinusCircle, PlusCircle } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { prisma } from "@/lib/prisma";
@@ -19,7 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Credit audit log" };
+export const generateMetadata = pageTitle("Credit audit log", "ক্রেডিট অডিট লগ");
 
 export default async function AdminCreditsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();

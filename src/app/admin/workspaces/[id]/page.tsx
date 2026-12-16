@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, Bot, CheckCircle2, Coins, MessageCircle, Package, Phone, ReceiptText, XCircle } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatMoney, formatNumber, initials, timeAgo, truncate, cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Workspace details" };
+export const generateMetadata = pageTitle("Workspace details", "ওয়ার্কস্পেসের বিস্তারিত");
 
 export default async function AdminWorkspaceDetailPage({
   params,

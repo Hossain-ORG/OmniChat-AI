@@ -5,7 +5,7 @@ import { getLang } from "@/lib/i18n-server";
 import { AppShell } from "@/components/app-shell/app-shell";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: { default: "Super Admin", template: "%s · Super Admin" } };
+export const metadata = { title: { default: "Super Admin", template: "%s · Super Admin" }, robots: { index: false, follow: false } };
 
 /** Every /admin page is gated here; admin server actions re-check the role independently. */
 export default async function AdminLayout({ children }: { children: ReactNode }) {

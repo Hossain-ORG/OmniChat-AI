@@ -4,7 +4,6 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "@/lib/toast";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { changePasswordAction, updateProfileAction } from "@/server/actions/account";
@@ -45,7 +44,7 @@ export function ProfileForm({ lang, name, email }: { lang: Lang; name: string; e
         <Label htmlFor="name">{t.name}</Label>
         <Input
           id="name"
-          placeholder="e.g. Rakib Hasan"
+          placeholder={t.namePh}
           aria-invalid={!!form.formState.errors.name}
           {...form.register("name")}
         />
@@ -87,7 +86,7 @@ export function PasswordForm({ lang, hasPassword }: { lang: Lang; hasPassword: b
           <Label htmlFor="currentPassword">{t.current}</Label>
           <PasswordInput
             id="currentPassword"
-            placeholder="Enter current password"
+            placeholder={t.currentPh}
             autoComplete="current-password"
             aria-invalid={!!form.formState.errors.currentPassword}
             {...form.register("currentPassword")}
@@ -102,7 +101,7 @@ export function PasswordForm({ lang, hasPassword }: { lang: Lang; hasPassword: b
           <Label htmlFor="newPassword">{t.next}</Label>
           <PasswordInput
             id="newPassword"
-            placeholder="Minimum 8 characters"
+            placeholder={t.nextPh}
             autoComplete="new-password"
             aria-invalid={!!form.formState.errors.newPassword}
             {...form.register("newPassword", {
@@ -121,7 +120,7 @@ export function PasswordForm({ lang, hasPassword }: { lang: Lang; hasPassword: b
           <Label htmlFor="confirmPassword">{t.confirm}</Label>
           <PasswordInput
             id="confirmPassword"
-            placeholder="Repeat new password"
+            placeholder={t.confirmPh}
             autoComplete="new-password"
             aria-invalid={!!form.formState.errors.confirmPassword}
             {...form.register("confirmPassword")}

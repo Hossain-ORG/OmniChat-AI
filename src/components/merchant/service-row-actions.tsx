@@ -3,19 +3,20 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Link2, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Eye, Link2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { Service } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { PostPickerModal } from "@/components/merchant/post-picker-modal";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { parseProductImages } from "@/lib/product-variants";
 import { formatMoney } from "@/lib/utils";
 import { deleteServiceAction, setServiceActiveAction, updateServicePostLinksAction } from "@/server/actions/services";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function ServiceActiveSwitch({
   id,
@@ -61,39 +62,24 @@ export function ServiceActiveSwitch({
         onCheckedChange={(next) => setConfirmNext(next)}
       />
 
-      <Dialog open={confirmNext !== null} onOpenChange={(o) => !o && !pending && setConfirmNext(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {confirmNext
-                ? bn
-                  ? "সার্ভিসটি AI-তে চালু করবেন?"
-                  : "Enable service for AI?"
-                : bn
-                  ? "সার্ভিসটি AI থেকে লুকাবেন?"
-                  : "Hide service from AI?"}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmNext
-                ? bn
-                  ? `“${title ?? "এই সার্ভিস"}” এখন থেকে AI কাস্টমারদের দেখাবে ও বুকিং নিতে পারবে।`
-                  : `“${title ?? "This service"}” will be offered by the AI to customers.`
-                : bn
-                  ? `“${title ?? "এই সার্ভিস"}” বন্ধ থাকলে AI কাস্টমারদের এটি দেখাবে না।`
-                  : `“${title ?? "This service"}” will be hidden from the AI until enabled again.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmNext(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant={confirmNext ? "default" : "destructive"} disabled={pending} onClick={confirmToggle}>
-              {pending && <Loader2 className="animate-spin" />}
-              {confirmNext ? (bn ? "হ্যাঁ, চালু করুন" : "Yes, enable") : bn ? "হ্যাঁ, লুকান" : "Yes, hide"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmNext !== null}
+        onOpenChange={(o) => !o && setConfirmNext(null)}
+        title={confirmNext ? (bn ? "সার্ভিসটি AI-তে চালু করবেন?" : "Enable service for AI?") : bn ? "সার্ভিসটি AI থেকে লুকাবেন?" : "Hide service from AI?"}
+        description={
+          confirmNext
+            ? bn
+              ? `“${title ?? "এই সার্ভিস"}” এখন থেকে AI কাস্টমারদের দেখাবে ও বুকিং নিতে পারবে।`
+              : `“${title ?? "This service"}” will be offered by the AI to customers.`
+            : bn
+              ? `“${title ?? "এই সার্ভিস"}” বন্ধ থাকলে AI কাস্টমারদের এটি দেখাবে না।`
+              : `“${title ?? "This service"}” will be hidden from the AI until enabled again.`
+        }
+        confirmLabel={confirmNext ? (bn ? "হ্যাঁ, চালু করুন" : "Yes, enable") : bn ? "হ্যাঁ, লুকান" : "Yes, hide"}
+        destructive={!confirmNext}
+        pending={pending}
+        onConfirm={confirmToggle}
+      />
     </>
   );
 }
@@ -317,38 +303,28 @@ export function ServiceRowActions({
         }
       />
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? `“${service.title}” ডিলিট করবেন?` : `Delete “${service.title}”?`}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "AI সাথে সাথে এটি অফার করা বন্ধ করবে। পুরোনো বুকিংয়ের তথ্য ঠিক থাকবে। এটি আর ফিরিয়ে আনা যাবে না।"
-                : "The AI stops offering it immediately. Past bookings keep their snapshot. This cannot be undone."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await withTopLoader(() => deleteServiceAction({ id: service.id }));
-                  if (result.ok) toast.success(result.message);
-                  else toast.error(result.message);
-                  setDeleteOpen(false);
-                  router.refresh();
-                })
-              }
-            >
-              {pending && <Loader2 className="animate-spin" />} {bn ? "ডিলিট করুন" : "Delete service"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={bn ? `“${service.title}” ডিলিট করবেন?` : `Delete “${service.title}”?`}
+        description={
+          bn
+            ? "AI সাথে সাথে এটি অফার করা বন্ধ করবে। পুরোনো বুকিংয়ের তথ্য ঠিক থাকবে। এটি আর ফিরিয়ে আনা যাবে না।"
+            : "The AI stops offering it immediately. Past bookings keep their snapshot. This cannot be undone."
+        }
+        confirmLabel={bn ? "হ্যাঁ, ডিলিট করুন" : "Yes, delete"}
+        destructive
+        pending={pending}
+        onConfirm={() =>
+          startTransition(async () => {
+            const result = await withTopLoader(() => deleteServiceAction({ id: service.id }));
+            if (result.ok) toast.success(result.message);
+            else toast.error(result.message);
+            setDeleteOpen(false);
+            router.refresh();
+          })
+        }
+      />
 
       <Dialog open={Boolean(previewImg)} onOpenChange={(open) => !open && setPreviewImg(null)}>
         <DialogContent className="max-w-2xl overflow-hidden p-4">

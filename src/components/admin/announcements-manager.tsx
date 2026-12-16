@@ -6,9 +6,6 @@ import {
   BellRing,
   Bug,
   CalendarClock,
-  CheckCircle2,
-
-
   Eye,
   FileText,
   ImageIcon,
@@ -20,7 +17,6 @@ import {
   Plus,
   Sparkles,
   Trash2,
-  Upload,
   Wrench,
   X,
 } from "lucide-react";
@@ -51,6 +47,7 @@ import {
 } from "@/server/actions/announcements";
 import { Pagination } from "@/components/shared/pagination";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export interface AdminAnnouncementRow {
   id: string;
@@ -618,50 +615,36 @@ export function AnnouncementsManager({
       </Dialog>
 
       {/* Publish Confirm Modal */}
-      <Dialog open={Boolean(publishTarget)} onOpenChange={(open) => !open && setPublishTarget(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "অ্যানাউন্সমেন্ট প্রকাশ করবেন?" : "Publish announcement?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? `“${publishTarget?.title ?? ""}” প্রকাশ করলে সব মার্চেন্ট নোটিফিকেশন ও সাইডবারে কাউন্ট দেখতে পাবে।`
-                : `Publishing “${publishTarget?.title ?? ""}” will notify all merchants and update their sidebar badge.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPublishTarget(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" onClick={confirmPublish} disabled={pending} className="gap-1.5">
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
-              {bn ? "হ্যাঁ, প্রকাশ করুন" : "Yes, publish"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(publishTarget)}
+        onOpenChange={(open) => !open && setPublishTarget(null)}
+        title={bn ? "অ্যানাউন্সমেন্ট প্রকাশ করবেন?" : "Publish announcement?"}
+        description={
+          bn
+            ? `“${publishTarget?.title ?? ""}” প্রকাশ করলে সব মার্চেন্ট নোটিফিকেশন ও সাইডবারে কাউন্ট দেখতে পাবে।`
+            : `Publishing “${publishTarget?.title ?? ""}” will notify all merchants and update their sidebar badge.`
+        }
+        confirmLabel={
+          <>
+            {!pending && <BellRing className="h-4 w-4" />}
+            {bn ? "হ্যাঁ, প্রকাশ করুন" : "Yes, publish"}
+          </>
+        }
+        pending={pending}
+        onConfirm={confirmPublish}
+      />
 
       {/* Delete Confirm Modal */}
-      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "অ্যানাউন্সমেন্ট ডিলিট করবেন?" : "Delete announcement?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? `“${deleteTarget?.title ?? ""}” স্থায়ীভাবে মুছে ফেলা হবে।`
-                : `“${deleteTarget?.title ?? ""}” will be permanently deleted.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={confirmDelete} disabled={pending}>
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {bn ? "হ্যাঁ, ডিলিট করুন" : "Yes, delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={bn ? "অ্যানাউন্সমেন্ট ডিলিট করবেন?" : "Delete announcement?"}
+        description={bn ? `“${deleteTarget?.title ?? ""}” স্থায়ীভাবে মুছে ফেলা হবে।` : `“${deleteTarget?.title ?? ""}” will be permanently deleted.`}
+        confirmLabel={bn ? "হ্যাঁ, ডিলিট করুন" : "Yes, delete"}
+        destructive
+        pending={pending}
+        onConfirm={confirmDelete}
+      />
 
       {/* Image Preview Modal */}
       <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => !open && setPreviewUrl(null)}>

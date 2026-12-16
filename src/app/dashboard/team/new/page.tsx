@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { moderatorLimit, moderatorSeatsUsed } from "@/lib/team";
 import { PageHeader } from "@/components/shared/page-header";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add moderator" };
+export const generateMetadata = pageTitle("Add moderator", "মডারেটর যোগ করুন");
 
 export default async function NewModeratorPage() {
   const [{ workspace }, { lang }] = await Promise.all([requireOwner(), getI18n()]);

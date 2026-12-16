@@ -10,3 +10,11 @@ export async function getI18n() {
   const lang = await getLang();
   return { lang, t: getDict(lang) };
 }
+
+/**
+ * Browser-tab title in the reader's language. Use in a page as
+ * `export const generateMetadata = pageTitle("Orders", "অর্ডার");`
+ */
+export function pageTitle(en: string, bn: string) {
+  return async (): Promise<{ title: string }> => ({ title: (await getLang()) === "bn" ? bn : en });
+}

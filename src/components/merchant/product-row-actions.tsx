@@ -3,19 +3,20 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Link2, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Eye, Link2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import type { Product } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { formatMoney } from "@/lib/utils";
 import { PostPickerModal } from "@/components/merchant/post-picker-modal";
 import { deleteProductAction, setProductActiveAction, updateProductPostLinksAction } from "@/server/actions/products";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export function ProductActiveSwitch({
   id,
@@ -61,39 +62,32 @@ export function ProductActiveSwitch({
         onCheckedChange={(next) => setConfirmNext(next)}
       />
 
-      <Dialog open={confirmNext !== null} onOpenChange={(open) => !open && !pending && setConfirmNext(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {confirmNext
-                ? bn
-                  ? `“${title ?? "পণ্য"}” AI-তে চালু করবেন?`
-                  : `Show “${title ?? "product"}” to the AI?`
-                : bn
-                  ? `“${title ?? "পণ্য"}” AI থেকে লুকাবেন?`
-                  : `Hide “${title ?? "product"}” from the AI?`}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmNext
-                ? bn
-                  ? "চালু করলে AI কাস্টমারদের এই পণ্যের দাম, স্টক ও তথ্য দেখাবে এবং অর্ডার নিতে পারবে।"
-                  : "When enabled, the AI will quote this product's price, check stock, and accept orders."
-                : bn
-                  ? "বন্ধ করলে AI কাস্টমারদের আর এই পণ্য দেখাবে না বা অর্ডার নেবে না।"
-                  : "When hidden, the AI will stop offering this product to customers."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmNext(null)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant={confirmNext ? "default" : "destructive"} disabled={pending} onClick={confirmToggle}>
-              {pending && <Loader2 className="animate-spin" />}
-              {confirmNext ? (bn ? "হ্যাঁ, চালু করুন" : "Yes, enable") : bn ? "হ্যাঁ, লুকান" : "Yes, hide"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmNext !== null}
+        onOpenChange={(open) => !open && setConfirmNext(null)}
+        title={
+          confirmNext
+            ? bn
+              ? `“${title ?? "পণ্য"}” AI-তে চালু করবেন?`
+              : `Show “${title ?? "product"}” to the AI?`
+            : bn
+              ? `“${title ?? "পণ্য"}” AI থেকে লুকাবেন?`
+              : `Hide “${title ?? "product"}” from the AI?`
+        }
+        description={
+          confirmNext
+            ? bn
+              ? "চালু করলে AI কাস্টমারদের এই পণ্যের দাম, স্টক ও তথ্য দেখাবে এবং অর্ডার নিতে পারবে।"
+              : "When enabled, the AI will quote this product's price, check stock, and accept orders."
+            : bn
+              ? "বন্ধ করলে AI কাস্টমারদের আর এই পণ্য দেখাবে না বা অর্ডার নেবে না।"
+              : "When hidden, the AI will stop offering this product to customers."
+        }
+        confirmLabel={confirmNext ? (bn ? "হ্যাঁ, চালু করুন" : "Yes, enable") : bn ? "হ্যাঁ, লুকান" : "Yes, hide"}
+        destructive={!confirmNext}
+        pending={pending}
+        onConfirm={confirmToggle}
+      />
     </>
   );
 }
@@ -346,38 +340,28 @@ export function ProductRowActions({
         }
       />
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? `“${product.title}” ডিলিট করবেন?` : `Delete “${product.title}”?`}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "AI সাথে সাথে এটি দেখানো বন্ধ করবে। পুরোনো অর্ডারে তথ্য থেকে যাবে। এটি আর ফিরিয়ে আনা যাবে না।"
-                : "The AI stops offering it immediately. Past orders keep their item snapshot. This cannot be undone."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={pending}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await withTopLoader(() => deleteProductAction({ id: product.id }));
-                  if (result.ok) toast.success(result.message);
-                  else toast.error(result.message);
-                  setDeleteOpen(false);
-                  router.refresh();
-                })
-              }
-            >
-              {pending && <Loader2 className="animate-spin" />} {bn ? "ডিলিট করুন" : "Delete product"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={bn ? `“${product.title}” ডিলিট করবেন?` : `Delete “${product.title}”?`}
+        description={
+          bn
+            ? "AI সাথে সাথে এটি দেখানো বন্ধ করবে। পুরোনো অর্ডারে তথ্য থেকে যাবে। এটি আর ফিরিয়ে আনা যাবে না।"
+            : "The AI stops offering it immediately. Past orders keep their item snapshot. This cannot be undone."
+        }
+        confirmLabel={bn ? "হ্যাঁ, ডিলিট করুন" : "Yes, delete"}
+        destructive
+        pending={pending}
+        onConfirm={() =>
+          startTransition(async () => {
+            const result = await withTopLoader(() => deleteProductAction({ id: product.id }));
+            if (result.ok) toast.success(result.message);
+            else toast.error(result.message);
+            setDeleteOpen(false);
+            router.refresh();
+          })
+        }
+      />
 
       <Dialog open={Boolean(previewImg)} onOpenChange={(open) => !open && setPreviewImg(null)}>
         <DialogContent className="max-w-2xl overflow-hidden p-4">

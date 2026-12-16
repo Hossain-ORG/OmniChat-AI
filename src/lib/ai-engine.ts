@@ -506,7 +506,7 @@ function formatOrder(order: Order & { items: OrderItem[] }, currency: string): s
 
 /** Built-in line for handing an order/booking change to the team (the merchant can set their own). */
 const DEFAULT_CHANGE_HANDOFF =
-  "আপনার অনুরোধটি এডমিনকে জানানো হয়েছে। এডমিন শীঘ্রই আপনার সাথে যোগাযোগ করে বিস্তারিত জানাবেন।";
+  "আপনার অনুরোধটি অ্যাডমিনকে জানানো হয়েছে। অ্যাডমিন শীঘ্রই আপনার সাথে যোগাযোগ করে বিস্তারিত জানাবেন।";
 
 function changeHandoffLine(ws: Workspace): string {
   return ws.orderChangeHandoffMessage?.trim()

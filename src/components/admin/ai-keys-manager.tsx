@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,7 +26,6 @@ import {
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
-import { toast } from "@/lib/toast";
 import { handleActionResult } from "@/lib/form-feedback";
 import { AI_PROVIDER_IDS, AI_PROVIDERS, providerNeedsModel, type AiKeyPurposeId, type AiProviderId } from "@/lib/ai-providers";
 import { makeAiKeySchema, type AiKeyInput } from "@/lib/validations/ai-keys";
@@ -39,7 +38,6 @@ import {
   toggleAiKeyAction,
 } from "@/server/actions/ai-keys";
 import type { EnvBackupInfo, KeyLimits, KeyUsageNow } from "@/lib/ai-keys";
-import type { ActionResult } from "@/lib/action-result";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -55,6 +53,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { UrlFilters } from "@/components/shared/url-filters";
+import { useRunAction } from "@/components/shared/use-run-action";
 
 export interface AdminAiKeyItem {
   id: string;
@@ -223,24 +222,6 @@ function capabilityNote(provider: AiProviderId, purpose: AiKeyPurposeId, bn: boo
   return notes.length ? notes.join(" ") : null;
 }
 
-function useRunAction() {
-  const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const run = async (tag: string, fn: () => Promise<ActionResult>) => {
-    setBusy(tag);
-    try {
-      const res = await fn();
-      if (res.ok) toast.success(res.message ?? "Done");
-      else toast.error(res.message);
-      startTransition(() => router.refresh());
-      return res;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, run };
-}
 
 export interface AiKeyStats {
   total: number;

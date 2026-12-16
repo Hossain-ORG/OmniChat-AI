@@ -1,13 +1,13 @@
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { getEnvBackupStatus, keyUsageNow, pendingAiKeyUsage } from "@/lib/ai-keys";
 import { AI_PROVIDER_IDS, isAiProviderId } from "@/lib/ai-providers";
 import { env } from "@/lib/env";
 import { AiKeysManager, type AdminAiKeyItem } from "@/components/admin/ai-keys-manager";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "AI keys" };
+export const generateMetadata = pageTitle("AI keys", "AI key");
 
 export default async function AdminAiKeysPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireSuperAdmin();

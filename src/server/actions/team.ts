@@ -201,13 +201,20 @@ export async function transferOwnershipAction(input: unknown): Promise<ActionRes
   });
   if (!target) return fail(bn ? "মডারেটর পাওয়া যায়নি।" : "Moderator not found.");
 
-  await prisma.$transaction(async (tx) => {
-    // Re-check inside the transaction: the caller must still be this workspace's owner.
-    const me = await tx.membership.findFirst({ where: { id: membership.id, workspaceId: workspace.id, role: "OWNER" }, select: { id: true } });
-    if (!me) throw new Error("not_owner");
-    await tx.membership.update({ where: { id: target.id }, data: { role: "OWNER", permissions: [] } });
-    await tx.membership.update({ where: { id: me.id }, data: { role: "MODERATOR", permissions: [...MODULES] } });
-  }, TEAM_TX_OPTIONS);
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Re-check inside the transaction: the caller must still be this workspace's owner.
+      const me = await tx.membership.findFirst({ where: { id: membership.id, workspaceId: workspace.id, role: "OWNER" }, select: { id: true } });
+      if (!me) throw new Error("not_owner");
+      await tx.membership.update({ where: { id: target.id }, data: { role: "OWNER", permissions: [] } });
+      await tx.membership.update({ where: { id: me.id }, data: { role: "MODERATOR", permissions: [...MODULES] } });
+    }, TEAM_TX_OPTIONS);
+  } catch (err) {
+    if (err instanceof Error && err.message === "not_owner") {
+      return fail(bn ? "আপনি আর এই ব্যবসার মালিক নন।" : "You are no longer the owner of this business.");
+    }
+    throw err;
+  }
 
   await logActivity({
     workspaceId: workspace.id,

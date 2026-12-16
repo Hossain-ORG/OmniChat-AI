@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { History } from "lucide-react";
 import { requireOwner } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { parsePage } from "@/lib/pagination";
 import { activityLabel } from "@/lib/activity-labels";
@@ -11,10 +10,10 @@ import { Pagination } from "@/components/shared/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { UrlFilters } from "@/components/shared/url-filters";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Activity log" };
+export const generateMetadata = pageTitle("Activity log", "অ্যাক্টিভিটি লগ");
 
 const PAGE_SIZE = 30;
 
@@ -44,19 +43,6 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     prisma.activityLog.count({ where }),
   ]);
 
-  const chip = (href: string, active: boolean, label: string) => (
-    <Link
-      key={href}
-      href={href}
-      className={cn(
-        "rounded-full border px-3 py-1 text-xs transition-colors",
-        active ? "border-primary/50 bg-primary/15 text-white" : "border-white/10 text-slate-400 hover:text-white",
-      )}
-    >
-      {label}
-    </Link>
-  );
-
   return (
     <div className="animate-fade-up space-y-5">
       <PageHeader
@@ -69,10 +55,17 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      <div className="flex flex-wrap gap-2">
-        {chip("/dashboard/activity", !who, bn ? "সবাই" : "Everyone")}
-        {members.map((m) => chip(`/dashboard/activity?who=${m.user.id}`, who === m.user.id, m.user.name))}
-      </div>
+      <UrlFilters
+        lang={lang}
+        filters={[
+          {
+            key: "who",
+            label: bn ? "কে" : "Who",
+            allLabel: bn ? "সবাই" : "Everyone",
+            options: members.map((m) => ({ value: m.user.id, label: m.user.name })),
+          },
+        ]}
+      />
 
       {rows.length === 0 ? (
         <EmptyState

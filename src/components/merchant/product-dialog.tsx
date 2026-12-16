@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Trash2, X } from "lucide-react";
 import type { Product } from "@prisma/client";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,6 +22,8 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { productSchema, type ProductInput } from "@/lib/validations/product";
 import { parseProductImages, parseVariantStocks } from "@/lib/product-variants";
 import { createProductAction, updateProductAction } from "@/server/actions/products";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CategoryCombobox } from "@/components/shared/category-combobox";
 
 function toFormValues(product?: Product): ProductInput {
   const images = parseProductImages(product);
@@ -87,94 +88,6 @@ function serializeVariantRows(rows: VariantRow[]): string {
     .join(" | ");
 }
 
-function CategoryCombobox({
-  value,
-  onChange,
-  suggestions,
-  bn,
-}: {
-  value: string;
-  onChange: (val: string) => void;
-  suggestions: string[];
-  bn: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function onDocClick(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
-
-  const query = value.trim().toLowerCase();
-  const filtered = suggestions.filter((s) => !query || s.toLowerCase().includes(query));
-  const exactExists = suggestions.some((s) => s.toLowerCase() === query);
-
-  return (
-    <div ref={wrapRef} className="relative">
-      <div className="relative">
-        <Input
-          value={value}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            onChange(e.target.value);
-            setOpen(true);
-          }}
-          placeholder={bn ? "যেমন: Hoodie, Kurti, Gadget (বা নিচে থেকে বেছে নিন)" : "e.g. Hoodie, Kurti, Gadget (or pick)"}
-          className="pr-9"
-        />
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => setOpen((o) => !o)}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-white"
-          aria-label={bn ? "ক্যাটাগরি তালিকা" : "Toggle category suggestions"}
-        >
-          <ChevronDown className="h-4 w-4" />
-        </button>
-      </div>
-
-      {open && (filtered.length > 0 || (query && !exactExists)) && (
-        <div className="scrollbar-thin absolute z-50 mt-1.5 max-h-48 w-full overflow-y-auto rounded-xl border border-white/10 bg-[#0f1322] p-1 shadow-elevated">
-          {filtered.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onChange(item);
-                setOpen(false);
-              }}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-200 transition-colors hover:bg-white/[0.06] hover:text-white"
-            >
-              <span>{item}</span>
-              {item.toLowerCase() === query && <span className="text-[10px] text-indigo-300">✓</span>}
-            </button>
-          ))}
-          {query && !exactExists && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onChange(value.trim());
-                setOpen(false);
-              }}
-              className="flex w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-500/15"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {bn ? `নতুন ক্যাটাগরি যোগ করুন: “${value.trim()}”` : `Use new category: “${value.trim()}”`}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function VariantsBuilder({
   value,
@@ -943,38 +856,25 @@ export function ProductForm({
         </div>
       </form>
 
-      <Dialog open={confirmRemoveIdx !== null} onOpenChange={(open) => !open && setConfirmRemoveIdx(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "ছবিটি সরিয়ে ফেলবেন?" : "Remove this image?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "এই ছবিটি এবং এর সাথে যুক্ত পরিমাণ সরিয়ে ফেলা হবে।"
-                : "This photo and its tagged stock quantity will be removed from the product."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmRemoveIdx(null)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                if (confirmRemoveIdx !== null) {
-                  syncImagesAndPhotoRows(
-                    watchedImages.filter((_, i) => i !== confirmRemoveIdx),
-                    photoStockRows.filter((_, i) => i !== confirmRemoveIdx),
-                  );
-                }
-                setConfirmRemoveIdx(null);
-              }}
-            >
-              {bn ? "হ্যাঁ, সরান" : "Yes, remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmRemoveIdx !== null}
+        onOpenChange={(open) => !open && setConfirmRemoveIdx(null)}
+        title={bn ? "ছবিটি সরিয়ে ফেলবেন?" : "Remove this image?"}
+        description={
+          bn ? "এই ছবিটি এবং এর সাথে যুক্ত পরিমাণ সরিয়ে ফেলা হবে।" : "This photo and its tagged stock quantity will be removed from the product."
+        }
+        confirmLabel={bn ? "হ্যাঁ, সরান" : "Yes, remove"}
+        destructive
+        onConfirm={() => {
+          if (confirmRemoveIdx !== null) {
+            syncImagesAndPhotoRows(
+              watchedImages.filter((_, i) => i !== confirmRemoveIdx),
+              photoStockRows.filter((_, i) => i !== confirmRemoveIdx),
+            );
+          }
+          setConfirmRemoveIdx(null);
+        }}
+      />
     </Form>
   );
 }

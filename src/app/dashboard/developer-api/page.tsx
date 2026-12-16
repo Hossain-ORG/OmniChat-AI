@@ -3,13 +3,13 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shared/page-header";
 import { DeveloperApiClient } from "@/components/merchant/developer-api-client";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Developer API" };
+export const generateMetadata = pageTitle("Developer API", "ডেভেলপার API");
 
 export default async function DeveloperApiPage() {
   const [{ workspace, access }, { lang }, hdrs] = await Promise.all([requireModule("developer"), getI18n(), headers()]);

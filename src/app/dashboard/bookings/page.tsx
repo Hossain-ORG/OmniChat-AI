@@ -3,7 +3,7 @@ import { CalendarCheck2, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import type { BookingStatus, Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
@@ -17,7 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
-export const metadata = { title: "Bookings" };
+export const generateMetadata = pageTitle("Bookings", "বুকিং");
 
 export default async function BookingsPage({
   searchParams,

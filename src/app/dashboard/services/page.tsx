@@ -4,7 +4,7 @@ import { Briefcase, Eye, Plus, Sparkles } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { parseProductImages } from "@/lib/product-variants";
 import { formatMoney, formatNumber } from "@/lib/utils";
@@ -19,7 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
-export const metadata = { title: "Services" };
+export const generateMetadata = pageTitle("Services", "সার্ভিস");
 
 export default async function ServicesPage({
   searchParams,

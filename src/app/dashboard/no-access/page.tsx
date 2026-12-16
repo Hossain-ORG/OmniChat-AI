@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { requireWorkspace } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { MODULE_LABELS, isModuleKey } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "No access" };
+export const generateMetadata = pageTitle("No access", "অ্যাক্সেস নেই");
 
 /** Where requireModule() / requireOwner() send a member who opens a page they can't use. */
 export default async function NoAccessPage({ searchParams }: { searchParams: Promise<{ m?: string; v?: string }> }) {

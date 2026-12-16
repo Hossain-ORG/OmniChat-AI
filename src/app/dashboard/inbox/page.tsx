@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, MapPin, MessagesSquare, Package, Phone } from "lucide-react";
+import { ArrowLeft, MapPin, MessagesSquare, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
-import { fetchMetaUserProfile, isMetaCdnUrlExpired, type MetaProductCard } from "@/lib/meta";
+import { fetchMetaUserProfile, isMetaCdnUrlExpired } from "@/lib/meta";
 import { cn, formatDateTime, formatMoney, formatNumber, formatOrderCode, initials, timeAgo, truncate } from "@/lib/utils";
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
@@ -27,7 +27,7 @@ import { Card } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Inbox" };
+export const generateMetadata = pageTitle("Inbox", "ইনবক্স");
 
 const AVATAR_TONE: Record<ChannelType, string> = {
   MESSENGER: "bg-sky-500/20 text-sky-300",
@@ -525,17 +525,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                               {i.productTitle}
                               {i.variant ? ` (${i.variant})` : ""} × {i.quantity}
                             </span>
-                            <span className="tabular-nums">{formatMoney(i.lineTotal, workspace.currency)}</span>
+                            <span className="tabular-nums">{localDigits(formatMoney(i.lineTotal, workspace.currency), lang)}</span>
                           </li>
                         ))}
                         <li className="flex justify-between">
-                          <span>Delivery</span>
-                          <span className="tabular-nums">{formatMoney(o.deliveryCharge, workspace.currency)}</span>
+                          <span>{bn ? "ডেলিভারি" : "Delivery"}</span>
+                          <span className="tabular-nums">{localDigits(formatMoney(o.deliveryCharge, workspace.currency), lang)}</span>
                         </li>
                       </ul>
                       <div className="mt-2 flex items-center justify-between">
                         <OrderStatusBadge status={o.status} />
-                        <span className="font-semibold tabular-nums">{formatMoney(o.total, workspace.currency)}</span>
+                        <span className="font-semibold tabular-nums">{localDigits(formatMoney(o.total, workspace.currency), lang)}</span>
                       </div>
                     </li>
                   ))}

@@ -166,6 +166,10 @@ const en = {
       "You signed up with Google. Set a password to also log in with email.",
     language: "Language",
     languageSub: "Choose the dashboard language.",
+    namePh: "e.g. Rakib Hasan",
+    currentPh: "Enter current password",
+    nextPh: "Minimum 8 characters",
+    confirmPh: "Repeat new password",
   },
   channels: {
     eyebrow: "Integrations",
@@ -357,6 +361,10 @@ const bn: Dict = {
       "আপনি Google দিয়ে সাইন আপ করেছেন। ইমেইল দিয়েও লগইন করতে একটি পাসওয়ার্ড সেট করুন।",
     language: "ভাষা",
     languageSub: "ড্যাশবোর্ডের ভাষা বেছে নিন।",
+    namePh: "যেমন: রাকিব হাসান",
+    currentPh: "বর্তমান পাসওয়ার্ড লিখুন",
+    nextPh: "কমপক্ষে ৮ অক্ষর",
+    confirmPh: "নতুন পাসওয়ার্ড আবার লিখুন",
   },
   channels: {
     eyebrow: "ইন্টিগ্রেশন",

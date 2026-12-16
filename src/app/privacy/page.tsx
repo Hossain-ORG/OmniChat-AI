@@ -5,6 +5,7 @@ import { APP_NAME, getLegalContactEmail } from "@/lib/legal";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: `Privacy Policy for ${APP_NAME}: AI auto-replies and order booking for Messenger, Instagram, comments and web chat.`,
+  alternates: { canonical: "/privacy" },
 };
 export const dynamic = "force-dynamic";
 

@@ -1,11 +1,11 @@
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { BillingSettingsCard, CreditPackagesCard } from "@/components/admin/billing-manager";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "bKash & Packages" };
+export const generateMetadata = pageTitle("bKash & Packages", "বিকাশ ও প্যাকেজ");
 
 export default async function AdminBillingPage() {
   await requireSuperAdmin();

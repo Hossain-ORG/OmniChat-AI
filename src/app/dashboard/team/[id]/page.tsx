@@ -2,12 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Activity, MessageSquareReply, MessagesSquare, Pencil, ReceiptText } from "lucide-react";
 import { requireOwner } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { MODULES, MODULE_LABELS, accessLevel, isOwnerRole } from "@/lib/permissions";
 import { activityLabel } from "@/lib/activity-labels";
-import { formatDateTime, timeAgo } from "@/lib/utils";
+import { formatDateTime, timeAgo, initials } from "@/lib/utils";
 import { idSchema } from "@/lib/validations/common";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
@@ -17,16 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Team member" };
+export const generateMetadata = pageTitle("Team member", "টিম মেম্বার");
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-}
 
 /** Owner: one team member in detail — access, 30-day numbers and recent activity. */
 export default async function TeamMemberPage({ params }: { params: Promise<{ id: string }> }) {

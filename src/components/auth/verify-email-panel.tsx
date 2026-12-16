@@ -7,9 +7,10 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { resendVerificationAction } from "@/server/actions/auth";
+import { localDigits } from "@/lib/i18n";
 
 const RESEND_AFTER_SECONDS = 60;
-const toBn = (n: number) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+const toBn = (n: number) => localDigits(n, "bn");
 
 /** "Check your inbox" screen after sign-up (or after an unconfirmed login attempt). */
 export function VerifyEmailPanel({ email }: { email: string }) {

@@ -24,6 +24,7 @@ import {
   renewInviteAction,
   revokeInviteAction,
 } from "@/server/actions/team";
+import { initials } from "@/lib/utils";
 
 export interface TeamMemberView {
   id: string;
@@ -54,14 +55,6 @@ export interface TeamInviteView {
 
 type ConfirmState = { kind: "remove"; member: TeamMemberView } | { kind: "revoke"; invite: TeamInviteView } | null;
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-}
 
 function lastActiveText(iso: string | null, lang: Lang): string {
   const bn = lang === "bn";

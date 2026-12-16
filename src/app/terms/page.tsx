@@ -6,6 +6,7 @@ import { APP_NAME, getLegalContactEmail } from "@/lib/legal";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description: `Terms of Service for ${APP_NAME}: AI auto-replies and order booking for Messenger, Instagram, comments and web chat.`,
+  alternates: { canonical: "/terms" },
 };
 export const dynamic = "force-dynamic";
 

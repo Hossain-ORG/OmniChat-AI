@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { setModeratorLimitAction } from "@/server/actions/admin";
+import { NumberInput } from "@/components/shared/number-input";
+import { Loader2 } from "lucide-react";
 
 /** Super-admin: per-workspace moderator cap. Empty = default. */
 export function ModeratorLimitForm({
@@ -25,7 +26,7 @@ export function ModeratorLimitForm({
 }) {
   const bn = lang === "bn";
   const router = useRouter();
-  const [value, setValue] = useState(current === null ? "" : String(current));
+  const [value, setValue] = useState<number>(current ?? Number.NaN);
   const [pending, setPending] = useState(false);
 
   async function save(next: number | null) {
@@ -37,13 +38,12 @@ export function ModeratorLimitForm({
       return;
     }
     toast.success(result.message ?? (bn ? "সংরক্ষিত" : "Saved"));
-    setValue(next === null ? "" : String(next));
+    setValue(next ?? Number.NaN);
     router.refresh();
   }
 
-  const trimmed = value.trim();
-  const parsed = trimmed === "" ? null : Number(trimmed);
-  const invalid = parsed !== null && (!Number.isInteger(parsed) || parsed < 0 || parsed > 100);
+  const parsed = Number.isNaN(value) ? null : value;
+  const invalid = parsed !== null && (parsed < 0 || parsed > 100);
 
   return (
     <div className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-3">
@@ -60,20 +60,17 @@ export function ModeratorLimitForm({
           if (!invalid) void save(parsed);
         }}
       >
-        <Input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={100}
+        <NumberInput
           value={value}
-          placeholder={String(planDefault)}
-          onChange={(e) => setValue(e.target.value)}
+          placeholder={localDigits(planDefault, lang)}
+          onChange={setValue}
           className="w-24"
           aria-label={bn ? "মডারেটর সীমা" : "Moderator limit"}
           aria-invalid={invalid}
         />
         <Button type="submit" size="sm" disabled={pending || invalid}>
-          {bn ? "সংরক্ষণ" : "Save"}
+          {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+          {bn ? "সেভ করুন" : "Save"}
         </Button>
         {current !== null && (
           <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => void save(null)}>

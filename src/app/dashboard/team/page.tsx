@@ -1,5 +1,5 @@
 import { requireOwner } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { normalizePermissions } from "@/lib/permissions";
 import { moderatorLimit } from "@/lib/team";
@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { TeamManager } from "@/components/team/team-manager";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Team" };
+export const generateMetadata = pageTitle("Team", "টিম");
 
 export default async function TeamPage() {
   const [{ workspace }, { lang }] = await Promise.all([requireOwner(), getI18n()]);

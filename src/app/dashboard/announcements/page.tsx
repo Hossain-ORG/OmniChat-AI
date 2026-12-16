@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { AnnouncementsFeed } from "@/components/merchant/announcements-feed";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Announcements" };
+export const generateMetadata = pageTitle("Announcements", "ঘোষণা");
 
 export default async function DashboardAnnouncementsPage() {
   const [{ workspace }, lang] = await Promise.all([requireModule("announcements"), getLang()]);

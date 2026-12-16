@@ -23,12 +23,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { NumberInput } from "@/components/shared/number-input";
 import { toast } from "@/lib/toast";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export interface AdminPackageItem {
   id: string;
@@ -346,29 +347,22 @@ export function CreditPackagesCard({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(confirmDeletePkg)} onOpenChange={(next) => !next && !deletingId && setConfirmDeletePkg(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "প্যাকেজটি মুছে ফেলবেন?" : "Delete credit package?"}</DialogTitle>
-            <DialogDescription>
-              {confirmDeletePkg
-                ? bn
-                  ? `আপনি কি "${confirmDeletePkg.name}" (${money(confirmDeletePkg.amountBdt)} · ${n(confirmDeletePkg.credits)} ক্রেডিট) প্যাকেজটি মুছে ফেলতে চান?`
-                  : `Are you sure you want to delete "${confirmDeletePkg.name}" (${money(confirmDeletePkg.amountBdt)} · ${n(confirmDeletePkg.credits)} credits)?`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmDeletePkg(null)} disabled={Boolean(deletingId)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={handleConfirmDelete} disabled={Boolean(deletingId)}>
-              {deletingId && <Loader2 className="animate-spin" />}
-              {bn ? "হ্যাঁ, মুছে ফেলুন" : "Yes, delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(confirmDeletePkg)}
+        onOpenChange={(next) => !next && setConfirmDeletePkg(null)}
+        title={bn ? "প্যাকেজটি মুছে ফেলবেন?" : "Delete credit package?"}
+        description={
+          confirmDeletePkg
+            ? bn
+              ? `আপনি কি "${confirmDeletePkg.name}" (${money(confirmDeletePkg.amountBdt)} · ${n(confirmDeletePkg.credits)} ক্রেডিট) প্যাকেজটি মুছে ফেলতে চান?`
+              : `Are you sure you want to delete "${confirmDeletePkg.name}" (${money(confirmDeletePkg.amountBdt)} · ${n(confirmDeletePkg.credits)} credits)?`
+            : null
+        }
+        confirmLabel={bn ? "হ্যাঁ, মুছে ফেলুন" : "Yes, delete"}
+        destructive
+        pending={Boolean(deletingId)}
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 }

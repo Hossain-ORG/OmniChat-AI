@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { AnnouncementsManager } from "@/components/admin/announcements-manager";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Announcements" };
+export const generateMetadata = pageTitle("Announcements", "ঘোষণা");
 
 export default async function AdminAnnouncementsPage() {
   await requireSuperAdmin();

@@ -4,7 +4,7 @@ import {
   YoutubeIcon,
 } from "@/components/shared/brand-icons";
 import { CREDIT_COSTS } from "@/lib/credit-costs";
-import { cn } from "@/lib/utils";
+import { cn, waLink } from "@/lib/utils";
 import {
   BellRing,
   Check,
@@ -442,8 +442,9 @@ export function Security() {
 /* FAQ                                                                 */
 /* ------------------------------------------------------------------ */
 
-export function Faq({ freeCredits }: { freeCredits: number }) {
-  const items = [
+/** Landing FAQ; also feeds the FAQPage JSON-LD on the landing page. */
+export function faqItems(freeCredits: number): { q: string; a: string }[] {
+  return [
     {
       q: "কমেন্টের উত্তর কীভাবে দেয়?",
       a: "Facebook পেজ বা Instagram পোস্টে কেউ কমেন্ট করলে AI কমেন্টের নিচে তার নাম ধরে ছোট্ট একটা উত্তর দেয়, আর তার Messenger বা Instagram ইনবক্সে দাম, স্টক আর ডেলিভারির পুরো তথ্য পাঠায়। গ্রাহক ইনবক্সে উত্তর দিলে চ্যাট চলতে থাকে আপনার Inbox-এ।",
@@ -489,6 +490,10 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
       a: "অবশ্যই। যেকোনো চ্যাটে ‘Human takeover’ চালু করলে সেই চ্যাটে AI থেমে যায়, আপনি ইনবক্স থেকে উত্তর দেন। কাজ শেষে বন্ধ করলেই AI আবার দায়িত্ব নেয়।",
     },
   ];
+}
+
+export function Faq({ freeCredits }: { freeCredits: number }) {
+  const items = faqItems(freeCredits);
   return (
     <section id="faq" className="relative scroll-mt-28 py-16 sm:py-20">
       <div className="container grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
@@ -620,10 +625,6 @@ export type FooterContact = {
 } | null;
 
 /** wa.me wants digits only, with the country code (01XXXXXXXXX → 8801XXXXXXXXX). */
-function waLink(n: string) {
-  const d = n.replace(/\D/g, "");
-  return `https://wa.me/${d.startsWith("0") ? `88${d}` : d}`;
-}
 
 export function HomeFooter({
   viewer,

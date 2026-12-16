@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -24,9 +24,7 @@ import {
 } from "lucide-react";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { cn, formatMoney } from "@/lib/utils";
-import { toast } from "@/lib/toast";
 import { handleActionResult } from "@/lib/form-feedback";
-import type { ActionResult } from "@/lib/action-result";
 import {
   FINANCE_CATEGORIES,
   PERIOD_INFO,
@@ -77,25 +75,8 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { CategoryBreakdown, MonthlyFinanceChart } from "@/components/admin/finance-charts";
+import { useRunAction } from "@/components/shared/use-run-action";
 
-function useRunAction() {
-  const router = useRouter();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const run = async (tag: string, fn: () => Promise<ActionResult>) => {
-    setBusy(tag);
-    try {
-      const res = await fn();
-      if (res.ok) toast.success(res.message ?? "Done");
-      else toast.error(res.message);
-      startTransition(() => router.refresh());
-      return res;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, run };
-}
 
 const usdText = (v: number | null) => (v === null ? "" : String(v));
 

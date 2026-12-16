@@ -2,14 +2,14 @@ import { canEditModule } from "@/lib/permissions";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { Pagination } from "@/components/shared/pagination";
 import { CreatorResourcesManager } from "@/components/merchant/creator-resources-manager";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
-export const metadata = { title: "Post Resources" };
+export const generateMetadata = pageTitle("Post Resources", "পোস্ট রিসোর্স");
 
 export default async function CreatorResourcesPage({
   searchParams,

@@ -13,7 +13,11 @@ import { GoogleButton } from "@/components/auth/google-button";
 import { AuthErrorToast } from "@/components/auth/auth-error-toast";
 import { Separator } from "@/components/ui/separator";
 
-export const metadata: Metadata = { title: "লগইন" };
+export const metadata: Metadata = {
+  title: "লগইন",
+  description: "Aialap ড্যাশবোর্ডে লগইন করুন: ইনবক্স, অর্ডার, বুকিং আর AI সেটিংস এক জায়গায়।",
+  alternates: { canonical: "/login" },
+};
 
 export const dynamic = "force-dynamic";
 

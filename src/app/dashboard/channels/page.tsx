@@ -7,7 +7,7 @@ import { pageBonusRisk, pageKey, pagesClaimedElsewhere, pagesConnectedElsewhere,
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { fetchInstagramProfilePicture, type MetaManagedPage } from "@/lib/meta";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils";
 import { deleteChannelAction, verifyChannelTokenAction } from "@/server/actions/channels";
@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export const metadata = { title: "Channels" };
+export const generateMetadata = pageTitle("Channels", "চ্যানেল");
 
 export default async function ChannelsPage() {
   const { user, workspace, access } = await requireModule("channels");
@@ -73,7 +73,6 @@ export default async function ChannelsPage() {
     };
   });
 
-  const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
   const activeChannels = channels.filter((ch) => ch.isActive).length;
   const totalConversations = channels.reduce((sum, ch) => sum + ch._count.conversations, 0);

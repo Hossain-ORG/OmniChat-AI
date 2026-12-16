@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { CopyButton } from "@/components/shared/copy-button";
 import { WhatsappIcon } from "@/components/shared/brand-icons";
 import { inviteModeratorAction, updateModeratorAction } from "@/server/actions/team";
+import { initials } from "@/lib/utils";
 
 export interface EditableMember {
   id: string;
@@ -67,14 +68,6 @@ const MODULE_ORDER: ModuleKey[] = [
   "billing",
 ];
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-}
 
 /** Invite link + copy / WhatsApp. The link is shown once: only its hash is stored. */
 export function InviteLinkShare({ link, email, emailed, lang }: { link: string; email: string; emailed: boolean; lang: Lang }) {

@@ -7,8 +7,8 @@ import { toast } from "@/lib/toast";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { savePlanLimitsAction } from "@/server/actions/admin";
+import { NumberInput } from "@/components/shared/number-input";
 
 /**
  * Super-admin Settings: limits of the free plan. Only the free plan exists today; the "free plan"
@@ -17,11 +17,11 @@ import { savePlanLimitsAction } from "@/server/actions/admin";
 export function PlanLimitsForm({ lang, freePlanMaxModerators }: { lang: Lang; freePlanMaxModerators: number }) {
   const bn = lang === "bn";
   const router = useRouter();
-  const [value, setValue] = useState(String(freePlanMaxModerators));
+  const [value, setValue] = useState<number>(freePlanMaxModerators);
   const [pending, setPending] = useState(false);
 
-  const parsed = Number(value.trim());
-  const invalid = value.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > 100;
+  const parsed = value;
+  const invalid = Number.isNaN(parsed) || parsed < 0 || parsed > 100;
   const unchanged = !invalid && parsed === freePlanMaxModerators;
 
   async function save() {
@@ -63,20 +63,16 @@ export function PlanLimitsForm({ lang, freePlanMaxModerators }: { lang: Lang; fr
             {bn ? "ফ্রি প্ল্যান — প্রতি বিজনেসে মডারেটর" : "Free plan — moderators per business"}
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <Input
+            <NumberInput
               id="free-plan-moderators"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={100}
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={setValue}
               className="w-28"
               aria-invalid={invalid}
             />
             <Button type="submit" size="sm" disabled={pending || invalid || unchanged}>
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {bn ? "সংরক্ষণ" : "Save"}
+              {bn ? "সেভ করুন" : "Save"}
             </Button>
           </div>
           <p className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>

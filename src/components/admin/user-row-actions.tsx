@@ -8,12 +8,13 @@ import { toast } from "@/lib/toast";
 import type { Lang } from "@/lib/i18n";
 import { MAX_WORKSPACES_PER_USER } from "@/lib/account-lifecycle";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { adminPurgeAccountAction, adminRestoreAccountAction, setWorkspaceLimitAction } from "@/server/actions/admin";
+import { NumberInput } from "@/components/shared/number-input";
+import { Loader2 } from "lucide-react";
 
 /** Admin users table: restore / purge a deleted account, change how many workspaces it may be in. */
 export function UserRowActions({
@@ -27,7 +28,7 @@ export function UserRowActions({
   const router = useRouter();
   const [dialog, setDialog] = useState<"restore" | "purge" | "limit" | null>(null);
   const [pending, setPending] = useState(false);
-  const [limit, setLimit] = useState(String(user.maxWorkspaces ?? MAX_WORKSPACES_PER_USER));
+  const [limit, setLimit] = useState<number>(user.maxWorkspaces ?? MAX_WORKSPACES_PER_USER);
 
   async function run(action: () => Promise<{ ok: boolean; message?: string }>) {
     setPending(true);
@@ -37,7 +38,7 @@ export function UserRowActions({
       toast.error(result.message);
       return;
     }
-    toast.success(result.message ?? "OK");
+    toast.success(result.message ?? "Done");
     setDialog(null);
     router.refresh();
   }
@@ -112,7 +113,7 @@ export function UserRowActions({
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor={`limit-${user.id}`}>{bn ? "সর্বোচ্চ" : "Maximum"}</Label>
-            <Input id={`limit-${user.id}`} type="number" min={1} max={50} value={limit} onChange={(e) => setLimit(e.target.value)} />
+            <NumberInput id={`limit-${user.id}`} value={limit} onChange={setLimit} />
           </div>
           <DialogFooter>
             <Button
@@ -125,9 +126,10 @@ export function UserRowActions({
             </Button>
             <Button
               type="button"
-              disabled={pending}
-              onClick={() => run(() => setWorkspaceLimitAction({ userId: user.id, maxWorkspaces: Number(limit) }))}
+              disabled={pending || Number.isNaN(limit)}
+              onClick={() => run(() => setWorkspaceLimitAction({ userId: user.id, maxWorkspaces: limit }))}
             >
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
               {bn ? "সেভ করুন" : "Save"}
             </Button>
           </DialogFooter>

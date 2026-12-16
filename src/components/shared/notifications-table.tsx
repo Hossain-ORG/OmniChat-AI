@@ -1,6 +1,6 @@
 import { BellOff } from "lucide-react";
 import { localDigits, type Lang } from "@/lib/i18n";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { countUnread, listNotifications, type NotificationViewer } from "@/lib/notification-store";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -11,7 +11,6 @@ import { MarkAllReadButton, NotificationRowAction } from "@/components/shared/no
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 
 /**
  * The Notifications page body for every panel: filters (read state, type), the table and paging.

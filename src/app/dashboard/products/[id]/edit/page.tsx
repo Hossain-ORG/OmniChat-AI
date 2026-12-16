@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { requireModule } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { idSchema } from "@/lib/validations/common";
 import { PageHeader } from "@/components/shared/page-header";
 import { ProductForm } from "@/components/merchant/product-dialog";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Edit product" };
+export const generateMetadata = pageTitle("Edit product", "পণ্য এডিট");
 
 export default async function EditProductPage({
   params,

@@ -1,11 +1,11 @@
 import { requireModule } from "@/lib/auth";
-import { getI18n } from "@/lib/i18n-server";
+import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/shared/page-header";
 import { ServiceForm } from "@/components/merchant/service-form";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add service" };
+export const generateMetadata = pageTitle("Add service", "সার্ভিস যোগ করুন");
 
 export default async function NewServicePage() {
   const [{ workspace }, { lang }] = await Promise.all([requireModule("services", { edit: true }), getI18n()]);

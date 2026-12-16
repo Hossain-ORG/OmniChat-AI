@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Building2, Eye } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { requireSuperAdmin } from "@/lib/auth";
-import { getLang } from "@/lib/i18n-server";
+import { getLang, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatNumber, initials } from "@/lib/utils";
@@ -21,7 +21,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 
-export const metadata = { title: "Workspaces" };
+export const generateMetadata = pageTitle("Workspaces", "ওয়ার্কস্পেস");
 const LOW_CREDIT_THRESHOLD = 100;
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

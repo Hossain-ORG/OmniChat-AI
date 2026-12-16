@@ -19,7 +19,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import type { ChannelType, CreatorPostResource, CreatorTriggerMode } from "@prisma/client";
+import type { CreatorPostResource, CreatorTriggerMode } from "@prisma/client";
 import { toast } from "@/lib/toast";
 import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -43,6 +43,7 @@ import {
   toggleCreatorResourceAction,
   updateCreatorResourceAction,
 } from "@/server/actions/creator-resources";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 const MAX_IMG_BYTES = 10 * 1024 * 1024;
@@ -708,60 +709,40 @@ export function CreatorResourcesManager({
       </Dialog>
 
       {/* Delete Confirm Modal */}
-      <Dialog open={confirmDelete !== null} onOpenChange={(o) => !o && setConfirmDelete(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{bn ? "পোস্ট রিসোর্স মুছে ফেলবেন?" : "Delete post resource?"}</DialogTitle>
-            <DialogDescription>
-              {confirmDelete
-                ? bn
-                  ? `"${confirmDelete.title}" মুছে ফেললে এই পোস্টে আর অটো রিসোর্স যাবে না।`
-                  : `Deleting "${confirmDelete.title}" will stop automatic resource delivery on this post.`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)} disabled={deleting}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <Loader2 className="animate-spin" />}
-              {bn ? "মুছে ফেলুন" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        onOpenChange={(o) => !o && setConfirmDelete(null)}
+        title={bn ? "পোস্ট রিসোর্স মুছে ফেলবেন?" : "Delete post resource?"}
+        description={
+          confirmDelete
+            ? bn
+              ? `"${confirmDelete.title}" মুছে ফেললে এই পোস্টে আর অটো রিসোর্স যাবে না।`
+              : `Deleting "${confirmDelete.title}" will stop automatic resource delivery on this post.`
+            : null
+        }
+        confirmLabel={bn ? "হ্যাঁ, মুছে ফেলুন" : "Yes, delete"}
+        destructive
+        pending={deleting}
+        onConfirm={handleDelete}
+      />
 
       {/* Remove Document Confirm Modal */}
-      <Dialog open={confirmRemoveFileOpen} onOpenChange={setConfirmRemoveFileOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{bn ? "ডকুমেন্ট সরিয়ে ফেলবেন?" : "Remove document?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "আপলোড করা ডকুমেন্ট/ছবিটি এই পোস্ট রিসোর্স থেকে সরানো হবে।"
-                : "The uploaded document or image will be removed from this post resource."}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmRemoveFileOpen(false)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                setFileUrl("");
-                setFileName("");
-                setFileType("");
-                setConfirmRemoveFileOpen(false);
-              }}
-            >
-              {bn ? "হ্যাঁ, সরান" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmRemoveFileOpen}
+        onOpenChange={setConfirmRemoveFileOpen}
+        title={bn ? "ডকুমেন্ট সরিয়ে ফেলবেন?" : "Remove document?"}
+        description={
+          bn ? "আপলোড করা ডকুমেন্ট/ছবিটি এই পোস্ট রিসোর্স থেকে সরানো হবে।" : "The uploaded document or image will be removed from this post resource."
+        }
+        confirmLabel={bn ? "হ্যাঁ, সরান" : "Yes, remove"}
+        destructive
+        onConfirm={() => {
+          setFileUrl("");
+          setFileName("");
+          setFileType("");
+          setConfirmRemoveFileOpen(false);
+        }}
+      />
 
       {/* View Resource Details Modal */}
       <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewing(null)}>

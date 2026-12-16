@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 export type ImageUploaderKind = "product" | "workspace" | "avatar";
 
@@ -464,26 +465,15 @@ export function ImageUploader({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{bn ? "ছবিটি মুছে ফেলবেন?" : "Remove this image?"}</DialogTitle>
-            <DialogDescription>
-              {bn
-                ? "আপনি কি নিশ্চিত যে এই ছবিটি মুছে ফেলতে চান?"
-                : "Are you sure you want to remove this image?"}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmRemoveOpen(false)}>
-              {bn ? "বাতিল" : "Cancel"}
-            </Button>
-            <Button type="button" variant="destructive" onClick={() => void handleRemove()}>
-              {bn ? "হ্যাঁ, মুছুন" : "Yes, remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmRemoveOpen}
+        onOpenChange={setConfirmRemoveOpen}
+        title={bn ? "ছবিটি মুছে ফেলবেন?" : "Remove this image?"}
+        description={bn ? "আপনি কি নিশ্চিত যে এই ছবিটি মুছে ফেলতে চান?" : "Are you sure you want to remove this image?"}
+        confirmLabel={bn ? "হ্যাঁ, মুছুন" : "Yes, remove"}
+        destructive
+        onConfirm={() => void handleRemove()}
+      />
     </div>
   );
 }
