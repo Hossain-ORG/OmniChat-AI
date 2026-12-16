@@ -11,7 +11,7 @@ export interface ChartSeries {
 }
 
 interface TrendChartProps {
-  /** YYYY-MM-DD keys, oldest first. */
+  /** YYYY-MM-DD days or YYYY-MM months, oldest first. */
   days: string[];
   series: ChartSeries[];
   kind?: "area" | "bar";
@@ -38,6 +38,10 @@ function compact(v: number): string {
 }
 
 function dayLabel(key: string, lang: Lang, long = false): string {
+  // "YYYY-MM" keys are months.
+  if (key.length === 7) {
+    return new Date(`${key}-01T00:00:00`).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-US", long ? { month: "long", year: "numeric" } : { month: "short" });
+  }
   const d = new Date(`${key}T00:00:00`);
   return d.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-US", long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
 }

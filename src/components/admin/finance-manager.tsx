@@ -170,6 +170,15 @@ export function FinanceManager({
     }
     const next = day ? nextRenewalDay(day, nextCycle) : null;
     if (next) expenseForm.setValue("renewsAt", next, { shouldValidate: true });
+    // A custom date may now be exactly a month, 3 months or a year after the payment.
+    else if (nextCycle === "CUSTOM") matchCycle(day, expenseForm.getValues("renewsAt"));
+  }
+
+  // The other way round: a picked renewal date chooses the cycle it fits, or "on a date I set".
+  function matchCycle(day: string | undefined, renewsAt: string | undefined) {
+    if (alreadyRenewed || !day || !renewsAt) return;
+    const fits = (["MONTHLY", "QUARTERLY", "YEARLY"] as const).find((c) => nextRenewalDay(day, c) === renewsAt);
+    expenseForm.setValue("renewCycle", fits ?? "CUSTOM", { shouldValidate: true });
   }
 
   function openNewExpense() {
@@ -375,7 +384,7 @@ export function FinanceManager({
             <CardDescription>{bn ? "শেষ ১২ মাস · আয় মানে টপ-আপ + অন্যান্য আয়" : "Last 12 months · income is top-ups plus other income"}</CardDescription>
           </CardHeader>
           <CardContent>
-            <MonthlyFinanceChart months={monthly.months} income={incomeSeries} expense={monthly.expense} lang={lang} />
+            <MonthlyFinanceChart keys={monthly.months} income={incomeSeries} expense={monthly.expense} lang={lang} />
           </CardContent>
         </Card>
         <Card>
@@ -807,7 +816,14 @@ export function FinanceManager({
                             <FormItem>
                               <FormLabel>{bn ? "পরের রিনিউয়ের তারিখ" : "Next renewal date"}</FormLabel>
                               <FormControl>
-                                <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} />
+                                <DatePicker
+                                  value={field.value ?? ""}
+                                  onChange={(v) => {
+                                    field.onChange(v);
+                                    matchCycle(paidAt, v);
+                                  }}
+                                  placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"}
+                                />
                               </FormControl>
                               <FormDescription className="text-[11px]">
                                 {bn ? "এর ৭ দিন আগে আর ১ দিন আগে বেলে মনে করিয়ে দেওয়া হবে।" : "You get a bell alert 7 days and 1 day before."}

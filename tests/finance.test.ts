@@ -73,3 +73,35 @@ test("an expense that renews needs a later renewal date; dollars allow cents", (
   assert.ok(renew.safeParse({ ...r, renewsAt: "2028-12-16" }).success);
   assert.ok(!renew.safeParse({ ...r, renewsAt: "2027-12-01" }).success);
 });
+
+test("the overview filter: month by default, stepping and limits", async () => {
+  const { resolveDashPeriod } = await import("../src/lib/dashboard-period");
+  const now = new Date("2026-12-16T10:00:00Z");
+
+  const m = resolveDashPeriod(undefined, undefined, now);
+  assert.equal(m.view, "month");
+  assert.equal(m.at, "2026-12");
+  assert.deepEqual([m.from, m.to], ["2026-12-01", "2027-01-01"]);
+  assert.deepEqual(m.prev, { from: "2026-11-01", to: "2026-12-01" });
+  assert.equal(m.prevAt, "2026-11");
+  assert.equal(m.nextAt, null, "no stepping into the future");
+  assert.equal(m.keys.length, 16, "this month's chart stops at today");
+
+  const past = resolveDashPeriod("month", "2026-02", now);
+  assert.equal(past.nextAt, "2026-03");
+  assert.equal(past.keys.length, 28);
+  assert.equal(resolveDashPeriod("month", "2027-05", now).at, "2026-12", "a future month falls back to this one");
+
+  const d = resolveDashPeriod("day", "2026-12-10", now);
+  assert.deepEqual([d.from, d.to, d.prevAt, d.nextAt], ["2026-12-10", "2026-12-11", "2026-12-09", "2026-12-11"]);
+  assert.equal(d.keys.length, 14);
+  assert.equal(d.keys.at(-1), "2026-12-10");
+
+  const y = resolveDashPeriod("year", "2025", now);
+  assert.deepEqual([y.from, y.to, y.bucket, y.keys.length, y.nextAt], ["2025-01-01", "2026-01-01", "month", 12, "2026"]);
+  assert.equal(resolveDashPeriod("year", undefined, now).keys.length, 12);
+  assert.equal(resolveDashPeriod("year", "2020", now).prevAt, null);
+
+  const all = resolveDashPeriod("all", "x", now);
+  assert.deepEqual([all.from, all.to, all.prev, all.keys.length], [null, null, null, 12]);
+});

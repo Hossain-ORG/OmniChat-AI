@@ -5,12 +5,13 @@ import { localDigits, type Lang } from "@/lib/i18n";
 import { formatMoney } from "@/lib/utils";
 import { CATEGORY_INFO, categoryLabel, type FinanceCategoryId } from "@/lib/finance-shared";
 
-function monthLabel(m: string, lang: Lang, withYear = false): string {
-  return new Date(`${m}-01T00:00:00Z`).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-US", {
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
+/** A bar's label: "2026-12" is a month, "2026-12-16" a day. */
+function keyLabel(key: string, lang: Lang, long = false): string {
+  const locale = lang === "bn" ? "bn-BD" : "en-US";
+  if (key.length === 7) {
+    return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(locale, { month: "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
+  }
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
 }
 
 function compactMoney(v: number, lang: Lang): string {
@@ -22,15 +23,16 @@ function compactMoney(v: number, lang: Lang): string {
 const INCOME = "#22d3a6";
 const EXPENSE = "#f43f5e";
 
-/** Income vs spending per month, as paired bars, with the profit of the hovered month. */
+/** Income vs spending per month or per day, as paired bars, with the profit of the hovered bar. */
 export function MonthlyFinanceChart({
-  months,
+  keys: months,
   income,
   expense,
   lang,
   height = 220,
 }: {
-  months: string[];
+  /** YYYY-MM (months) or YYYY-MM-DD (days), oldest first. */
+  keys: string[];
   income: number[];
   expense: number[];
   lang: Lang;
@@ -41,6 +43,8 @@ export function MonthlyFinanceChart({
   const max = Math.max(1, ...income, ...expense);
   const money = (v: number) => localDigits(formatMoney(v), lang);
   const shown = hover ?? months.length - 1;
+  // About a dozen labels at most, always including the newest.
+  const step = Math.max(1, Math.ceil(months.length / 12));
   const profit = (income[shown] ?? 0) - (expense[shown] ?? 0);
 
   return (
@@ -55,7 +59,7 @@ export function MonthlyFinanceChart({
           </span>
         </div>
         <p className="tabular-nums text-slate-400">
-          <span className="text-slate-200">{monthLabel(months[shown], lang, true)}</span> · {bn ? "আয়" : "In"} {money(income[shown] ?? 0)} ·{" "}
+          <span className="text-slate-200">{keyLabel(months[shown], lang, true)}</span> · {bn ? "আয়" : "In"} {money(income[shown] ?? 0)} ·{" "}
           {bn ? "খরচ" : "Out"} {money(expense[shown] ?? 0)} ·{" "}
           <span className={profit >= 0 ? "text-emerald-300" : "text-rose-300"}>
             {profit >= 0 ? (bn ? "লাভ" : "Profit") : bn ? "লোকসান" : "Loss"} {money(Math.abs(profit))}
@@ -74,7 +78,7 @@ export function MonthlyFinanceChart({
             onMouseEnter={() => setHover(i)}
             onFocus={() => setHover(i)}
             onClick={() => setHover(i)}
-            aria-label={`${monthLabel(m, lang, true)}: ${bn ? "আয়" : "income"} ${money(income[i])}, ${bn ? "খরচ" : "expense"} ${money(expense[i])}`}
+            aria-label={`${keyLabel(m, lang, true)}: ${bn ? "আয়" : "income"} ${money(income[i])}, ${bn ? "খরচ" : "expense"} ${money(expense[i])}`}
             className={`relative flex h-full min-w-0 flex-1 items-end justify-center gap-0.5 rounded-md pb-0 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring ${shown === i ? "bg-white/[0.04]" : ""}`}
           >
             <span className="w-[38%] max-w-4 rounded-t-sm transition-all" style={{ height: `${(income[i] / max) * 100}%`, minHeight: income[i] ? 2 : 0, background: INCOME }} />
@@ -84,8 +88,8 @@ export function MonthlyFinanceChart({
       </div>
       <div className="mt-1.5 flex gap-1 sm:gap-2">
         {months.map((m, i) => (
-          <span key={m} className={`min-w-0 flex-1 truncate text-center text-[10px] ${shown === i ? "text-slate-200" : "text-slate-500"}`}>
-            {monthLabel(m, lang)}
+          <span key={m} className={`min-w-0 flex-1 overflow-visible whitespace-nowrap text-center text-[10px] ${shown === i ? "text-slate-200" : "text-slate-500"}`}>
+            {i % step === (months.length - 1) % step ? keyLabel(m, lang) : ""}
           </span>
         ))}
       </div>
