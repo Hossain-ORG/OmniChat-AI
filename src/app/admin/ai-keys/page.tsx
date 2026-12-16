@@ -1,7 +1,7 @@
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLang } from "@/lib/i18n-server";
-import { getEnvBackupStatus, pendingAiKeyUsage } from "@/lib/ai-keys";
+import { getEnvBackupStatus, keyUsageNow, pendingAiKeyUsage } from "@/lib/ai-keys";
 import { AI_PROVIDER_IDS, isAiProviderId } from "@/lib/ai-providers";
 import { env } from "@/lib/env";
 import { AiKeysManager, type AdminAiKeyItem } from "@/components/admin/ai-keys-manager";
@@ -45,6 +45,8 @@ export default async function AdminAiKeysPage({ searchParams }: { searchParams: 
         lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
         usageCount: r.usageCount + pendingAiKeyUsage(r.id),
         createdAt: r.createdAt.toISOString(),
+        limits: { rpm: r.rpmLimit, rpd: r.rpdLimit, tpm: r.tpmLimit, tpd: r.tpdLimit },
+        now: keyUsageNow(r.id, r.provider, { dayKey: r.dayKey, dayRequests: r.dayRequests, dayTokens: r.dayTokens }),
       };
     });
 

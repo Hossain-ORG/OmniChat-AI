@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { classifyAiError, decryptApiKey, encryptApiKey, keyHintOf } from "../src/lib/ai-keys";
+import { checkLimits, classifyAiError, countUse, decryptApiKey, encryptApiKey, keyHintOf, type Candidate } from "../src/lib/ai-keys";
 import { makeAiKeySchema } from "../src/lib/validations/ai-keys";
 
 // env is read lazily, so this is in place before the first key is encrypted.
@@ -86,4 +86,38 @@ test("the key form needs a key when adding, a model for providers without a defa
   assert.equal(schema.safeParse({ ...base, provider: "groq", apiKey: "gsk_examplekey123" }).success, false);
   assert.equal(schema.safeParse({ ...base, provider: "custom", model: "m", apiKey: "sk-examplekey123" }).success, false);
   assert.equal(schema.safeParse({ ...base, provider: "custom", model: "m", baseUrl: "https://x.test/v1", apiKey: "sk-examplekey123" }).success, true);
+});
+
+const key = (ref: string, limits: Candidate["limits"]): Candidate => ({
+  ref,
+  label: ref,
+  provider: "groq",
+  model: "openai/gpt-oss-120b",
+  apiKey: "gsk_test",
+  limits,
+});
+
+test("limits the admin did not set never block a key", () => {
+  const c = key("no-limits", { rpm: null, rpd: null, tpm: null, tpd: null });
+  for (let i = 0; i < 50; i++) countUse(c, 9000);
+  assert.equal(checkLimits(c, 20_000).ok, true);
+  assert.equal(checkLimits(key("undefined-limits", undefined), 20_000).ok, true);
+});
+
+test("a request bigger than the key's TPM is sent elsewhere without resting the key", () => {
+  const r = checkLimits(key("tpm", { rpm: null, rpd: null, tpm: 8000, tpd: null }), 10_196);
+  assert.equal(r.ok, false);
+  assert.equal(!r.ok && r.day, false);
+});
+
+test("a used-up daily request limit rests the key for the day; per-minute limits only skip it", () => {
+  const c = key("rpd", { rpm: 2, rpd: 3, tpm: null, tpd: null });
+  countUse(c, 100);
+  countUse(c, 100);
+  const minute = checkLimits(c, 100);
+  assert.equal(minute.ok, false);
+  assert.equal(!minute.ok && minute.day, false, "two this minute: skip, do not rest for the day");
+  countUse(c, 100);
+  const day = checkLimits(c, 100);
+  assert.equal(!day.ok && day.day, true, "three today: rest until tomorrow");
 });

@@ -968,6 +968,15 @@ model AiProviderKey {
   /// Last 4 characters of the key, for display
   keyHint      String
   enabled      Boolean      @default(true)
+  /// Optional limits from the provider's console; empty = learn them from its errors.
+  rpmLimit     Int?
+  rpdLimit     Int?
+  tpmLimit     Int?
+  tpdLimit     Int?
+  /// Today's use, counted against rpdLimit / tpdLimit. dayKey is the provider's day (Gemini: Pacific).
+  dayKey       String?
+  dayRequests  Int          @default(0)
+  dayTokens    Int          @default(0)
   status       AiKeyStatus  @default(ACTIVE)
   limitedUntil DateTime?
   lastError    String?
@@ -979,4 +988,70 @@ model AiProviderKey {
   updatedAt    DateTime     @updatedAt
 
   @@index([enabled, priority])
+}
+
+// ── Finance (super admin bookkeeping) ─────────────────────────────────────────
+
+enum FinanceCategory {
+  DOMAIN
+  HOSTING
+  AI_CREDIT
+  ADS
+  BANK_CHARGE
+  SOFTWARE
+  OTHER
+}
+
+enum RenewalCycle {
+  NONE
+  MONTHLY
+  QUARTERLY
+  YEARLY
+  CUSTOM
+}
+
+/// One payment the platform made. A recurring item (domain, hosting...) carries `renewsAt`;
+/// renewing it records a new payment that takes the renewal over, and this row gets `renewedAt`.
+model FinanceExpense {
+  id          String          @id @default(cuid())
+  title       String
+  category    FinanceCategory
+  vendor      String?
+  /// What actually left the account, in taka, charges included.
+  amountBdt   Int
+  /// The price in dollars, only as a note.
+  usdAmount   Float?
+  note        String?
+  paidAt      DateTime
+  renewCycle  RenewalCycle    @default(NONE)
+  renewsAt    DateTime?
+  renewedAt   DateTime?
+  previousId  String?         @unique
+  reminded7At DateTime?
+  reminded1At DateTime?
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  previous FinanceExpense? @relation("FinanceRenewal", fields: [previousId], references: [id], onDelete: SetNull)
+  next     FinanceExpense? @relation("FinanceRenewal")
+
+  @@index([paidAt])
+  @@index([category, paidAt])
+  @@index([renewedAt, renewsAt])
+}
+
+/// Money that came in outside credit top-ups (top-ups are counted from CreditTopupRequest).
+model FinanceIncome {
+  id          String   @id @default(cuid())
+  title       String
+  source      String?
+  amountBdt   Int
+  note        String?
+  receivedAt  DateTime
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([receivedAt])
 }

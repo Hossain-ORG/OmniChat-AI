@@ -54,7 +54,7 @@ export function keyHintOf(apiKey: string): string {
 // Candidates
 // ---------------------------------------------------------------------------
 
-interface Candidate {
+export interface Candidate {
   /** Database id, or "env:<provider>" for a .env key. */
   ref: string;
   dbId?: string;
@@ -63,6 +63,16 @@ interface Candidate {
   model: string;
   baseURL?: string;
   apiKey: string;
+  /** Limits the admin entered for this key; .env keys have none. */
+  limits?: KeyLimits;
+}
+
+/** Optional limits from the provider's console. Unset ones are learnt from the provider's errors. */
+export interface KeyLimits {
+  rpm: number | null;
+  rpd: number | null;
+  tpm: number | null;
+  tpd: number | null;
 }
 
 interface PoolKey {
@@ -75,6 +85,7 @@ interface PoolKey {
   apiKey: string | null;
   status: AiKeyStatus;
   limitedUntil: number | null;
+  limits: KeyLimits;
 }
 
 function resolveModel(provider: AiProviderId, model: string | null | undefined): string {
@@ -95,7 +106,16 @@ let poolCache: { at: number; keys: PoolKey[] } | null = null;
 /** Call after any admin change to the keys so the next AI call sees it. */
 export function invalidateAiKeyCache(): void {
   poolCache = null;
+  tooLargeAt.clear();
 }
+
+/**
+ * Smallest request (in characters) each key refused as too large, e.g. Groq's free tier caps one
+ * request at its tokens-per-minute limit. Bigger requests skip that key instead of failing on it
+ * first. In memory: a restart or any admin change to the keys forgets it.
+ */
+const tooLargeAt = new Map<string, number>();
+const TOO_LARGE = /too large|context[_ ]length|maximum context|tokens per minute|TPM/i;
 
 async function loadPool(): Promise<PoolKey[]> {
   if (poolCache && Date.now() - poolCache.at < POOL_TTL_MS) return poolCache.keys;
@@ -116,6 +136,10 @@ async function loadPool(): Promise<PoolKey[]> {
         })
         .catch(() => undefined);
     }
+    // After a restart, carry on with today's count from the database.
+    if (!usage.has(r.id) && r.dayKey && r.dayKey === dayKeyFor(r.provider)) {
+      usage.set(r.id, { minute: [], dayKey: r.dayKey, dayRequests: r.dayRequests, dayTokens: r.dayTokens });
+    }
     keys.push({
       id: r.id,
       label: r.label,
@@ -126,6 +150,7 @@ async function loadPool(): Promise<PoolKey[]> {
       apiKey,
       status: apiKey ? r.status : "INVALID",
       limitedUntil: r.limitedUntil?.getTime() ?? null,
+      limits: { rpm: r.rpmLimit, rpd: r.rpdLimit, tpm: r.tpmLimit, tpd: r.tpdLimit },
     });
   }
   poolCache = { at: Date.now(), keys };
@@ -199,7 +224,16 @@ async function candidatesFor(task: AiTask): Promise<Candidate[]> {
     for (const k of pool) {
       if (k.purpose !== purpose || !k.apiKey || !k.model || !canDo(k.provider, task)) continue;
       if (!isUsable(k.status, k.limitedUntil, now)) continue;
-      list.push({ ref: k.id, dbId: k.id, label: k.label, provider: k.provider, model: k.model, baseURL: k.baseURL, apiKey: k.apiKey });
+      list.push({
+        ref: k.id,
+        dbId: k.id,
+        label: k.label,
+        provider: k.provider,
+        model: k.model,
+        baseURL: k.baseURL,
+        apiKey: k.apiKey,
+        limits: k.limits,
+      });
     }
   }
   const envList = envCandidates().filter((c) => canDo(c.provider, task));
@@ -212,6 +246,125 @@ async function candidatesFor(task: AiTask): Promise<Candidate[]> {
   // Every key is resting: try the .env keys anyway rather than fail without asking.
   if (list.length === 0) list.push(...envList);
   return list;
+}
+
+// ---------------------------------------------------------------------------
+// Counting use against the limits the admin entered
+// ---------------------------------------------------------------------------
+
+interface UsageWindow {
+  /** Calls in the last minute. */
+  minute: Array<{ at: number; tokens: number }>;
+  dayKey: string;
+  dayRequests: number;
+  dayTokens: number;
+}
+
+const usage = new Map<string, UsageWindow>();
+
+/** The provider's day: Google resets its daily quota at midnight Pacific; others are counted by UTC day. */
+export function dayKeyFor(provider: string, now = Date.now()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: provider === "gemini" ? "America/Los_Angeles" : "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(now));
+}
+
+function nextDayStart(provider: AiProviderId, now = Date.now()): number {
+  if (provider === "gemini") return nextPacificMidnight(now);
+  const d = new Date(now);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) + 60_000;
+}
+
+function usageOf(c: Pick<Candidate, "ref" | "provider">, now = Date.now()): UsageWindow {
+  const today = dayKeyFor(c.provider, now);
+  let u = usage.get(c.ref);
+  if (!u) {
+    u = { minute: [], dayKey: today, dayRequests: 0, dayTokens: 0 };
+    usage.set(c.ref, u);
+  }
+  if (u.dayKey !== today) Object.assign(u, { dayKey: today, dayRequests: 0, dayTokens: 0 });
+  u.minute = u.minute.filter((m) => m.at > now - 60_000);
+  return u;
+}
+
+/** Characters per token, learnt from each provider's reported usage (Bangla takes more tokens than English). */
+const charsPerToken = new Map<AiProviderId, number>();
+const DEFAULT_CHARS_PER_TOKEN = 2.5;
+/** Reply tokens reserved when a request sets no max_tokens. */
+const DEFAULT_REPLY_TOKENS = 700;
+
+function estimateTokens(provider: AiProviderId, size: number, maxOut?: number | null): number {
+  return Math.ceil(size / (charsPerToken.get(provider) ?? DEFAULT_CHARS_PER_TOKEN)) + (maxOut ?? DEFAULT_REPLY_TOKENS);
+}
+
+function learnCharsPerToken(provider: AiProviderId, size: number, promptTokens: number | undefined): void {
+  if (!promptTokens || promptTokens < 50 || size < 200) return;
+  const ratio = size / promptTokens;
+  const prev = charsPerToken.get(provider);
+  charsPerToken.set(provider, prev ? prev * 0.7 + ratio * 0.3 : ratio);
+}
+
+type LimitCheck = { ok: true } | { ok: false; day: boolean; reason: string };
+
+/** Would this call break a limit the admin entered? Unset limits never block. */
+export function checkLimits(c: Candidate, tokens: number, now = Date.now()): LimitCheck {
+  const l = c.limits;
+  if (!l || (!l.rpm && !l.rpd && !l.tpm && !l.tpd)) return { ok: true };
+  const u = usageOf(c, now);
+  const minuteTokens = u.minute.reduce((n, m) => n + m.tokens, 0);
+  if (l.tpm && tokens > l.tpm) return { ok: false, day: false, reason: `Request (~${tokens} tokens) is over this key's TPM limit (${l.tpm})` };
+  if (l.rpd && u.dayRequests >= l.rpd) return { ok: false, day: true, reason: `Daily request limit reached (${u.dayRequests}/${l.rpd} RPD, set in the panel)` };
+  if (l.tpd && u.dayTokens >= l.tpd) return { ok: false, day: true, reason: `Daily token limit reached (${u.dayTokens}/${l.tpd} TPD, set in the panel)` };
+  if (l.tpd && u.dayTokens + tokens > l.tpd) return { ok: false, day: false, reason: "Not enough tokens left today for this request" };
+  if (l.rpm && u.minute.length >= l.rpm) return { ok: false, day: false, reason: "Requests-per-minute limit reached" };
+  if (l.tpm && minuteTokens + tokens > l.tpm) return { ok: false, day: false, reason: "Tokens-per-minute limit reached" };
+  return { ok: true };
+}
+
+export function countUse(c: Candidate, tokens: number, now = Date.now()): void {
+  const u = usageOf(c, now);
+  u.minute.push({ at: now, tokens });
+  u.dayRequests += 1;
+  u.dayTokens += tokens;
+}
+
+/** Corrects the estimate counted for the last call once the provider reports what it used. */
+function correctTokens(c: Candidate, estimated: number, actual: number): void {
+  const u = usage.get(c.ref);
+  if (!u || !Number.isFinite(actual) || actual <= 0) return;
+  const last = u.minute[u.minute.length - 1];
+  if (last) last.tokens = Math.max(0, last.tokens - estimated + actual);
+  u.dayTokens = Math.max(0, u.dayTokens - estimated + actual);
+}
+
+export interface KeyUsageNow {
+  minuteRequests: number;
+  minuteTokens: number;
+  dayRequests: number;
+  dayTokens: number;
+}
+
+/** A key's use this minute and today; `stored` is the database's count, used until this process has its own. */
+export function keyUsageNow(
+  id: string,
+  provider: string,
+  stored: { dayKey: string | null; dayRequests: number; dayTokens: number },
+): KeyUsageNow {
+  const u = usage.get(id);
+  if (u && isAiProviderId(provider)) {
+    const fresh = usageOf({ ref: id, provider });
+    return {
+      minuteRequests: fresh.minute.length,
+      minuteTokens: fresh.minute.reduce((n, m) => n + m.tokens, 0),
+      dayRequests: fresh.dayRequests,
+      dayTokens: fresh.dayTokens,
+    };
+  }
+  const today = stored.dayKey !== null && stored.dayKey === dayKeyFor(provider);
+  return { minuteRequests: 0, minuteTokens: 0, dayRequests: today ? stored.dayRequests : 0, dayTokens: today ? stored.dayTokens : 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -327,9 +480,17 @@ async function flushUsage(): Promise<void> {
   const entries = [...pendingUsage.entries()];
   pendingUsage.clear();
   await Promise.allSettled(
-    entries.map(([id, u]) =>
-      prisma.aiProviderKey.updateMany({ where: { id }, data: { usageCount: { increment: u.count }, lastUsedAt: u.at } }),
-    ),
+    entries.map(([id, p]) => {
+      const day = usage.get(id);
+      return prisma.aiProviderKey.updateMany({
+        where: { id },
+        data: {
+          usageCount: { increment: p.count },
+          lastUsedAt: p.at,
+          ...(day ? { dayKey: day.dayKey, dayRequests: day.dayRequests, dayTokens: day.dayTokens } : {}),
+        },
+      });
+    }),
   );
 }
 
@@ -481,12 +642,31 @@ function noKeyError(task: AiTask): Error {
 async function runWithAiKeys<T>(
   task: AiTask,
   fn: (c: Candidate) => Promise<T>,
-  preferProvider?: AiProviderId,
-): Promise<{ value: T; candidate: Candidate }> {
+  opts: { preferProvider?: AiProviderId; size?: number; maxOut?: number | null } = {},
+): Promise<{ value: T; candidate: Candidate; estimated: number }> {
   let candidates = await candidatesFor(task);
-  if (preferProvider) {
+  if (opts.preferProvider) {
+    const p = opts.preferProvider;
     // Stable: keeps priority order within each group.
-    candidates = [...candidates.filter((c) => c.provider === preferProvider), ...candidates.filter((c) => c.provider !== preferProvider)];
+    candidates = [...candidates.filter((c) => c.provider === p), ...candidates.filter((c) => c.provider !== p)];
+  }
+  const size = opts.size;
+  if (size) {
+    // Skip keys that already refused a request this big, unless that leaves none to try.
+    const fits = candidates.filter((c) => size < (tooLargeAt.get(c.ref) ?? Infinity) * 0.95);
+    if (fits.length > 0) candidates = fits;
+  }
+  const estimateFor = (c: Candidate) => (size ? estimateTokens(c.provider, size, opts.maxOut) : 0);
+  {
+    // Keys over a limit the admin entered are skipped; a used-up daily limit rests the key until tomorrow.
+    const within: Candidate[] = [];
+    for (const c of candidates) {
+      const check = checkLimits(c, estimateFor(c));
+      if (check.ok) within.push(c);
+      else if (check.day) await markLimited(c, nextDayStart(c.provider), check.reason);
+    }
+    // Our count can be wrong (the key is shared, or used elsewhere): when it blocks every key, ask anyway.
+    if (within.length > 0) candidates = within;
   }
   if (candidates.length === 0) throw noKeyError(task);
 
@@ -499,8 +679,10 @@ async function runWithAiKeys<T>(
     for (let attempt = 0; ; attempt++) {
       try {
         const value = await fn(c);
+        const estimated = estimateFor(c);
+        countUse(c, estimated);
         recordSuccess(c);
-        return { value, candidate: c };
+        return { value, candidate: c, estimated };
       } catch (err) {
         lastErr = err;
         const f = classifyAiError(err);
@@ -520,6 +702,7 @@ async function runWithAiKeys<T>(
           break;
         }
         if (f.kind === "unsupported") {
+          if (size && TOO_LARGE.test(f.reason)) tooLargeAt.set(c.ref, Math.min(size, tooLargeAt.get(c.ref) ?? Infinity));
           await recordRequestError(c, f.reason);
           break;
         }
@@ -561,11 +744,15 @@ export async function aiChat(
   params: AiChatParams,
   opts: { preferProvider?: AiProviderId } = {},
 ): Promise<OpenAI.Chat.Completions.ChatCompletion> {
-  const { value, candidate } = await runWithAiKeys(
+  const size = JSON.stringify(params.messages).length + (params.tools ? JSON.stringify(params.tools).length : 0);
+  const maxOut = params.max_completion_tokens ?? params.max_tokens ?? null;
+  const { value, candidate, estimated } = await runWithAiKeys(
     task,
     (c) => clientFor(c).chat.completions.create({ ...params, model: c.model, stream: false }),
-    opts.preferProvider,
+    { preferProvider: opts.preferProvider, size, maxOut },
   );
+  learnCharsPerToken(candidate.provider, size, value.usage?.prompt_tokens);
+  if (value.usage?.total_tokens) correctTokens(candidate, estimated, value.usage.total_tokens);
   value.model = candidate.model;
   providerOf.set(value, candidate.provider);
   return value;

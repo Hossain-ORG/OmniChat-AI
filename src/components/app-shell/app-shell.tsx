@@ -40,6 +40,7 @@ import {
   Images,
   UsersRound,
   KeyRound,
+  Calculator,
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { WhatsappIcon } from "@/components/shared/brand-icons";
@@ -139,6 +140,7 @@ const ADMIN_NAV: NavSection[] = [
       { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/admin/billing", key: "billing", icon: CreditCard, tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/admin/credits", key: "creditLog", icon: History, tint: "from-[#f59e0b] to-[#ff4f8b]" },
+      { href: "/admin/finance", key: "finance", icon: Calculator, tint: "from-[#22d3a6] to-[#9b1cff]" },
     ],
   },
   {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
 import { ADMIN_ALERTS_CHANNEL } from "@/lib/realtime-channels";
-import { Bell, BellPlus, CheckCheck, Clock, Headset, Loader2 } from "lucide-react";
+import { Bell, BellPlus, CalendarClock, CheckCheck, Clock, Headset, Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
   DropdownMenu,
@@ -57,12 +57,30 @@ interface AdminSupportItem {
   sortAt: string;
 }
 
-type AdminNotificationItem = AdminTopupItem | AdminSupportItem;
+interface AdminRenewalItem {
+  kind: "renewal";
+  id: string;
+  rawId: string;
+  href: string;
+  title: string;
+  amountBdt: number;
+  /** YYYY-MM-DD */
+  renewsAt: string;
+  daysLeft: number;
+  unread: boolean;
+  sortAt: string;
+}
+
+type AdminNotificationItem = AdminTopupItem | AdminSupportItem | AdminRenewalItem;
+
+/** Changes when a renewal moves closer (a week, tomorrow, today, overdue), so each step alerts once. */
+const renewalStep = (daysLeft: number) => (daysLeft < 0 ? "over" : daysLeft <= 1 ? String(daysLeft) : "week");
 
 interface AdminNotificationsResponse {
   pusher?: { key: string; cluster: string } | null;
   pendingTopups: number;
   pendingSupport: number;
+  pendingRenewals?: number;
   bellCount?: number;
   hasMore?: boolean;
   items: AdminNotificationItem[];
@@ -112,8 +130,28 @@ export function AdminAlertWatcher({
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
 
+  const daysText = (d: number) =>
+    d < 0 ? (bn ? "মেয়াদ শেষ" : "Overdue") : d === 0 ? (bn ? "আজ" : "Today") : d === 1 ? (bn ? "কাল" : "Tomorrow") : bn ? `${n(d)} দিন বাকি` : `${d} days left`;
+  const renewalTitle = (r: AdminRenewalItem) =>
+    r.daysLeft < 0
+      ? bn
+        ? `"${r.title}" এর রিনিউয়ের তারিখ পার হয়ে গেছে`
+        : `"${r.title}" is past its renewal date`
+      : r.daysLeft === 0
+        ? bn
+          ? `আজ "${r.title}" রিনিউ করতে হবে`
+          : `"${r.title}" renews today`
+        : r.daysLeft === 1
+          ? bn
+            ? `কাল "${r.title}" রিনিউ করতে হবে`
+            : `"${r.title}" renews tomorrow`
+          : bn
+            ? `${n(r.daysLeft)} দিন পর "${r.title}" রিনিউ করতে হবে`
+            : `"${r.title}" renews in ${r.daysLeft} days`;
+
   const [pendingCount, setPendingCount] = useState(0);
   const [supportCount, setSupportCount] = useState(0);
+  const [renewalCount, setRenewalCount] = useState(0);
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -127,6 +165,7 @@ export function AdminAlertWatcher({
   const [pusherCfg, setPusherCfg] = useState<{ key: string; cluster: string } | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const seenSupportRef = useRef<Map<string, string>>(new Map());
+  const seenRenewalRef = useRef<Map<string, string>>(new Map());
   const initializedRef = useRef(false);
 
   const enableNotifications = useCallback(async () => {
@@ -151,6 +190,7 @@ export function AdminAlertWatcher({
       if (data.pusher !== undefined) setPusherCfg(data.pusher);
       setPendingCount(data.pendingTopups);
       setSupportCount(data.pendingSupport ?? 0);
+      setRenewalCount(data.pendingRenewals ?? 0);
       setItems(data.items ?? []);
       setHasMore(Boolean(data.hasMore));
       onPendingTopupsChange?.(data.pendingTopups);
@@ -158,16 +198,39 @@ export function AdminAlertWatcher({
 
       const unreadTopups = (data.items ?? []).filter((i): i is AdminTopupItem => i.kind === "topup" && i.unread);
       const unreadSupport = (data.items ?? []).filter((i): i is AdminSupportItem => i.kind === "support" && i.unread);
+      const renewals = (data.items ?? []).filter((i): i is AdminRenewalItem => i.kind === "renewal");
 
       if (!initializedRef.current) {
         for (const a of unreadTopups) seenIdsRef.current.add(a.rawId);
         for (const s of unreadSupport) seenSupportRef.current.set(s.rawId, s.sortAt);
+        for (const r of renewals) seenRenewalRef.current.set(r.rawId, renewalStep(r.daysLeft));
         initializedRef.current = true;
         return;
       }
 
       const freshTopups = unreadTopups.filter((a) => !seenIdsRef.current.has(a.rawId));
       const freshSupport = unreadSupport.filter((s) => seenSupportRef.current.get(s.rawId) !== s.sortAt);
+      const freshRenewals = renewals.filter((r) => seenRenewalRef.current.get(r.rawId) !== renewalStep(r.daysLeft));
+
+      if (freshRenewals.length > 0) {
+        for (const r of freshRenewals) seenRenewalRef.current.set(r.rawId, renewalStep(r.daysLeft));
+        playNotificationChime();
+        const r = freshRenewals[0];
+        const title = renewalTitle(r);
+        const desc = `${localDigits(r.renewsAt.split("-").reverse().join("/"), lang)} · ${money(r.amountBdt)}`;
+        toast.warning(title, {
+          description: desc,
+          action: { label: bn ? "হিসাব দেখুন" : "Open", onClick: () => router.push(r.href) },
+        });
+        if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+          const notif = new Notification(title, { body: desc, tag: `admin-renewal-${r.rawId}` });
+          notif.onclick = () => {
+            window.focus();
+            router.push(r.href);
+            notif.close();
+          };
+        }
+      }
 
       if (freshTopups.length > 0 || freshSupport.length > 0) {
         for (const a of freshTopups) seenIdsRef.current.add(a.rawId);
@@ -225,7 +288,7 @@ export function AdminAlertWatcher({
     } finally {
       setInitialLoading(false);
     }
-  }, [bn, onPendingSupportChange, onPendingTopupsChange, router]);
+  }, [bn, lang, onPendingSupportChange, onPendingTopupsChange, router]);
 
   useEffect(() => {
     void poll();
@@ -264,6 +327,10 @@ export function AdminAlertWatcher({
           };
         }
       },
+      // A renewal is 7 days or 1 day away (src/lib/finance.ts); the poll shows the alert.
+      renewal: () => {
+        void poll();
+      },
       "pusher:subscription_error": startFallback,
     });
     // Socket down → poll every 30s; back up → catch up once and stop polling.
@@ -283,7 +350,7 @@ export function AdminAlertWatcher({
     };
   }, [pusherCfg, poll, bn, router]);
 
-  const totalBell = pendingCount + supportCount;
+  const totalBell = pendingCount + supportCount + renewalCount;
 
   return (
     <>
@@ -363,7 +430,7 @@ export function AdminAlertWatcher({
                 if (!hasMore || loadingMore) return;
                 if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
                   setLoadingMore(true);
-                  void fetch(`/api/admin/notifications?offset=${items.length}&limit=8`, { cache: "no-store" })
+                  void fetch(`/api/admin/notifications?offset=${items.filter((i) => i.kind !== "renewal").length}&limit=8`, { cache: "no-store" })
                     .then((r) => (r.ok ? (r.json() as Promise<AdminNotificationsResponse>) : null))
                     .then((data) => {
                       if (!data) return;
@@ -379,7 +446,24 @@ export function AdminAlertWatcher({
               }}
             >
               {items.map((item) =>
-                item.kind === "support" ? (
+                item.kind === "renewal" ? (
+                  <DropdownMenuItem key={item.id} asChild className="cursor-pointer rounded-lg bg-white/[0.03] p-2.5">
+                    <Link href={item.href} className="flex flex-col items-start gap-1">
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-white">
+                          <CalendarClock className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                          <span className="truncate">{item.title}</span>
+                        </span>
+                        <Badge variant={item.daysLeft <= 1 ? "destructive" : "warning"} className="shrink-0 text-[10px]">
+                          {daysText(item.daysLeft)}
+                        </Badge>
+                      </div>
+                      <p className="w-full truncate text-[11px] text-slate-400">
+                        {bn ? "রিনিউ" : "Renews"} {localDigits(item.renewsAt.split("-").reverse().join("/"), lang)} · {money(item.amountBdt)}
+                      </p>
+                    </Link>
+                  </DropdownMenuItem>
+                ) : item.kind === "support" ? (
                   <DropdownMenuItem
                     key={item.id}
                     asChild

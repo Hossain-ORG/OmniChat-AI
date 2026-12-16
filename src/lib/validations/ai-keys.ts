@@ -4,6 +4,16 @@ import { AI_KEY_PURPOSES, AI_PROVIDER_IDS, providerNeedsModel } from "@/lib/ai-p
 
 export function makeAiKeySchema(lang: Lang = "en") {
   const bn = lang === "bn";
+  // Optional whole number; an empty box (NaN from NumberInput) means "not set".
+  const limit = z.preprocess(
+    (v) => (v === "" || v === undefined || v === null || (typeof v === "number" && Number.isNaN(v)) ? null : v),
+    z
+      .number({ invalid_type_error: bn ? "সংখ্যা দিন" : "Enter a number" })
+      .int(bn ? "পূর্ণ সংখ্যা দিন" : "Must be a whole number")
+      .min(1, bn ? "কমপক্ষে ১" : "At least 1")
+      .max(1_000_000_000, bn ? "অনেক বড় সংখ্যা" : "Too large")
+      .nullable(),
+  );
   return z
     .object({
       id: z.string().optional(),
@@ -42,6 +52,10 @@ export function makeAiKeySchema(lang: Lang = "en") {
           message: bn ? "সঠিক API key দিন" : "Enter a valid API key",
         }),
       enabled: z.boolean(),
+      rpmLimit: limit,
+      rpdLimit: limit,
+      tpmLimit: limit,
+      tpdLimit: limit,
     })
     .superRefine((v, ctx) => {
       if (!v.id && !v.apiKey) {
@@ -57,4 +71,4 @@ export function makeAiKeySchema(lang: Lang = "en") {
 }
 
 export const aiKeySchema = makeAiKeySchema("en");
-export type AiKeyInput = z.infer<typeof aiKeySchema>;
+export type AiKeyInput = z.input<typeof aiKeySchema>;

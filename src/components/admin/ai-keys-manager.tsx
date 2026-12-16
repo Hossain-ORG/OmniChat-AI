@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -38,7 +38,7 @@ import {
   testAiKeyAction,
   toggleAiKeyAction,
 } from "@/server/actions/ai-keys";
-import type { EnvBackupInfo } from "@/lib/ai-keys";
+import type { EnvBackupInfo, KeyLimits, KeyUsageNow } from "@/lib/ai-keys";
 import type { ActionResult } from "@/lib/action-result";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,8 @@ export interface AdminAiKeyItem {
   lastUsedAt: string | null;
   usageCount: number;
   createdAt: string;
+  limits: KeyLimits;
+  now: KeyUsageNow;
 }
 
 type Status = AdminAiKeyItem["status"];
@@ -82,6 +84,56 @@ function purposeLabel(p: AiKeyPurposeId, bn: boolean): string {
   if (p === "TEXT") return bn ? "শুধু টেক্সট" : "Text only";
   if (p === "MEDIA") return bn ? "শুধু মিডিয়া (ছবি ও ভয়েস)" : "Media only (photo & voice)";
   return bn ? "সব কাজ" : "Everything";
+}
+
+/** 12,500 → "12.5K", for token counts. */
+function compact(v: number, lang: Lang): string {
+  const text = v >= 1_000_000 ? `${+(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : String(v);
+  return localDigits(text, lang);
+}
+
+/** Today's use is at 80% or more of a daily limit. */
+function limitNear(k: AdminAiKeyItem): boolean {
+  return Boolean(
+    (k.limits.rpd && k.now.dayRequests >= k.limits.rpd * 0.8) || (k.limits.tpd && k.now.dayTokens >= k.limits.tpd * 0.8),
+  );
+}
+
+function LimitLine({ label, used, limit, lang }: { label: string; used: number; limit: number | null; lang: Lang }) {
+  if (!limit) return null;
+  return (
+    <p className="flex items-center gap-2 tabular-nums">
+      <span className="w-9 font-mono text-[11px] text-muted-foreground">{label}</span>
+      <span className={used >= limit * 0.8 ? "text-amber-200" : undefined}>
+        {compact(used, lang)} / {compact(limit, lang)}
+      </span>
+    </p>
+  );
+}
+
+/** A plain-language line for the provider errors an admin is likely to see. */
+function explainError(text: string, bn: boolean): string | null {
+  if (/too large|tokens per minute|TPM|context[_ ]length|maximum context/i.test(text)) {
+    return bn
+      ? "এই key একবারে এত বড় রিকোয়েস্ট নিতে পারে না (প্ল্যানের টোকেন লিমিট)। চ্যাট রিপ্লাইয়ে পেজের নির্দেশনা, ক্যাটালগ আর আগের মেসেজ সব যায়, তাই ছোট মেসেজেও রিকোয়েস্ট বড় হয়। এমন রিকোয়েস্ট অটো অন্য key তে যায়; ছোট কাজে (যেমন কমেন্ট বাছাই) এই key চলে।"
+      : "This key cannot take a request this big (its plan's token limit). A chat reply carries the page's instructions, catalog and recent messages, so even a short message makes a big request. Such requests go to another key automatically; this key still handles small jobs such as comment checks.";
+  }
+  if (/PerDay|per[\s_-]?day|daily/i.test(text) && /429|RESOURCE_EXHAUSTED|rate limit/i.test(text)) {
+    return bn ? "আজকের লিমিট শেষ হয়েছিল। রিসেটের পর key নিজে থেকেই আবার চালু হয়।" : "The daily limit ran out. The key comes back by itself after the reset.";
+  }
+  if (/429|RESOURCE_EXHAUSTED|rate limit/i.test(text)) {
+    return bn ? "অল্প সময়ের লিমিট শেষ হয়েছিল। কিছুক্ষণ পর key নিজে থেকেই আবার চালু হয়।" : "A short-term limit ran out. The key comes back by itself shortly.";
+  }
+  if (/API key not valid|API_KEY_INVALID|invalid[\s_-]?api[\s_-]?key|Incorrect API key|401|403|PERMISSION_DENIED/i.test(text)) {
+    return bn ? "প্রোভাইডার key টি নিচ্ছে না: key ভুল, ডিলিট করা, বা অ্যাকাউন্ট বন্ধ। নতুন key দিয়ে এডিট করুন।" : "The provider rejects this key: wrong, deleted, or the account is blocked. Edit it with a new key.";
+  }
+  if (/not found|404/i.test(text)) {
+    return bn ? "মডেলের নাম বা URL ভুল। এডিট করে লিস্ট থেকে মডেল বেছে নিন।" : "The model name or URL is wrong. Edit the key and pick a model from the list.";
+  }
+  if (/insufficient|billing|402|credit balance/i.test(text)) {
+    return bn ? "অ্যাকাউন্টে ব্যালেন্স বা ক্রেডিট নেই। রিচার্জ করে \"আবার চালু করুন\" চাপুন।" : "The account is out of balance. Top up, then press Reset.";
+  }
+  return null;
 }
 
 function purposeShort(p: AiKeyPurposeId, bn: boolean): string {
@@ -227,7 +279,11 @@ export function AiKeysManager({
   const [confirmDelete, setConfirmDelete] = useState<AdminAiKeyItem | null>(null);
   // Looked up by id so the details follow the list after a refresh (test, reset...).
   const [viewingId, setViewingId] = useState<string | null>(null);
-  const viewing = keys.find((k) => k.id === viewingId) ?? null;
+  const viewingNow = keys.find((k) => k.id === viewingId) ?? null;
+  // Keep showing the last key while the window animates closed, so it never loses its title.
+  const lastViewing = useRef<AdminAiKeyItem | null>(null);
+  if (viewingNow) lastViewing.current = viewingNow;
+  const viewing = viewingNow ?? lastViewing.current;
   const [envOpen, setEnvOpen] = useState(false);
   const [confirmToggle, setConfirmToggle] = useState<{ key: AdminAiKeyItem; enabled: boolean } | null>(null);
   const modelOf = (k: AdminAiKeyItem) =>
@@ -241,6 +297,8 @@ export function AiKeysManager({
   const provider = form.watch("provider");
   const purpose = form.watch("purpose");
   const apiKeyValue = form.watch("apiKey");
+  // Open the limits section when editing a key that has some.
+  const hasLimitValues = Boolean(editing && (editing.limits.rpm || editing.limits.rpd || editing.limits.tpm || editing.limits.tpd));
   const baseUrlValue = form.watch("baseUrl");
   const providerInfo = AI_PROVIDERS[provider] ?? AI_PROVIDERS.gemini;
 
@@ -256,6 +314,10 @@ export function AiKeysManager({
       priority: nextPriority,
       apiKey: "",
       enabled: true,
+      rpmLimit: Number.NaN,
+      rpdLimit: Number.NaN,
+      tpmLimit: Number.NaN,
+      tpdLimit: Number.NaN,
     };
   }
 
@@ -278,6 +340,10 @@ export function AiKeysManager({
       priority: k.priority,
       apiKey: "",
       enabled: k.enabled,
+      rpmLimit: k.limits.rpm ?? Number.NaN,
+      rpdLimit: k.limits.rpd ?? Number.NaN,
+      tpmLimit: k.limits.tpm ?? Number.NaN,
+      tpdLimit: k.limits.tpd ?? Number.NaN,
     });
     setOpen(true);
   }
@@ -411,7 +477,14 @@ export function AiKeysManager({
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={k.status} enabled={k.enabled} bn={bn} />
+                      <div className="flex items-center gap-1.5">
+                        <StatusBadge status={k.status} enabled={k.enabled} bn={bn} />
+                        {k.enabled && k.status === "ACTIVE" && k.lastError && (
+                          <span title={explainError(k.lastError, bn) ?? k.lastError}>
+                            <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
+                          </span>
+                        )}
+                      </div>
                       {k.enabled && k.status === "LIMITED" && k.limitedUntil && (
                         <p className="mt-1 whitespace-nowrap text-[11px] text-amber-200">
                           {bn ? "চালু হবে " : "back "}
@@ -419,7 +492,17 @@ export function AiKeysManager({
                         </p>
                       )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{n(k.usageCount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {n(k.usageCount)}
+                      {Boolean(k.limits.rpd || k.limits.tpd) && (
+                        <p className={`whitespace-nowrap text-[11px] ${limitNear(k) ? "text-amber-200" : "text-muted-foreground"}`}>
+                          {bn ? "আজ " : "today "}
+                          {k.limits.rpd
+                            ? `${n(k.now.dayRequests)}/${n(k.limits.rpd)}`
+                            : `${compact(k.now.dayTokens, lang)}/${compact(k.limits.tpd ?? 0, lang)} tok`}
+                        </p>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Switch
                         checked={k.enabled}
@@ -541,7 +624,7 @@ export function AiKeysManager({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={viewing !== null} onOpenChange={(o) => !o && setViewingId(null)}>
+      <Dialog open={viewingNow !== null} onOpenChange={(o) => !o && setViewingId(null)}>
         <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0">
           {viewing && (
             <>
@@ -574,6 +657,23 @@ export function AiKeysManager({
                     value={`${n(viewing.usageCount)} ${bn ? "বার" : "times"}`}
                   />
                   <DetailRow label={bn ? "শেষ ব্যবহার" : "Last used"} value={fmt(viewing.lastUsedAt)} />
+                  <DetailRow
+                    label={bn ? "লিমিট" : "Limits"}
+                    value={
+                      viewing.limits.rpm || viewing.limits.rpd || viewing.limits.tpm || viewing.limits.tpd ? (
+                        <div className="space-y-0.5 text-xs">
+                          <LimitLine label="RPM" used={viewing.now.minuteRequests} limit={viewing.limits.rpm} lang={lang} />
+                          <LimitLine label="RPD" used={viewing.now.dayRequests} limit={viewing.limits.rpd} lang={lang} />
+                          <LimitLine label="TPM" used={viewing.now.minuteTokens} limit={viewing.limits.tpm} lang={lang} />
+                          <LimitLine label="TPD" used={viewing.now.dayTokens} limit={viewing.limits.tpd} lang={lang} />
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {bn ? "দেওয়া নেই: error দেখে বুঝে নেয়" : "Not set: learnt from errors"}
+                        </span>
+                      )
+                    }
+                  />
                   {viewing.status === "LIMITED" && viewing.limitedUntil && (
                     <DetailRow label={bn ? "আবার চালু হবে" : "Back at"} value={<span className="text-amber-200">{fmt(viewing.limitedUntil)}</span>} />
                   )}
@@ -581,11 +681,25 @@ export function AiKeysManager({
                 </dl>
 
                 {viewing.lastError && (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <p className="text-xs font-medium text-muted-foreground">
-                      {bn ? "শেষ error" : "Last error"} · {fmt(viewing.lastErrorAt)}
+                      {viewing.status === "ACTIVE" ? (bn ? "শেষ সমস্যা" : "Last problem") : bn ? "শেষ error" : "Last error"} ·{" "}
+                      {fmt(viewing.lastErrorAt)}
                     </p>
-                    <p className="whitespace-pre-wrap break-words rounded-lg bg-rose-500/[0.06] px-3 py-2 font-mono text-[11px] text-rose-200">
+                    {explainError(viewing.lastError, bn) && (
+                      <p
+                        className={`rounded-lg border px-3 py-2 text-xs ${
+                          viewing.status === "ACTIVE" ? "border-amber-400/20 bg-amber-400/[0.06] text-amber-100" : "border-rose-500/20 bg-rose-500/[0.06] text-rose-100"
+                        }`}
+                      >
+                        {explainError(viewing.lastError, bn)}
+                      </p>
+                    )}
+                    <p
+                      className={`whitespace-pre-wrap break-words rounded-lg px-3 py-2 font-mono text-[11px] ${
+                        viewing.status === "ACTIVE" ? "bg-white/[0.03] text-slate-400" : "bg-rose-500/[0.06] text-rose-200"
+                      }`}
+                    >
                       {viewing.lastError}
                     </p>
                   </div>
@@ -841,6 +955,57 @@ export function AiKeysManager({
                     </FormItem>
                   )}
                 />
+
+                <details
+                  className="group rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5"
+                  open={hasLimitValues || undefined}
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-slate-200">
+                    <span>
+                      {bn ? "লিমিট" : "Limits"} <span className="font-normal text-muted-foreground">{bn ? "(ঐচ্ছিক)" : "(optional)"}</span>
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                  </summary>
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {bn
+                      ? "প্রোভাইডারের Limits পেজে যা দেখায় তা দিন (Groq: Settings → Limits, Gemini: AI Studio → Rate limits)। দিলে লিমিট পার হওয়ার আগেই পরের key তে যাবে। খালি রাখলে লিমিটের error এলে তখন বুঝে নেবে।"
+                      : "Copy them from the provider's limits page (Groq: Settings → Limits; Gemini: AI Studio → Rate limits). Set, the next key takes over before a limit is hit; empty, limits are learnt from the provider's errors."}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    {(
+                      [
+                        ["rpmLimit", "RPM", bn ? "মিনিটে রিকোয়েস্ট" : "Requests / minute"],
+                        ["rpdLimit", "RPD", bn ? "দিনে রিকোয়েস্ট" : "Requests / day"],
+                        ["tpmLimit", "TPM", bn ? "মিনিটে টোকেন" : "Tokens / minute"],
+                        ["tpdLimit", "TPD", bn ? "দিনে টোকেন" : "Tokens / day"],
+                      ] as const
+                    ).map(([name, short, label]) => (
+                      <FormField
+                        key={name}
+                        control={form.control}
+                        name={name}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className="text-xs">
+                              {short} <span className="font-normal text-muted-foreground">· {label}</span>
+                            </FormLabel>
+                            <FormControl>
+                              <NumberInput
+                                placeholder={bn ? "খালি" : "empty"}
+                                name={field.name}
+                                ref={field.ref}
+                                onBlur={field.onBlur}
+                                value={typeof field.value === "number" ? field.value : Number.NaN}
+                                onChange={field.onChange}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    ))}
+                  </div>
+                </details>
 
                 <FormField
                   control={form.control}

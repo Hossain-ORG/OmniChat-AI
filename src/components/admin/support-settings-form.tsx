@@ -177,25 +177,6 @@ export function SupportSettingsForm({
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="aiBudgetUsd"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{bn ? "Gemini / OpenAI মোট ক্রেডিট (USD)" : "Gemini / OpenAI total credit (USD)"}</FormLabel>
-                    <FormControl>
-                      <Input type="number" step="0.01" min="0" placeholder={bn ? "যেমন: 300 বা 10" : "e.g. 300 or 10"} {...field} />
-                    </FormControl>
-                    <FormDescription>
-                      {bn
-                        ? "আপনার Gemini/OpenAI অ্যাকাউন্টের মোট ক্রেডিট ($) দিলে ওভারভিউতে বাকি ব্যালেন্স দেখাবে।"
-                        : "Set your Gemini/OpenAI credit balance ($) to track remaining budget on the overview."}
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
             <FormField
               control={form.control}
               name="supportAiPrompt"

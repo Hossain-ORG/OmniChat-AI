@@ -1,15 +1,19 @@
 import Link from "next/link";
 import {
+  ArrowDownCircle,
   ArrowRight,
+  ArrowUpCircle,
   Bot,
   Building2,
+  Calculator,
+  CalendarClock,
   Clock,
   Cloud,
   Database,
   ExternalLink,
   Headset,
+  PiggyBank,
   ReceiptText,
-  Wallet,
 } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -17,6 +21,9 @@ import { dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
 import { getLang } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { getSystemHealthSnapshot } from "@/lib/system-health";
+import { financeTotals, maybeRunRenewalReminders, monthlyFinance, upcomingRenewals } from "@/lib/finance";
+import { daysLeftText, daysLeftVariant, periodRange, showDay } from "@/lib/finance-shared";
+import { MonthlyFinanceChart } from "@/components/admin/finance-charts";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
@@ -36,7 +43,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export default async function AdminOverviewPage() {
   await requireSuperAdmin();
+  maybeRunRenewalReminders();
   const since24h = new Date(Date.now() - DAY);
+  const thisMonth = periodRange("month");
 
   const [
     workspaces,
@@ -48,7 +57,12 @@ export default async function AdminOverviewPage() {
     failures24h,
     pendingTopupsCount,
     pendingTopups,
-    approvedTopupStats,
+    monthTotals,
+    lastMonthTotals,
+    allTotals,
+    monthly,
+    renewals,
+    newWorkspacesMonth,
     pendingSupportCount,
     pendingSupportThreads,
     lowCreditWorkspaces,
@@ -80,11 +94,12 @@ export default async function AdminOverviewPage() {
         workspace: { select: { name: true } },
       },
     }),
-    prisma.creditTopupRequest.aggregate({
-      where: { status: "APPROVED" },
-      _sum: { amountBdt: true, credits: true },
-      _count: true,
-    }),
+    financeTotals(thisMonth),
+    financeTotals(periodRange("last_month")),
+    financeTotals({}),
+    monthlyFinance(6),
+    upcomingRenewals({ take: 5 }),
+    prisma.workspace.count({ where: { createdAt: thisMonth } }),
     prisma.supportThread.count({ where: { unreadByAdmin: { gt: 0 } } }),
     prisma.supportThread.findMany({
       where: { needsAdmin: true },
@@ -118,6 +133,15 @@ export default async function AdminOverviewPage() {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
+  // "12% more than last month", or nothing to compare with.
+  const change = (now: number, before: number) => {
+    if (before === 0) return now === 0 ? (bn ? "গত মাসেও শূন্য" : "Zero last month too") : bn ? "গত মাসে কিছু ছিল না" : "Nothing last month";
+    const pct = Math.round(((now - before) / before) * 100);
+    if (pct === 0) return bn ? `গত মাসের সমান (${money(before)})` : `Same as last month (${money(before)})`;
+    return bn
+      ? `গত মাসের চেয়ে ${n(Math.abs(pct))}% ${pct > 0 ? "বেশি" : "কম"} (${money(before)})`
+      : `${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than last month (${money(before)})`;
+  };
   const fmtMb = (bytes: number) => localDigits((bytes / (1024 * 1024)).toFixed(1), lang);
 
   return (
@@ -128,8 +152,8 @@ export default async function AdminOverviewPage() {
         title={bn ? "প্ল্যাটফর্ম ওভারভিউ" : "Platform overview"}
         description={
           bn
-            ? "টপ-আপ আয়, সাপোর্ট হ্যান্ডওভার, AI কার্যক্রম এবং সিস্টেম হেলথ এক নজরে।"
-            : "Top-up revenue, support handovers, AI activity, and system health at a glance."
+            ? "আয়-খরচ, রিনিউ, সাপোর্ট, AI কার্যক্রম এবং সিস্টেম হেলথ এক নজরে।"
+            : "Money in and out, renewals, support, AI activity and system health at a glance."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -149,6 +173,12 @@ export default async function AdminOverviewPage() {
                 </Link>
               </Button>
             )}
+            <Button asChild variant="outline">
+              <Link href="/admin/finance">
+                <Calculator className="h-4 w-4" />
+                {bn ? "হিসাব" : "Finance"}
+              </Link>
+            </Button>
             <Button asChild>
               <Link href="/admin/workspaces">
                 {bn ? "ওয়ার্কস্পেস ম্যানেজ করুন" : "Manage workspaces"} <ArrowRight />
@@ -158,35 +188,141 @@ export default async function AdminOverviewPage() {
         }
       />
 
-      {/* 1. Core Business KPIs */}
+      {/* 1. Money: this month, against last month, and since the start */}
       <StatGrid cols={4}>
         <StatCard
-          label={bn ? "মোট টপ-আপ আয়" : "Top-up revenue"}
-          value={money(approvedTopupStats._sum.amountBdt ?? 0)}
-          hint={
-            bn
-              ? `${n(approvedTopupStats._count)}টি অ্যাপ্রুভড · ${n(pendingTopupsCount)}টি পেন্ডিং`
-              : `${n(approvedTopupStats._count)} approved · ${n(pendingTopupsCount)} pending`
-          }
-          icon={<Wallet />}
+          label={bn ? "এই মাসের আয়" : "Income this month"}
+          value={money(monthTotals.income)}
+          hint={change(monthTotals.income, lastMonthTotals.income)}
+          icon={<ArrowDownCircle />}
           tone="emerald"
         />
         <StatCard
-          label={bn ? "ওয়ার্কস্পেস / মার্চেন্ট" : "Workspaces / merchants"}
+          label={bn ? "এই মাসের খরচ" : "Spending this month"}
+          value={money(monthTotals.expense)}
+          hint={change(monthTotals.expense, lastMonthTotals.expense)}
+          icon={<ArrowUpCircle />}
+          tone="rose"
+        />
+        <StatCard
+          label={monthTotals.profit >= 0 ? (bn ? "এই মাসের লাভ" : "Profit this month") : bn ? "এই মাসের লোকসান" : "Loss this month"}
+          value={money(Math.abs(monthTotals.profit))}
+          hint={
+            monthTotals.income > 0
+              ? bn
+                ? `প্রতি ১০০ টাকা আয়ে ${money(Math.round((monthTotals.expense / monthTotals.income) * 100))} খরচ`
+                : `${money(Math.round((monthTotals.expense / monthTotals.income) * 100))} spent per ৳100 earned`
+              : bn
+                ? "এই মাসে এখনো আয় নেই"
+                : "No income yet this month"
+          }
+          icon={<PiggyBank />}
+          tone={monthTotals.profit >= 0 ? "brand" : "amber"}
+        />
+        <StatCard
+          label={allTotals.profit >= 0 ? (bn ? "শুরু থেকে মোট লাভ" : "Total profit to date") : bn ? "শুরু থেকে মোট লোকসান" : "Total loss to date"}
+          value={money(Math.abs(allTotals.profit))}
+          hint={bn ? `আয় ${money(allTotals.income)} · খরচ ${money(allTotals.expense)}` : `In ${money(allTotals.income)} · out ${money(allTotals.expense)}`}
+          icon={<Calculator />}
+          tone="violet"
+        />
+      </StatGrid>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+            <div>
+              <CardTitle>{bn ? "আয় বনাম খরচ" : "Income vs spending"}</CardTitle>
+              <CardDescription>{bn ? "শেষ ৬ মাস · আয় মানে টপ-আপ + অন্যান্য আয়" : "Last 6 months · top-ups plus other income"}</CardDescription>
+            </div>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/finance">
+                {bn ? "পুরো হিসাব" : "Full finance"} <ArrowRight />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <MonthlyFinanceChart
+              lang={lang}
+              height={190}
+              months={monthly.months}
+              income={monthly.months.map((_, i) => monthly.topups[i] + monthly.otherIncome[i])}
+              expense={monthly.expense}
+            />
+          </CardContent>
+        </Card>
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarClock className="h-4 w-4 text-sky-400" />
+              {bn ? "সামনের রিনিউ" : "Upcoming renewals"}
+            </CardTitle>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/finance">
+                {bn ? "সব" : "All"} <ArrowRight />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {renewals.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-xs text-muted-foreground">
+                {bn ? "কোনো রিনিউ বাকি নেই।" : "Nothing to renew."}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {renewals.map((r) => (
+                  <Link
+                    key={r.id}
+                    href="/admin/finance"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 transition-colors hover:bg-white/[0.05]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-white">{r.title}</p>
+                      <p className="text-[11px] tabular-nums text-slate-400">
+                        {showDay(r.renewsAt, lang)} · {money(r.amountBdt)}
+                      </p>
+                    </div>
+                    <Badge variant={daysLeftVariant(r.daysLeft)} className="shrink-0 text-[10px]">
+                      {daysLeftText(r.daysLeft, bn, n)}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 2. Platform KPIs */}
+      <StatGrid cols={4}>
+        <StatCard
+          label={bn ? "ওয়ার্কস্পেস / মার্চেন্ট" : "Workspaces / merchants"}
           value={n(workspaces)}
           hint={
             bn
-              ? `${n(suspended)} সাসপেন্ডেড · ${n(lowCreditWorkspaces.length)} কম ক্রেডিট`
-              : `${n(suspended)} suspended · ${n(lowCreditWorkspaces.length)} low credit`
+              ? `এই মাসে নতুন ${n(newWorkspacesMonth)} · ${n(suspended)} সাসপেন্ডেড`
+              : `${n(newWorkspacesMonth)} new this month · ${n(suspended)} suspended`
           }
           icon={<Building2 />}
+          tone="sky"
         />
         <StatCard
-          label={bn ? "AI মেসেজ পাঠানো হয়েছে" : "AI messages sent"}
+          label={bn ? "টপ-আপ (এই মাসে)" : "Top-ups this month"}
+          value={money(monthTotals.topups)}
+          hint={
+            bn
+              ? `${n(monthTotals.topupCount)}টি অ্যাপ্রুভড · ${n(pendingTopupsCount)}টি পেন্ডিং`
+              : `${n(monthTotals.topupCount)} approved · ${n(pendingTopupsCount)} pending`
+          }
+          icon={<Clock />}
+          tone="emerald"
+        />
+        <StatCard
+          label={bn ? "AI মেসেজ পাঠানো হয়েছে" : "AI messages sent"}
           value={n(aiMessages)}
           hint={
             bn
-              ? `গত ২৪ ঘণ্টায় ${n(aiMessages24h)}টি · এরর ${n(failures24h)}`
+              ? `গত ২৪ ঘণ্টায় ${n(aiMessages24h)}টি · এরর ${n(failures24h)}`
               : `${n(aiMessages24h)} in last 24h · ${n(failures24h)} errors`
           }
           icon={<Bot />}
@@ -197,7 +333,7 @@ export default async function AdminOverviewPage() {
           value={n(orders)}
           hint={
             bn
-              ? `কনফার্মড বিক্রয় ${money(orderValue._sum.total ?? 0)}`
+              ? `কনফার্মড বিক্রয় ${money(orderValue._sum.total ?? 0)}`
               : `Confirmed GMV ${money(orderValue._sum.total ?? 0)}`
           }
           icon={<ReceiptText />}
@@ -422,7 +558,7 @@ export default async function AdminOverviewPage() {
             <CardTitle className="flex items-center justify-between text-base">
               <span className="flex items-center gap-2">
                 <Bot className="h-4 w-4 text-emerald-400" />
-                {bn ? "AI ক্রেডিট ব্যালেন্স" : "AI credit balance"}
+                {bn ? "AI অবস্থা" : "AI status"}
               </span>
               <Badge variant={systemHealth.ai.configured ? "success" : "destructive"}>
                 {systemHealth.ai.provider === "gemini" ? "Gemini" : "OpenAI"}
@@ -430,44 +566,13 @@ export default async function AdminOverviewPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {systemHealth.ai.budgetUsd !== null && systemHealth.ai.remainingUsd !== null ? (
-              <>
-                <div className="flex items-baseline justify-between text-sm">
-                  <span className="text-xl font-bold text-white tabular-nums">
-                    ${localDigits(systemHealth.ai.remainingUsd.toFixed(2), lang)}
-                  </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {bn ? "বাকি" : "left"} / ${localDigits(systemHealth.ai.budgetUsd.toFixed(2), lang)}
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
-                    style={{ width: `${Math.min(100, Math.max(2, systemHealth.ai.usedPercent ?? 0))}%` }}
-                  />
-                </div>
-                <p className="text-xs text-slate-400">
-                  {bn
-                    ? `আনুমানিক খরচ: $${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}`
-                    : `Est. spent: $${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}`}
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="flex items-baseline justify-between text-sm">
-                  <span className="text-xl font-bold text-white tabular-nums">
-                    ${localDigits(systemHealth.ai.estimatedSpentUsd.toFixed(3), lang)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{bn ? "আনুমানিক খরচ" : "Est. spent"}</span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  {bn ? "বাকি ক্রেডিট ট্র্যাক করতে সেটিংস থেকে মোট বাজেট ($) দিন।" : "Set your total AI credit ($) in Settings to track remaining balance."}{" "}
-                  <Link href="/admin/settings" className="text-[#7db4ff] hover:underline">
-                    {bn ? "বাজেট সেট করুন" : "Set budget"}
-                  </Link>
-                </p>
-              </>
-            )}
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-xl font-bold text-white tabular-nums">{localDigits(formatNumber(systemHealth.ai.replies24h), lang)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {bn ? "AI রিপ্লাই, ২৪ ঘণ্টায়" : "AI replies, 24h"} · {localDigits(formatNumber(systemHealth.ai.replies30d), lang)}{" "}
+                {bn ? "৩০ দিনে" : "in 30 days"}
+              </span>
+            </div>
             <Link
               href="/admin/ai-keys"
               className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 text-[11px] transition hover:bg-white/[0.05]"

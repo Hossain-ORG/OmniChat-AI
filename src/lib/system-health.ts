@@ -30,10 +30,6 @@ export interface AiProviderHealth {
   configured: boolean;
   replies24h: number;
   replies30d: number;
-  budgetUsd: number | null;
-  estimatedSpentUsd: number;
-  remainingUsd: number | null;
-  usedPercent: number | null;
   billingUrl: string;
   /** Keys added in Super Admin → AI keys. */
   keys: AiKeyPoolSummary;
@@ -116,13 +112,11 @@ export async function getSystemHealthSnapshot(): Promise<SystemHealthSnapshot> {
   const since24h = new Date(now - 24 * 60 * 60 * 1000);
   const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000);
 
-  const [database, cloudinary, replies24h, replies30d, usageSum, billingSetting, keys] = await Promise.all([
+  const [database, cloudinary, replies24h, replies30d, keys] = await Promise.all([
     fetchDatabaseHealth(),
     fetchCloudinaryHealth(),
     prisma.message.count({ where: { role: "AI", createdAt: { gte: since24h } } }),
     prisma.message.count({ where: { role: "AI", createdAt: { gte: since30d } } }),
-    prisma.creditTransaction.aggregate({ where: { type: "USAGE" }, _sum: { amount: true } }),
-    prisma.platformBillingSetting.findUnique({ where: { id: "default" }, select: { aiBudgetUsd: true } }),
     getAiKeyPoolSummary(),
   ]);
 
@@ -134,14 +128,6 @@ export async function getSystemHealthSnapshot(): Promise<SystemHealthSnapshot> {
       ? "https://aistudio.google.com/usage"
       : "https://platform.openai.com/settings/organization/billing/overview";
 
-  const totalCreditsUsed = Math.abs(usageSum._sum.amount ?? 0);
-  // Approx $0.0005 per credit unit across text/image/voice calls
-  const estimatedSpentUsd = Math.round(totalCreditsUsed * 0.0005 * 1000) / 1000;
-  const budgetUsd = billingSetting?.aiBudgetUsd ?? null;
-  const remainingUsd = budgetUsd !== null ? Math.max(0, Math.round((budgetUsd - estimatedSpentUsd) * 100) / 100) : null;
-  const usedPercent =
-    budgetUsd !== null && budgetUsd > 0 ? Math.min(100, Math.round((estimatedSpentUsd / budgetUsd) * 1000) / 10) : null;
-
   return {
     database,
     cloudinary,
@@ -151,10 +137,6 @@ export async function getSystemHealthSnapshot(): Promise<SystemHealthSnapshot> {
       configured,
       replies24h,
       replies30d,
-      budgetUsd,
-      estimatedSpentUsd,
-      remainingUsd,
-      usedPercent,
       billingUrl,
       keys,
     },

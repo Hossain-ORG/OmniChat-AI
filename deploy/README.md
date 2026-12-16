@@ -61,6 +61,14 @@ pm2 logs aialap        # log দেখতে, বের হতে Ctrl+C
 30 3 * * * curl -fsS -X POST -H "Authorization: Bearer CRON_SECRET" http://127.0.0.1:3000/api/cron/purge-accounts > /dev/null
 ```
 
+## ৩.২ ঘণ্টায় একবার: রিনিউয়ের রিমাইন্ডার
+
+"হিসাব" পেজে যে খরচের রিনিউয়ের তারিখ দেওয়া আছে, তার ৭ দিন আগে আর ১ দিন আগে অ্যাডমিন বেলে নোটিফিকেশন যায়। অ্যাডমিন প্যানেল খোলা থাকলে এটা নিজেই চলে, তবে প্যানেল বন্ধ থাকলেও সময়মতো পাঠাতে `crontab -e` দিয়ে এই লাইনটাও যোগ করুন:
+
+```bash
+5 * * * * curl -fsS -X POST -H "Authorization: Bearer CRON_SECRET" http://127.0.0.1:3000/api/cron/finance-reminders > /dev/null
+```
+
 ## পরে code আপডেট করা
 
 Local-এ commit করে push করুন, তারপর server-এ:

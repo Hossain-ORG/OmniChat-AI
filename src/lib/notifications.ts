@@ -138,6 +138,14 @@ export async function sendAdminAlertNotification(input: { type: "topup" | "suppo
 }
 
 /** A key in the AI key pool hit its limit or was rejected (src/lib/ai-keys.ts); shown as a toast to the Super Admin. */
+/** A paid item (domain, hosting...) is due for renewal soon (src/lib/finance.ts). */
+export async function sendAdminRenewalAlert(input: { titleBn: string; titleEn: string; detail?: string; detailEn?: string; id: string }): Promise<void> {
+  await triggerPusher(ADMIN_ALERTS_CHANNEL, "renewal", {
+    ...input,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export async function sendAdminAiKeyAlert(input: { titleBn: string; titleEn: string; detail?: string }): Promise<void> {
   await triggerPusher(ADMIN_ALERTS_CHANNEL, "ai-key", {
     ...input,

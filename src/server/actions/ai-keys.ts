@@ -40,6 +40,10 @@ export async function saveAiKeyAction(input: unknown): Promise<ActionResult> {
     purpose: d.purpose,
     priority: d.priority,
     enabled: d.enabled,
+    rpmLimit: d.rpmLimit,
+    rpdLimit: d.rpdLimit,
+    tpmLimit: d.tpmLimit,
+    tpdLimit: d.tpdLimit,
   };
   const secret = d.apiKey ? { encryptedKey: encryptApiKey(d.apiKey), keyHint: keyHintOf(d.apiKey) } : null;
 
