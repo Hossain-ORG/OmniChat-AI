@@ -212,7 +212,7 @@ export const AI_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "showProductCards",
       description:
-        "Show visual product cards (with photo, price, stock, and 'এটি নিতে চাই' / 'বিস্তারিত' buttons) in Messenger. If the customer asks generally for photos or products ('chobi dao', 'ki ki ache', 'dekhao') without naming one specific item, pass ALL active product IDs (up to 10) so Messenger shows a swipeable carousel. Pass 1 ID only when they asked about one specific product.",
+        "Show visual product cards (with photo, price, stock, a 'বিস্তারিত' button and usually an order button) in Messenger. If the customer asks generally for photos or products ('chobi dao', 'ki ki ache', 'dekhao') without naming one specific item, pass ALL active product IDs (up to 10) so Messenger shows a swipeable carousel. Pass 1 ID only when they asked about one specific product.",
       parameters: {
         type: "object",
         properties: {
@@ -254,7 +254,7 @@ export const AI_TOOLS: ChatCompletionTool[] = [
     function: {
       name: "showServiceCards",
       description:
-        "Show visual service cards (with photo, fee, duration, and 'বুক করতে চাই' / 'বিস্তারিত' buttons) in Messenger. If the customer asks generally about services ('ki ki service ache', 'service dekhao', 'ki ki ache') without naming one specific service, pass ALL active service IDs (up to 10) so Messenger shows a swipeable carousel. Pass 1 ID only when they asked about one specific service.",
+        "Show visual service cards (with photo, fee, duration, a 'বিস্তারিত' button and usually a booking button) in Messenger. If the customer asks generally about services ('ki ki service ache', 'service dekhao', 'ki ki ache') without naming one specific service, pass ALL active service IDs (up to 10) so Messenger shows a swipeable carousel. Pass 1 ID only when they asked about one specific service.",
       parameters: {
         type: "object",
         properties: {
@@ -1516,7 +1516,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
             shownCount: matched.length,
             note:
               matched.length > 0
-                ? "Visual service cards will be attached right below your message (each card already shows the service name, fee, and 'বুক করতে চাই' button). Write ONLY 1 short intro sentence."
+                ? "Visual service cards will be attached right below your message (each card already shows the service name, fee, and its buttons). Write ONLY 1 short intro sentence."
                 : "No matching active services found.",
           };
           break;

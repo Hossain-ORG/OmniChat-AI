@@ -1,4 +1,5 @@
 import { isWorkspaceLive } from "@/lib/account-lifecycle";
+import { cardActionLabel } from "@/lib/card-buttons";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine, transcribeAudioUrls } from "@/lib/ai-engine";
@@ -128,7 +129,18 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
 
   const workspace = await prisma.workspace.findUniqueOrThrow({
     where: { id: input.workspaceId },
-    select: { aiEnabled: true, status: true, aiReadImages: true, aiReadVoice: true, deletionRequestedAt: true, deletedAt: true },
+    select: {
+      aiEnabled: true,
+      status: true,
+      aiReadImages: true,
+      aiReadVoice: true,
+      deletionRequestedAt: true,
+      deletedAt: true,
+      productCardButton: true,
+      productCardButtonText: true,
+      serviceCardButton: true,
+      serviceCardButtonText: true,
+    },
   });
   const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
   // Suspended, or the owner deleted the account: the bot stays quiet.
@@ -222,6 +234,9 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       pageProductId: input.pageProductId,
       creditCost,
     });
+
+    // Card main button per Settings (text or hidden); stored with the message so history shows the same.
+    for (const card of result.productCards) card.actionLabel = cardActionLabel(card.kind, workspace);
 
     let externalId: string | null = null;
     if (input.deliver) {

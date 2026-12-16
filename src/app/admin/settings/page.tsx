@@ -4,6 +4,8 @@ import { getLang } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
 import { AdminProfileCard } from "@/components/admin/admin-profile-card";
 import { SupportSettingsForm } from "@/components/admin/support-settings-form";
+import { PlanLimitsForm } from "@/components/admin/plan-limits-form";
+import { FREE_PLAN_MAX_MODERATORS_DEFAULT } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Support & Settings" };
@@ -37,6 +39,8 @@ export default async function AdminSettingsPage() {
           hasPassword: Boolean(admin.passwordHash),
         }}
       />
+
+      <PlanLimitsForm lang={lang} freePlanMaxModerators={setting?.freePlanMaxModerators ?? FREE_PLAN_MAX_MODERATORS_DEFAULT} />
 
       <SupportSettingsForm
         lang={lang}

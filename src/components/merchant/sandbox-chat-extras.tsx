@@ -2,6 +2,7 @@
 
 import { ExternalLink, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { cardActionMessage, storedCardLabel } from "@/lib/card-buttons";
 
 /** Card / photo / voice / quick-reply extras of an AI reply, as /api/widget/chat returns them. */
 export interface SandboxCard {
@@ -12,6 +13,8 @@ export interface SandboxCard {
   inStock: boolean;
   duration: string | null;
   url: string | null;
+  /** Main button text; null = hidden by the merchant; missing (older replies) = default. */
+  action?: string | null;
 }
 
 export interface SandboxExtras {
@@ -91,6 +94,7 @@ export function SandboxReplyExtras({
             const isService = c.kind === "SERVICE";
             const outOfStock = !isService && !c.inStock;
             const price = c.priceText.replace(/^\s*(দাম|ফি)\s*/, "");
+            const label = storedCardLabel(c.kind, c.action);
             return (
               <div key={`${c.title}-${c.url ?? ""}`} className="flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
                 <div className="relative aspect-square bg-white/[0.04]">
@@ -113,7 +117,7 @@ export function SandboxReplyExtras({
                   {price && <p className="text-xs font-semibold text-emerald-300">{price}</p>}
                   {c.duration && <p className="text-[11px] text-slate-400">⏱ {c.duration}</p>}
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 p-2.5 pt-0">
+                <div className={cn("grid gap-1.5 p-2.5 pt-0", label ? "grid-cols-2" : "grid-cols-1")}>
                   {c.url ? (
                     <a
                       href={c.url}
@@ -133,14 +137,17 @@ export function SandboxReplyExtras({
                       বিস্তারিত
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={disabled || outOfStock}
-                    onClick={() => onSend(`${isService ? "আমি এই সার্ভিসটি বুক করতে চাই: " : "আমি এটি নিতে চাই: "}${c.title}`)}
-                    className="rounded-lg bg-primary px-2 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                  >
-                    {isService ? "বুক করুন" : "অর্ডার করুন"}
-                  </button>
+                  {label && (
+                    <button
+                      type="button"
+                      disabled={disabled || outOfStock}
+                      onClick={() => onSend(cardActionMessage(label, c.title))}
+                      title={label}
+                      className="truncate rounded-lg bg-primary px-2 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                    >
+                      {label}
+                    </button>
+                  )}
                 </div>
               </div>
             );

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { MemberInvite, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { INVITE_TTL_DAYS, MAX_MODERATORS, normalizePermissions } from "@/lib/permissions";
+import { FREE_PLAN_MAX_MODERATORS_DEFAULT, INVITE_TTL_DAYS, normalizePermissions } from "@/lib/permissions";
 import { workspaceLimitFor } from "@/lib/account-lifecycle";
 
 /** Server-only helpers for team invites. Only the SHA-256 of an invite token is ever stored. */
@@ -45,12 +45,19 @@ export async function findInviteByToken(token: string) {
   });
 }
 
-/** Moderators + pending (unexpired) invites: the number that counts against moderatorLimit(). */
-/** This workspace's moderator cap: a super-admin override, else the default MAX_MODERATORS. */
+/** Free plan moderator limit, set by the super admin in Settings. */
+export async function freePlanModeratorLimit(db: Prisma.TransactionClient = prisma): Promise<number> {
+  const s = await db.platformBillingSetting.findUnique({ where: { id: "default" }, select: { freePlanMaxModerators: true } });
+  return s?.freePlanMaxModerators ?? FREE_PLAN_MAX_MODERATORS_DEFAULT;
+}
+
+/** This workspace's moderator cap: a super-admin override for this workspace, else the free plan limit. */
 export async function moderatorLimit(workspaceId: string, db: Prisma.TransactionClient = prisma): Promise<number> {
   const ws = await db.workspace.findUnique({ where: { id: workspaceId }, select: { maxModerators: true } });
-  return ws?.maxModerators ?? MAX_MODERATORS;
+  return ws?.maxModerators ?? freePlanModeratorLimit(db);
 }
+
+/** Moderators + pending (unexpired) invites: the number that counts against moderatorLimit(). */
 
 export async function moderatorSeatsUsed(workspaceId: string, db: Prisma.TransactionClient = prisma): Promise<number> {
   const [members, invites] = await Promise.all([

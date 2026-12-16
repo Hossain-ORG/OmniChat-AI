@@ -5,7 +5,8 @@ import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_ALERTS_CHANNEL, ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@/lib/realtime-channels";
 import { isNotificationMuted, type NotificationType } from "@/lib/notification-prefs";
-import { canReceiveNotification } from "@/lib/permissions";
+import { canReceiveNotification, hasModule, type ModuleKey } from "@/lib/permissions";
+import { recordNotification } from "@/lib/notification-store";
 
 let pusherClient: Pusher | null = null;
 /** Server-side Pusher client, or null when Pusher is not configured. */
@@ -54,7 +55,13 @@ interface WebPushPayload {
  * Sends a Web Push to every matching subscription and prunes endpoints the browser has revoked.
  * Skips members who lack the module for this type, or who silenced it in their notification settings.
  */
-async function sendWebPush(where: Prisma.PushSubscriptionWhereInput, payload: WebPushPayload, type: NotificationType): Promise<void> {
+async function sendWebPush(
+  where: Prisma.PushSubscriptionWhereInput,
+  payload: WebPushPayload,
+  type: NotificationType,
+  /** A narrower module than the type implies (an order needs "orders", not just "bookings"). */
+  needModule?: ModuleKey,
+): Promise<void> {
   if (!ensureWebPush()) return;
   try {
     const all = await prisma.pushSubscription.findMany({
@@ -70,7 +77,12 @@ async function sendWebPush(where: Prisma.PushSubscriptionWhereInput, payload: We
     const byKey = new Map(members.map((m) => [`${m.userId}:${m.workspaceId}`, m]));
     const subs = all.filter((s) => {
       const m = byKey.get(`${s.userId}:${s.workspaceId}`);
-      return m && canReceiveNotification(m, type) && !isNotificationMuted(m.mutedNotifications, type);
+      return (
+        m &&
+        canReceiveNotification(m, type) &&
+        (!needModule || hasModule(m, needModule)) &&
+        !isNotificationMuted(m.mutedNotifications, type)
+      );
     });
     if (subs.length === 0) return;
     const json = JSON.stringify(payload);
@@ -113,6 +125,20 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
     : `নতুন মেসেজ (হিউম্যান): ${input.customerName}`;
   const body = input.preview.trim().slice(0, 140) || "কাস্টমারের নতুন মেসেজ এসেছে";
 
+  // One row per chat: each new message refreshes it and makes it unread again.
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "human",
+    module: "inbox",
+    titleBn: title,
+    titleEn: input.isHandoff ? `AI handoff: ${input.customerName}` : `New message (human): ${input.customerName}`,
+    bodyBn: body,
+    bodyEn: input.preview.trim().slice(0, 140) || "New customer message",
+    href: `/dashboard/inbox?c=${input.conversationId}`,
+    dedupeKey: `human:${input.conversationId}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "human-alert", {
       id: input.conversationId,
@@ -130,27 +156,66 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
   ]);
 }
 
-export async function sendAdminAlertNotification(input: { type: "topup" | "support" }): Promise<void> {
-  await triggerPusher(ADMIN_ALERTS_CHANNEL, "alert", {
-    type: input.type,
-    createdAt: new Date().toISOString(),
-  });
+/** Super admin: a new top-up request or a support chat that needs a reply. Saved, then a live event. */
+export async function sendAdminAlertNotification(
+  input:
+    | { type: "topup"; workspaceName: string; packageName: string; amountBdt: number; transactionId: string }
+    | { type: "support"; workspaceName: string; threadId: string; preview?: string | null },
+): Promise<void> {
+  if (input.type === "topup") {
+    await recordNotification({
+      audience: "ADMIN",
+      type: "topup-request",
+      titleBn: `নতুন টপ-আপ রিকোয়েস্ট: ${input.workspaceName}`,
+      titleEn: `New top-up request: ${input.workspaceName}`,
+      bodyBn: `${input.packageName} · ৳${input.amountBdt} · TrxID ${input.transactionId}`,
+      bodyEn: `${input.packageName} · ${input.amountBdt} BDT · TrxID ${input.transactionId}`,
+      href: `/admin/topups?q=${encodeURIComponent(input.transactionId)}`,
+    });
+  } else {
+    // One row per support chat: each new message refreshes it.
+    await recordNotification({
+      audience: "ADMIN",
+      type: "support",
+      titleBn: `সাপোর্টে উত্তর দরকার: ${input.workspaceName}`,
+      titleEn: `Support needs a reply: ${input.workspaceName}`,
+      bodyBn: input.preview ?? null,
+      bodyEn: input.preview ?? null,
+      href: `/admin/support?t=${input.threadId}`,
+      dedupeKey: `admin-support:${input.threadId}`,
+    });
+  }
+  await triggerPusher(ADMIN_ALERTS_CHANNEL, "alert", { type: input.type, createdAt: new Date().toISOString() });
 }
 
-/** A key in the AI key pool hit its limit or was rejected (src/lib/ai-keys.ts); shown as a toast to the Super Admin. */
 /** A paid item (domain, hosting...) is due for renewal soon (src/lib/finance.ts). */
 export async function sendAdminRenewalAlert(input: { titleBn: string; titleEn: string; detail?: string; detailEn?: string; id: string }): Promise<void> {
-  await triggerPusher(ADMIN_ALERTS_CHANNEL, "renewal", {
-    ...input,
-    createdAt: new Date().toISOString(),
+  // One row per item: the 1-day reminder replaces the 7-day one and is unread again.
+  await recordNotification({
+    audience: "ADMIN",
+    type: "renewal",
+    titleBn: input.titleBn,
+    titleEn: input.titleEn,
+    bodyBn: input.detail ?? null,
+    bodyEn: input.detailEn ?? input.detail ?? null,
+    href: "/admin/finance",
+    dedupeKey: `renewal:${input.id}`,
   });
+  await triggerPusher(ADMIN_ALERTS_CHANNEL, "renewal", { ...input, createdAt: new Date().toISOString() });
 }
 
+/** A key in the AI key pool hit its limit or was rejected (src/lib/ai-keys.ts). */
 export async function sendAdminAiKeyAlert(input: { titleBn: string; titleEn: string; detail?: string; detailBn?: string }): Promise<void> {
-  await triggerPusher(ADMIN_ALERTS_CHANNEL, "ai-key", {
-    ...input,
-    createdAt: new Date().toISOString(),
+  await recordNotification({
+    audience: "ADMIN",
+    type: "ai-key",
+    titleBn: input.titleBn,
+    titleEn: input.titleEn,
+    bodyBn: input.detailBn ?? input.detail ?? null,
+    bodyEn: input.detail ?? null,
+    href: "/admin/ai-keys",
   });
+  await triggerPusher(ADMIN_ALERTS_CHANNEL, "ai-key", { ...input, createdAt: new Date().toISOString() });
 }
 
 export async function sendAiOrderCreatedNotification(input: {
@@ -158,6 +223,18 @@ export async function sendAiOrderCreatedNotification(input: {
   orderCode: string;
   customerName: string;
 }): Promise<void> {
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "order",
+    module: "orders",
+    titleBn: `নতুন অর্ডার: ${input.orderCode}`,
+    titleEn: `New order: ${input.orderCode}`,
+    bodyBn: `${input.customerName} এর অর্ডার AI নিয়েছে। কনফার্ম করতে দেখুন।`,
+    bodyEn: `The AI took ${input.customerName}'s order. Open it to confirm.`,
+    href: `/dashboard/orders?q=${encodeURIComponent(input.orderCode)}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "ai-order", {
       orderCode: input.orderCode,
@@ -170,8 +247,9 @@ export async function sendAiOrderCreatedNotification(input: {
         title: `নতুন অর্ডার: ${input.orderCode}`,
         body: `${input.customerName} এর অর্ডার AI নিয়েছে। কনফার্ম করতে দেখুন।`,
         tag: `order-${input.orderCode}`,
-        url: "/dashboard/orders",
+        url: `/dashboard/orders?q=${encodeURIComponent(input.orderCode)}`,
       },
+      "orders",
       "orders",
     ),
   ]);
@@ -183,6 +261,18 @@ export async function sendAiBookingCreatedNotification(input: {
   customerName: string;
   serviceTitle: string;
 }): Promise<void> {
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "booking",
+    module: "bookings",
+    titleBn: `নতুন বুকিং: ${input.bookingCode}`,
+    titleEn: `New booking: ${input.bookingCode}`,
+    bodyBn: `${input.customerName} — ${input.serviceTitle}`,
+    bodyEn: `${input.customerName} — ${input.serviceTitle}`,
+    href: `/dashboard/bookings?q=${encodeURIComponent(input.bookingCode)}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "ai-booking", {
       bookingCode: input.bookingCode,
@@ -196,9 +286,10 @@ export async function sendAiBookingCreatedNotification(input: {
         title: `নতুন বুকিং: ${input.bookingCode}`,
         body: `${input.customerName} — ${input.serviceTitle}`,
         tag: `booking-${input.bookingCode}`,
-        url: "/dashboard/bookings",
+        url: `/dashboard/bookings?q=${encodeURIComponent(input.bookingCode)}`,
       },
       "orders",
+      "bookings",
     ),
   ]);
 }
@@ -219,6 +310,19 @@ export async function sendWorkspaceTopupReviewedNotification(input: {
   const approved = input.decision === "APPROVED";
   const note = input.adminNote?.trim().slice(0, 140) || "";
 
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "topup",
+    module: "billing",
+    titleBn: approved ? `টপ-আপ অ্যাপ্রুভ হয়েছে (+${input.credits} ক্রেডিট)` : "টপ-আপ রিকোয়েস্ট রিজেক্ট হয়েছে",
+    titleEn: approved ? `Top-up approved (+${input.credits} credits)` : "Top-up request rejected",
+    bodyBn: note || `${input.packageName} · ৳${input.amountBdt}`,
+    bodyEn: note || `${input.packageName} · ${input.amountBdt} BDT`,
+    href: "/dashboard/topup",
+    dedupeKey: `topup:${input.requestId}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "topup-reviewed", {
       requestId: input.requestId,
@@ -256,6 +360,20 @@ export const LOW_CREDIT_THRESHOLD = 30;
  */
 export async function sendLowCreditNotification(input: { workspaceId: string; balance: number }): Promise<void> {
   const exhausted = input.balance <= 0;
+  // One row per business: the latest warning replaces the previous one.
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "credits",
+    module: "billing",
+    titleBn: exhausted ? "ক্রেডিট শেষ — AI রিপ্লাই বন্ধ" : `ক্রেডিট কম: আর ${input.balance}টি বাকি`,
+    titleEn: exhausted ? "Credits used up — AI replies stopped" : `Low credits: ${input.balance} left`,
+    bodyBn: exhausted ? "কাস্টমাররা এখন AI উত্তর পাচ্ছেন না। এখনই টপ-আপ করুন।" : "ক্রেডিট শেষ হলে কাস্টমাররা AI উত্তর পাবেন না। আগেই টপ-আপ করে রাখুন।",
+    bodyEn: exhausted ? "Customers get no AI reply now. Top up to restart." : "Without credits, customers get no AI reply. Top up in time.",
+    href: "/dashboard/topup",
+    dedupeKey: `credits:${input.workspaceId}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "credits-low", {
       balance: input.balance,
@@ -294,6 +412,18 @@ export async function sendCommentHiddenNotification(input: {
 }): Promise<void> {
   const preview = input.text.replace(/\s+/g, " ").trim().slice(0, 120);
   const who = input.authorName || "একজন";
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "comment",
+    module: "comments",
+    titleBn: input.reason === "SPAM" ? `স্প্যাম কমেন্ট হাইড করা হয়েছে: ${who}` : `খারাপ কমেন্ট হাইড করা হয়েছে: ${who}`,
+    titleEn: input.reason === "SPAM" ? `Spam comment hidden: ${input.authorName || "Someone"}` : `Abusive comment hidden: ${input.authorName || "Someone"}`,
+    bodyBn: preview || "কমেন্টটি অটো-হাইড করা হয়েছে",
+    bodyEn: preview || "The comment was hidden automatically",
+    href: "/dashboard/comments?hidden=1",
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "comment-hidden", {
       commentId: input.commentId,
@@ -324,6 +454,19 @@ export async function sendSupportReplyPushNotification(params: {
   preview: string;
 }): Promise<void> {
   const preview = params.preview.trim().slice(0, 140);
+  // Support chat is a floating widget, not a page: nothing to open from the list.
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: params.workspaceId,
+    type: "support",
+    titleBn: "সুপার অ্যাডমিন থেকে নতুন মেসেজ",
+    titleEn: "New message from support",
+    bodyBn: preview || "সাপোর্ট চ্যাটে নতুন উত্তর এসেছে",
+    bodyEn: preview || "Support replied in the support chat",
+    href: null,
+    dedupeKey: `support-reply:${params.workspaceId}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(params.workspaceId), "support-reply", {
       preview,
@@ -352,6 +495,18 @@ export async function sendAnnouncementNotification(input: {
   category: string;
 }): Promise<void> {
   const preview = input.description.replace(/\s+/g, " ").trim().slice(0, 140);
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "ALL_WORKSPACES",
+    type: "announcement",
+    module: "announcements",
+    titleBn: `নতুন ঘোষণা: ${input.title}`,
+    titleEn: `New announcement: ${input.title}`,
+    bodyBn: preview || null,
+    bodyEn: preview || null,
+    href: "/dashboard/announcements",
+    dedupeKey: `announcement:${input.id}`,
+  });
   await Promise.allSettled([
     triggerPusher(ANNOUNCEMENTS_CHANNEL, "announcement", {
       id: input.id,
@@ -375,6 +530,18 @@ export async function sendAnnouncementNotification(input: {
 
 /** Tells the owner that someone accepted their invite (live toast + Web Push; members' push is filtered to owners). */
 export async function sendTeamJoinedNotification(input: { workspaceId: string; memberName: string }): Promise<void> {
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "team",
+    ownerOnly: true,
+    titleBn: "নতুন টিম মেম্বার",
+    titleEn: "New team member",
+    bodyBn: `${input.memberName} আপনার ইনভাইট গ্রহণ করে মডারেটর হিসেবে যোগ দিয়েছেন।`,
+    bodyEn: `${input.memberName} accepted your invite and joined as a moderator.`,
+    href: "/dashboard/team",
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "team-joined", {
       memberName: input.memberName,
@@ -401,6 +568,19 @@ export async function sendChatAssignedNotification(input: {
   customerName: string;
   byName: string;
 }): Promise<void> {
+  // Saved first, so a bell refresh triggered by the live event already finds it.
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    userId: input.assigneeId,
+    type: "assigned",
+    module: "inbox",
+    titleBn: "নতুন চ্যাট আপনাকে দেওয়া হয়েছে",
+    titleEn: "A chat was assigned to you",
+    bodyBn: `${input.byName} আপনাকে ${input.customerName}-এর চ্যাটটি দিয়েছেন।`,
+    bodyEn: `${input.byName} gave you ${input.customerName}'s chat.`,
+    href: `/dashboard/inbox?c=${input.conversationId}`,
+  });
   await Promise.allSettled([
     triggerPusher(workspaceChannel(input.workspaceId), "chat-assigned", {
       conversationId: input.conversationId,

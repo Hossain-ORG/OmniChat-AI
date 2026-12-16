@@ -194,7 +194,8 @@ export const WIDGET_SCRIPT = String.raw`(function () {
     ".oc-card-price { font-size: 16px; font-weight: 700; color: var(--oc-ink); line-height: 1.3; }",
     ".oc-card-sub { font-size: 12px; color: #64748b; }",
     ".oc-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 12px 12px; }",
-    ".oc-btn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 34px; border-radius: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background .2s, color .2s, opacity .2s; }",
+    ".oc-card-actions-one { grid-template-columns: 1fr; }",
+    ".oc-btn { display: flex; align-items: center; justify-content: center; gap: 4px; height: 34px; border-radius: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; min-width: 0; overflow: hidden; transition: background .2s, color .2s, opacity .2s; }",
     ".oc-btn-ghost { border: 1.5px solid var(--oc-color); color: var(--oc-ink); background: #fff; }",
     ".oc-btn-ghost:hover { background: var(--oc-color); color: var(--oc-on); }",
     ".oc-btn-main { border: none; color: var(--oc-on); background: var(--oc-color); }",
@@ -441,14 +442,19 @@ export const WIDGET_SCRIPT = String.raw`(function () {
           details.type = "button";
           details.addEventListener("click", function () { sendText(c.title + " সম্পর্কে বিস্তারিত জানতে চাই"); });
         }
-        var order = el("button", "oc-btn oc-btn-main", isService ? "বুক করুন" : "অর্ডার করুন");
-        order.type = "button";
-        if (outOfStock) order.disabled = true;
-        order.addEventListener("click", function () {
-          sendText((isService ? "আমি এই সার্ভিসটি বুক করতে চাই: " : "আমি এটি নিতে চাই: ") + c.title);
-        });
+        // Main button: the merchant's text from Settings; null = they turned it off. Older replies
+        // (no "action" field) get the default.
+        var label = c.action === null ? null : (c.action || (isService ? "বুক করতে চাই" : "এটি নিতে চাই"));
         actions.appendChild(details);
-        actions.appendChild(order);
+        if (label) {
+          var order = el("button", "oc-btn oc-btn-main", label);
+          order.type = "button";
+          if (outOfStock) order.disabled = true;
+          order.addEventListener("click", function () { sendText(label + ": " + c.title); });
+          actions.appendChild(order);
+        } else {
+          actions.className += " oc-card-actions-one";
+        }
         card.appendChild(actions);
         row.appendChild(card);
       })(cards[i]);

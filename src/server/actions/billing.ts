@@ -226,7 +226,15 @@ export async function submitTopupRequestAction(input: unknown): Promise<ActionRe
     },
   });
 
-  after(() => sendAdminAlertNotification({ type: "topup" }));
+  after(() =>
+    sendAdminAlertNotification({
+      type: "topup",
+      workspaceName: workspace.name,
+      packageName: pkg.name,
+      amountBdt: pkg.amountBdt,
+      transactionId: trxId,
+    }),
+  );
 
   revalidatePath("/dashboard/credits");
   revalidatePath("/dashboard/topup");

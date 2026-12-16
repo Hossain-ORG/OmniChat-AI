@@ -417,6 +417,8 @@ export interface ApiMemberContext {
   workspaceId: string;
   access: MemberAccess;
   mutedNotifications: string[];
+  /** When this member joined the business (older broadcast notifications are hidden). */
+  joinedAt: Date;
 }
 
 /** API routes: the signed-in user's active membership, or null (no session / no workspace). */
@@ -427,7 +429,7 @@ export async function getApiMember(): Promise<ApiMemberContext | null> {
   const preferredId = store.get(WORKSPACE_COOKIE)?.value;
   const memberships = await prisma.membership.findMany({
     where: { userId: user.id, ...LIVE_MEMBERSHIP },
-    select: { workspaceId: true, role: true, permissions: true, mutedNotifications: true },
+    select: { workspaceId: true, role: true, permissions: true, mutedNotifications: true, createdAt: true },
     orderBy: { createdAt: "asc" },
   });
   if (memberships.length === 0) return null;
@@ -437,6 +439,7 @@ export async function getApiMember(): Promise<ApiMemberContext | null> {
     workspaceId: m.workspaceId,
     access: { role: m.role, permissions: m.permissions },
     mutedNotifications: m.mutedNotifications,
+    joinedAt: m.createdAt,
   };
 }
 

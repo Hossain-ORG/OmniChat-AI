@@ -3,6 +3,7 @@ import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import type { Lang } from "@/lib/i18n";
 import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
+import { CARD_BUTTON_TEXT_MAX } from "@/lib/card-buttons";
 
 export const LANGUAGES = ["AUTO", "BANGLA", "BANGLISH", "ENGLISH"] as const;
 export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH", "CONTENT_CREATOR"] as const;
@@ -86,6 +87,16 @@ export function getSettingsSchema(lang: Lang = "en") {
     aiCanEditOrders: z.boolean(),
     aiCanEditBookings: z.boolean(),
     orderChangeHandoffMessage: shortText(bn ? "পরিবর্তনের মেসেজ" : "Order change message"),
+    productCardButton: z.boolean(),
+    productCardButtonText: z
+      .string()
+      .trim()
+      .max(CARD_BUTTON_TEXT_MAX, bn ? "বাটনের লেখা সর্বোচ্চ ২০ অক্ষর (Messenger-এর সীমা)" : "Button text can be at most 20 characters (Messenger's limit)"),
+    serviceCardButton: z.boolean(),
+    serviceCardButtonText: z
+      .string()
+      .trim()
+      .max(CARD_BUTTON_TEXT_MAX, bn ? "বাটনের লেখা সর্বোচ্চ ২০ অক্ষর (Messenger-এর সীমা)" : "Button text can be at most 20 characters (Messenger's limit)"),
     mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
   }).superRefine((v, ctx) => {
     if (v.deliveryDiscountType === "PERCENT" && v.deliveryDiscount > 100) {

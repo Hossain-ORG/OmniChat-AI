@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { localDigits, type Lang } from "@/lib/i18n";
-import { MAX_MODERATORS } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { setModeratorLimitAction } from "@/server/actions/admin";
@@ -14,11 +13,14 @@ export function ModeratorLimitForm({
   workspaceId,
   current,
   used,
+  planDefault,
   lang,
 }: {
   workspaceId: string;
   current: number | null;
   used: number;
+  /** The free plan limit from Settings: what an empty box means. */
+  planDefault: number;
   lang: Lang;
 }) {
   const bn = lang === "bn";
@@ -48,8 +50,8 @@ export function ModeratorLimitForm({
       <p className="text-sm font-medium">{bn ? "মডারেটর সীমা" : "Moderator limit"}</p>
       <p className="text-xs text-muted-foreground">
         {bn
-          ? `এখন ব্যবহৃত ${localDigits(used, lang)}টি সিট (পেন্ডিং ইনভাইটসহ)। খালি রাখলে ডিফল্ট ${localDigits(MAX_MODERATORS, lang)} জন।`
-          : `${used} seats in use (pending invites included). Leave empty for the default of ${MAX_MODERATORS}.`}
+          ? `এখন ব্যবহৃত ${localDigits(used, lang)}টি সিট (পেন্ডিং ইনভাইটসহ)। খালি রাখলে ফ্রি প্ল্যানের সীমা (${localDigits(planDefault, lang)} জন, সেটিংস থেকে)।`
+          : `${used} seats in use (pending invites included). Leave empty for the free plan limit (${planDefault}, from Settings).`}
       </p>
       <form
         className="flex flex-wrap items-center gap-2"
@@ -64,7 +66,7 @@ export function ModeratorLimitForm({
           min={0}
           max={100}
           value={value}
-          placeholder={String(MAX_MODERATORS)}
+          placeholder={String(planDefault)}
           onChange={(e) => setValue(e.target.value)}
           className="w-24"
           aria-label={bn ? "মডারেটর সীমা" : "Moderator limit"}
@@ -75,7 +77,7 @@ export function ModeratorLimitForm({
         </Button>
         {current !== null && (
           <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => void save(null)}>
-            {bn ? "ডিফল্টে ফেরান" : "Reset to default"}
+            {bn ? "প্ল্যানের সীমায় ফেরান" : "Use plan limit"}
           </Button>
         )}
       </form>

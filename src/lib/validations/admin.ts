@@ -119,7 +119,12 @@ export const merchantInboxFilterSchema = z.object({
   assigned: optionalEnum(z.enum(["ME", "NONE"])),
 });
 
-/** Super-admin: per-workspace moderator cap. null = use the default (MAX_MODERATORS). */
+/** Super-admin: plan limits in Settings. Only the free plan exists today; paid plans come later. */
+export const planLimitsSchema = z.object({
+  freePlanMaxModerators: z.number().int().min(0).max(100),
+});
+
+/** Super-admin: per-workspace moderator cap. null = use the free plan limit. */
 export const moderatorLimitSchema = z.object({
   workspaceId: idSchema,
   maxModerators: z.number().int().min(0).max(100).nullable(),

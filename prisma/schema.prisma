@@ -241,11 +241,21 @@ model Workspace {
   /// What the AI tells the customer when it hands an order/booking change to the team. Null → built-in text.
   orderChangeHandoffMessage String?
 
+  // Card buttons ("বিস্তারিত" is always shown; the main button can be hidden or renamed)
+  /// Show the "এটি নিতে চাই" button on product cards
+  productCardButton     Boolean @default(true)
+  /// Custom text for it (max 20, Messenger's limit); null → "এটি নিতে চাই"
+  productCardButtonText String?
+  /// Show the "বুক করতে চাই" button on service cards
+  serviceCardButton     Boolean @default(true)
+  /// Custom text for it; null → "বুক করতে চাই"
+  serviceCardButtonText String?
+
   /// DEPRECATED: no longer read. Mutes are per member now (Membership.mutedNotifications); copied to owners
   /// by the 20261215190000_team_members migration. Drop in a later migration.
   mutedNotifications String[] @default([])
 
-  /// Most moderators this workspace may have; null = the platform default (MAX_MODERATORS). Set by a platform admin.
+  /// Most moderators this workspace may have; null = the plan default (PlatformBillingSetting.freePlanMaxModerators). Set by a platform admin.
   maxModerators   Int?
 
   // Platform moderation
@@ -653,6 +663,9 @@ model PlatformBillingSetting {
   announcementText   String?
   announcementActive Boolean  @default(false)
   aiBudgetUsd        Float?
+  /// Free plan: most moderators one business may have (members + pending invites). A per-workspace
+  /// Workspace.maxModerators override wins. Named "free plan" so paid plans can add their own limits later.
+  freePlanMaxModerators Int    @default(3)
   updatedAt          DateTime @updatedAt
 }
 
@@ -1055,3 +1068,55 @@ model FinanceIncome {
 
   @@index([receivedAt])
 }
+
+/// Who a stored notification is for.
+enum NotificationAudience {
+  /// One business; filtered per member by module / owner / userId
+  WORKSPACE
+  /// Every business (announcements)
+  ALL_WORKSPACES
+  /// Super admins
+  ADMIN
+}
+
+/// The bell and the Notifications page. Toasts / Web Push still go out live; this keeps the history.
+model Notification {
+  id          String               @id @default(cuid())
+  audience    NotificationAudience
+  workspaceId String?
+  /// Only this user sees it (e.g. a chat assigned to them); null = everyone allowed
+  userId      String?
+  /// Kind, e.g. human, order, booking, topup, credits, comment, support, announcement, team, assigned (or admin kinds)
+  type        String
+  /// Module a moderator needs to see it (src/lib/permissions.ts); null = any member
+  module      String?
+  /// Owner only (team)
+  ownerOnly   Boolean              @default(false)
+  titleBn     String
+  titleEn     String
+  bodyBn      String?
+  bodyEn      String?
+  /// Page it opens; null = nothing to open
+  href        String?
+  /// One row per subject (e.g. one per chat): a repeat refreshes it and makes it unread again
+  dedupeKey   String?              @unique
+  createdAt   DateTime             @default(now())
+
+  reads NotificationRead[]
+
+  @@index([workspaceId, createdAt])
+  @@index([audience, createdAt])
+}
+
+/// A user has seen a notification (each member separately).
+model NotificationRead {
+  notificationId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@id([notificationId, userId])
+  @@index([userId])
+}
+

@@ -103,7 +103,7 @@ export async function POST(req: Request) {
         lastMessageAt: new Date(),
       },
     });
-    after(() => sendAdminAlertNotification({ type: "support" }));
+    after(() => sendAdminAlertNotification({ type: "support", workspaceName: workspace.name, threadId: thread.id, preview: text }));
   } else {
     try {
       const aiRes = await runSupportAi({
@@ -138,7 +138,7 @@ export async function POST(req: Request) {
             lastMessageAt: new Date(),
           },
         });
-        after(() => sendAdminAlertNotification({ type: "support" }));
+        after(() => sendAdminAlertNotification({ type: "support", workspaceName: workspace.name, threadId: thread.id, preview: text }));
       } else {
         await prisma.supportThread.update({
           where: { id: thread.id },

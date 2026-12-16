@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { visibleWhere } from "@/lib/notification-store";
 import {
   MODULES,
   accessLevel,
@@ -73,6 +74,17 @@ test("notifications follow modules", () => {
   assert.equal(canReceiveNotification({ role: "MODERATOR", permissions: ["bookings"] }, "orders"), true);
 });
 
+test("stored notifications follow modules, owner-only and per-user rows", () => {
+  const where = visibleWhere({ kind: "member", userId: "u1", workspaceId: "w1", access: inboxOnly });
+  const json = JSON.stringify(where);
+  assert.ok(json.includes('"module":{"in":["inbox"]}'), "moderator sees only their modules");
+  assert.ok(json.includes('"ownerOnly":false'), "moderator never sees owner-only rows");
+  assert.ok(json.includes('"userId":"u1"'), "rows for one user stay theirs");
+  const ownerJson = JSON.stringify(visibleWhere({ kind: "member", userId: "u2", workspaceId: "w1", access: owner }));
+  assert.ok(!ownerJson.includes('"ownerOnly":false'), "owner sees owner-only rows");
+  assert.deepEqual(visibleWhere({ kind: "admin", userId: "a" }), { audience: "ADMIN" });
+});
+
 // ---------------------------------------------------------------------------
 // Guard test: every page, server action and API route that loads the active workspace must also
 // check a module (requireModule*) or the owner (requireOwner*). Open-to-every-member files are listed.
@@ -85,6 +97,7 @@ const ALLOWLIST: Record<string, string> = {
   "src/app/dashboard/layout.tsx": "shell for every member; filters the sidebar itself",
   "src/app/dashboard/page.tsx": "home; checks the dashboard module itself (redirects to the first allowed page)",
   "src/app/dashboard/account/page.tsx": "the member's own profile",
+  "src/app/dashboard/notifications/page.tsx": "the member's own notifications; filtered to their modules by visibleWhere()",
   "src/app/dashboard/no-access/page.tsx": "the no-access page itself",
   "src/server/actions/account.ts": "the member's own profile and notification settings",
   "src/app/api/support/route.ts": "support chat for everyone",

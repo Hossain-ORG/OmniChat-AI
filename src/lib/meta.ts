@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { storedCardLabel } from "@/lib/card-buttons";
 import type { ChannelType } from "@prisma/client";
 import type { z } from "zod";
 import { env } from "@/lib/env";
@@ -339,6 +340,8 @@ export interface MetaProductCard {
   duration?: string | null;
   /** Page on the merchant's website (website chat cards link to it). */
   productUrl?: string | null;
+  /** Main button text from Settings; null = the merchant hid it; missing = default (see card-buttons.ts). */
+  actionLabel?: string | null;
 }
 
 /**
@@ -429,7 +432,8 @@ export async function sendMetaFileMessage(params: {
 }
 
 /**
- * Send a Generic Template product carousel with "এটি নিতে চাই" and "বিস্তারিত" buttons.
+ * Send a Generic Template product carousel: the main button ("এটি নিতে চাই" / "বুক করতে চাই", or the
+ * merchant's own text; hidden when they turned it off) and "বিস্তারিত".
  * Works in Messenger and Instagram DMs; Instagram does not accept `image_aspect_ratio`.
  */
 export async function sendMetaProductCarousel(params: {
@@ -441,6 +445,7 @@ export async function sendMetaProductCarousel(params: {
 }): Promise<void> {
   const elements = params.products.slice(0, 10).map((p) => {
     const isService = p.kind === "SERVICE";
+    const mainLabel = storedCardLabel(p.kind, p.actionLabel);
     const subtitle = isService
       ? `${p.priceText}${p.duration ? ` · ${p.duration}` : ""}`.slice(0, 80)
       : `${p.priceText}${p.stock <= 0 ? " · স্টক শেষ" : ""}`.slice(0, 80);
@@ -450,11 +455,9 @@ export async function sendMetaProductCarousel(params: {
       subtitle,
       ...(p.imageUrl && /^https?:\/\//i.test(p.imageUrl) ? { image_url: toMetaMediaUrl(p.imageUrl, "image") } : {}),
       buttons: [
-        {
-          type: "postback",
-          title: isService ? "বুক করতে চাই" : "এটি নিতে চাই",
-          payload: `${isService ? "BOOK_SERVICE" : "ORDER_PRODUCT"}:${p.id}`,
-        },
+        ...(mainLabel
+          ? [{ type: "postback", title: mainLabel, payload: `${isService ? "BOOK_SERVICE" : "ORDER_PRODUCT"}:${p.id}` }]
+          : []),
         {
           type: "postback",
           title: "বিস্তারিত",

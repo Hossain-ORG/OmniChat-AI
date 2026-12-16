@@ -3,10 +3,12 @@ import { getApiMember } from "@/lib/auth";
 import { allowedModules, hasModule } from "@/lib/permissions";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { getLang } from "@/lib/i18n-server";
+import { countUnread, listNotifications, markNotificationsRead, type NotificationViewer } from "@/lib/notification-store";
 
 export const dynamic = "force-dynamic";
 
-/** Returns unread counts and paginated persistent alerts (human attention + reviewed top-ups). */
+/** Sidebar badge counts, plus the bell: stored notifications this member may see (src/lib/notification-store.ts). */
 export async function GET(req: NextRequest) {
   const member = await getApiMember();
   if (!member) {
@@ -27,7 +29,6 @@ export async function GET(req: NextRequest) {
     announcements: hasModule(access, "announcements"),
   };
   const zero = Promise.resolve(0);
-  const none = Promise.resolve([]);
 
   const now = new Date();
   const baseWhere = {
@@ -35,19 +36,26 @@ export async function GET(req: NextRequest) {
     NOT: { externalUserId: { startsWith: "sandbox_" } },
     unreadCount: { gt: 0 },
   };
-  const fetchTake = offset + limit + 1;
+  const viewer: NotificationViewer = {
+    kind: "member",
+    userId: member.user.id,
+    workspaceId,
+    access,
+    since: member.joinedAt,
+  };
+  const bn = (await getLang()) === "bn";
 
   const [
     totalUnread,
     humanUnreadCount,
-    humanConversations,
-    reviewedTopups,
     unseenOrders,
     unseenBookings,
     unrepliedComments,
     unreadAnnouncements,
     unseenTopups,
     latestAnnouncement,
+    bellCount,
+    page,
   ] = await Promise.all([
     can.inbox ? prisma.conversation.count({ where: baseWhere }) : zero,
     can.inbox
@@ -58,46 +66,6 @@ export async function GET(req: NextRequest) {
           },
         })
       : zero,
-    prisma.conversation.findMany({
-      where: {
-        workspaceId,
-        NOT: { externalUserId: { startsWith: "sandbox_" } },
-        OR: [{ humanTakeover: true }, { aiPausedUntil: { gt: now } }, { takeoverReason: { not: null } }],
-      },
-      orderBy: { lastMessageAt: "desc" },
-      take: can.inbox ? fetchTake : 0,
-      select: {
-        id: true,
-        customerName: true,
-        externalUserId: true,
-        takeoverReason: true,
-        unreadCount: true,
-        lastMessageAt: true,
-        channel: { select: { type: true } },
-        messages: {
-          where: { role: { in: ["CUSTOMER", "SYSTEM"] } },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { id: true, role: true, content: true, createdAt: true },
-        },
-      },
-    }),
-    prisma.creditTopupRequest.findMany({
-      where: { workspaceId, status: { in: ["APPROVED", "REJECTED"] } },
-      orderBy: [{ reviewedAt: "desc" }, { updatedAt: "desc" }],
-      take: can.billing ? fetchTake : 0,
-      select: {
-        id: true,
-        status: true,
-        packageName: true,
-        amountBdt: true,
-        credits: true,
-        adminNote: true,
-        seenByUser: true,
-        reviewedAt: true,
-        updatedAt: true,
-      },
-    }),
     can.orders ? prisma.order.count({ where: { workspaceId, source: "AI", seenByHuman: false } }) : zero,
     can.bookings ? prisma.booking.count({ where: { workspaceId, source: "AI", seenByHuman: false } }) : zero,
     can.comments
@@ -111,57 +79,15 @@ export async function GET(req: NextRequest) {
       : zero,
     can.announcements
       ? prisma.announcement.findFirst({
-      where: { isPublished: true, reads: { none: { workspaceId } } },
-      orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
-      select: { id: true, title: true, description: true, category: true, publishedAt: true },
-    })
+          where: { isPublished: true, reads: { none: { workspaceId } } },
+          orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
+          select: { id: true, title: true, description: true, category: true, publishedAt: true },
+        })
       : Promise.resolve(null),
+    countUnread(viewer),
+    listNotifications(viewer, { offset, limit, bn }),
   ]);
-
-  const humanAlerts = humanConversations.map((c) => {
-    const latest = c.messages[0];
-    return {
-      kind: "human" as const,
-      id: c.id,
-      href: `/dashboard/inbox?c=${c.id}`,
-      customerName: c.customerName ?? `Visitor ${c.externalUserId.slice(-5)}`,
-      channelType: c.channel.type,
-      unread: c.unreadCount > 0,
-      unreadCount: c.unreadCount,
-      isHandoff: Boolean(c.takeoverReason),
-      takeoverReason: c.takeoverReason,
-      preview: latest?.content ?? "",
-      eventKey: `${c.id}:${latest?.id ?? c.lastMessageAt.toISOString()}`,
-      lastMessageAt: c.lastMessageAt.toISOString(),
-    };
-  });
-
-  const topupAlerts = reviewedTopups.map((t) => {
-    const ts = (t.reviewedAt ?? t.updatedAt).toISOString();
-    return {
-      kind: "topup" as const,
-      id: `topup:${t.id}`,
-      href: "/dashboard/topup",
-      customerName: t.packageName,
-      channelType: "WEB" as const,
-      unread: !t.seenByUser,
-      unreadCount: t.seenByUser ? 0 : 1,
-      topupStatus: t.status as "APPROVED" | "REJECTED",
-      credits: t.credits,
-      amountBdt: t.amountBdt,
-      adminNote: t.adminNote,
-      preview: t.adminNote ?? "",
-      eventKey: `topup:${t.id}:${t.status}`,
-      lastMessageAt: ts,
-    };
-  });
-
-  const merged = [...humanAlerts, ...topupAlerts].sort(
-    (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
-  );
-  const alerts = merged.slice(offset, offset + limit);
-  const hasMore = merged.length > offset + limit;
-  const bellCount = humanUnreadCount + unseenTopups;
+  const hasMore = page.total > offset + limit;
 
   return NextResponse.json({
     workspaceId,
@@ -180,6 +106,7 @@ export async function GET(req: NextRequest) {
     unreadAnnouncements,
     unseenTopups,
     hasMore,
+    items: page.items,
     latestAnnouncement: latestAnnouncement
       ? {
           id: latestAnnouncement.id,
@@ -188,32 +115,23 @@ export async function GET(req: NextRequest) {
           category: latestAnnouncement.category,
         }
       : null,
-    alerts,
   });
 }
 
-/** Marks all unread conversations and unseen reviewed top-ups in the active workspace as read. */
-export async function POST() {
+/**
+ * Marks one notification (`{ id }`) or all of them as read for this member. Chats, orders and
+ * top-ups keep their own "seen" state; this only clears the bell.
+ */
+export async function POST(req: NextRequest) {
   const member = await getApiMember();
   if (!member) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const { workspaceId, access } = member;
-
-  await Promise.all([
-    hasModule(access, "inbox")
-      ? prisma.conversation.updateMany({
-          where: { workspaceId, unreadCount: { gt: 0 } },
-          data: { unreadCount: 0 },
-        })
-      : null,
-    hasModule(access, "billing")
-      ? prisma.creditTopupRequest.updateMany({
-          where: { workspaceId, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
-          data: { seenByUser: true },
-        })
-      : null,
-  ]);
-
-  return NextResponse.json({ ok: true, totalUnread: 0, humanUnreadCount: 0, unseenTopups: 0, bellCount: 0 });
+  const body = (await req.json().catch(() => ({}))) as { id?: unknown };
+  const id = typeof body.id === "string" && body.id.length <= 64 ? body.id : null;
+  const bellCount = await markNotificationsRead(
+    { kind: "member", userId: member.user.id, workspaceId: member.workspaceId, access: member.access, since: member.joinedAt },
+    id,
+  );
+  return NextResponse.json({ ok: true, bellCount });
 }

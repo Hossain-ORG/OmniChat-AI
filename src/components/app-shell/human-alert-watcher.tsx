@@ -4,17 +4,15 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribeChannel, watchConnection } from "@/lib/pusher-client";
 import { ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@/lib/realtime-channels";
-import { Bell, BellPlus, CheckCheck, CheckCircle2, Loader2, MessageSquareWarning, XCircle } from "lucide-react";
+import { Bell, BellPlus } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +23,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { localDigits, type Lang } from "@/lib/i18n";
+import { NotificationMenuList, type BellItem } from "@/components/shared/notification-menu-list";
+import type { NotificationType } from "@/lib/notification-prefs";
 import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications } from "@/lib/notification-mute-client";
 
 interface HumanAlert {
@@ -71,8 +71,12 @@ interface HumanPollResponse {
   unseenTopups?: number;
   hasMore?: boolean;
   latestAnnouncement?: AnnouncementAlert | null;
-  alerts: HumanAlert[];
+  /** Stored notifications this member may see (src/lib/notification-store.ts). */
+  items: BellItem[];
 }
+
+/** A new bell row: id + time (a refreshed row, e.g. a new message in the same chat, counts as new again). */
+const itemKey = (i: BellItem) => `${i.id}:${i.createdAt}`;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -147,6 +151,29 @@ async function registerWebPushSubscription(vapidPublicKey: string): Promise<bool
   return res.ok;
 }
 
+/** Stored notification type → the mute setting it follows (src/lib/notification-prefs.ts). */
+function notificationPrefType(type: string): NotificationType {
+  switch (type) {
+    case "order":
+    case "booking":
+      return "orders";
+    case "comment":
+      return "comments";
+    case "announcement":
+      return "announcements";
+    case "assigned":
+      return "human";
+    case "credits":
+    case "topup":
+    case "support":
+    case "team":
+    case "human":
+      return type;
+    default:
+      return "human";
+  }
+}
+
 export function HumanAlertWatcher({
   lang,
   onUnreadChange,
@@ -174,7 +201,7 @@ export function HumanAlertWatcher({
   const searchParams = useSearchParams();
   const routeKey = `${pathname}?${searchParams.toString()}`;
   const [humanUnread, setHumanUnread] = useState(0);
-  const [alerts, setAlerts] = useState<HumanAlert[]>([]);
+  const [items, setItems] = useState<BellItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -192,6 +219,9 @@ export function HumanAlertWatcher({
   const seenKeysRef = useRef<Set<string>>(new Set());
   const seenAnnouncementIdsRef = useRef<Set<string>>(new Set());
   const triggerAlertRef = useRef<(alert: HumanAlert) => void>(() => undefined);
+  const seenItemsRef = useRef<Set<string>>(new Set());
+  const realtimeLiveRef = useRef<boolean | null>(null);
+  const announceItemRef = useRef<(item: BellItem) => void>(() => undefined);
   const triggerAnnouncementRef = useRef<(a: AnnouncementAlert) => void>(() => undefined);
   const onUnreadChangeRef = useRef(onUnreadChange);
   const onUnseenOrdersChangeRef = useRef(onUnseenOrdersChange);
@@ -297,6 +327,55 @@ export function HumanAlertWatcher({
     triggerAlertRef.current = triggerInAppAlert;
   }, [triggerInAppAlert]);
 
+  useEffect(() => {
+    realtimeLiveRef.current = realtimeLive;
+  }, [realtimeLive]);
+
+  // Polling mode (no live socket): a toast for a new bell row, already filtered to this member's modules.
+  useEffect(() => {
+    announceItemRef.current = (item: BellItem) => {
+      if (!isMutedOnClient(notificationPrefType(item.type))) playNotificationChime();
+      const open = item.href ? { label: bn ? "দেখুন" : "Open", onClick: () => router.push(item.href!) } : undefined;
+      toast.info(item.title, { description: item.body ?? undefined, duration: 8000, ...(open ? { action: open } : {}) });
+      router.refresh();
+    };
+  }, [bn, router]);
+
+  function loadMore() {
+    setLoadingMore(true);
+    void fetch(`/api/notifications/human?offset=${items.length}&limit=10`, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
+      .then((data) => {
+        if (!data) return;
+        setItems((prev) => {
+          const have = new Set(prev.map((p) => p.id));
+          return [...prev, ...(data.items ?? []).filter((i) => !have.has(i.id))];
+        });
+        setHasMore(Boolean(data.hasMore));
+      })
+      .catch(() => undefined)
+      .finally(() => setLoadingMore(false));
+  }
+
+  /** One row (`id`) or all rows read; the server answers with the new count. */
+  function markRead(id?: string) {
+    setItems((prev) => prev.map((i) => (!id || i.id === id ? { ...i, unread: false } : i)));
+    setHumanUnread((c) => (id ? Math.max(0, c - 1) : 0));
+    void fetch("/api/notifications/human", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id } : {}),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ bellCount?: number }>) : null))
+      .then((d) => {
+        if (typeof d?.bellCount === "number") setHumanUnread(d.bellCount);
+      })
+      .catch(() => undefined)
+      // Clicking a row also navigates, which reloads the bell; reload once more after the save so the
+      // row can't show as unread again.
+      .finally(() => setSyncTick((t) => t + 1));
+  }
+
   const triggerAnnouncementAlert = useCallback(
     (ann: AnnouncementAlert) => {
       if (seenAnnouncementIdsRef.current.has(ann.id)) return;
@@ -395,9 +474,11 @@ export function HumanAlertWatcher({
           setVapidPublicKey((prev) => (prev === data.vapidPublicKey ? prev : data.vapidPublicKey!));
         }
 
-        setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
-        setAlerts(data.alerts);
+        setHumanUnread(data.bellCount ?? 0);
+        setItems(data.items ?? []);
         setHasMore(Boolean(data.hasMore));
+        const freshItems = (data.items ?? []).filter((i) => i.unread && !seenItemsRef.current.has(itemKey(i)));
+        for (const i of data.items ?? []) seenItemsRef.current.add(itemKey(i));
         onUnreadChangeRef.current?.(data.totalUnread);
         onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
         onUnseenBookingsChangeRef.current?.(data.unseenBookings ?? 0);
@@ -406,19 +487,13 @@ export function HumanAlertWatcher({
         onUnseenTopupsChangeRef.current?.(data.unseenTopups ?? 0);
 
         if (!initializedRef.current) {
-          for (const alert of data.alerts) {
-            seenKeysRef.current.add(alert.eventKey);
-          }
           if (data.latestAnnouncement) {
             seenAnnouncementIdsRef.current.add(data.latestAnnouncement.id);
           }
           initializedRef.current = true;
-        } else {
-          const freshAlerts = data.alerts.filter((a) => a.unread !== false && !seenKeysRef.current.has(a.eventKey));
-          if (freshAlerts.length > 0) {
-            triggerAlertRef.current(freshAlerts[0]);
-            for (const a of data.alerts) seenKeysRef.current.add(a.eventKey);
-          }
+        } else if (!realtimeLiveRef.current) {
+          // Without a live socket nothing toasted these yet (with one, the event handlers did).
+          if (freshItems.length > 0) announceItemRef.current(freshItems[0]);
           if (data.latestAnnouncement && !seenAnnouncementIdsRef.current.has(data.latestAnnouncement.id)) {
             triggerAnnouncementRef.current(data.latestAnnouncement);
           }
@@ -464,9 +539,13 @@ export function HumanAlertWatcher({
           setAllowedModules(data.modules);
           setClientRole(data.role);
           setClientUserId(data.userId);
-          setHumanUnread(data.bellCount ?? (data.humanUnreadCount + (data.unseenTopups ?? 0)));
-          setAlerts(data.alerts);
+          setHumanUnread(data.bellCount ?? 0);
+          setItems(data.items ?? []);
           setHasMore(Boolean(data.hasMore));
+          // The live event already toasted these: remember them so a later sync doesn't again.
+          for (const i of data.items ?? []) seenItemsRef.current.add(itemKey(i));
+          onUnseenOrdersChangeRef.current?.(data.unseenOrders ?? 0);
+          onUnseenBookingsChangeRef.current?.(data.unseenBookings ?? 0);
           onUnreadChangeRef.current?.(data.totalUnread);
           onUnrepliedCommentsChangeRef.current?.(data.unrepliedComments ?? 0);
           onUnseenTopupsChangeRef.current?.(data.unseenTopups ?? 0);
@@ -482,6 +561,7 @@ export function HumanAlertWatcher({
         triggerAlertRef.current({ ...payload, kind: "human", unread: true });
       },
       "ai-order": (payload: { orderCode?: string; customerName?: string }) => {
+        syncCounts();
         if (!clientHasModule("orders")) return;
         onAiOrderCreatedRef.current?.();
         if (!isMutedOnClient("orders")) playNotificationChime();
@@ -492,6 +572,7 @@ export function HumanAlertWatcher({
         });
       },
       "ai-booking": (payload: { bookingCode?: string; customerName?: string; serviceTitle?: string }) => {
+        syncCounts();
         if (!clientHasModule("bookings")) return;
         onAiBookingCreatedRef.current?.();
         if (!isMutedOnClient("orders")) playNotificationChime();
@@ -549,6 +630,7 @@ export function HumanAlertWatcher({
         });
       },
       "chat-assigned": (payload: { conversationId: string; assigneeId: string; customerName?: string; byName?: string }) => {
+        syncCounts();
         if (payload.assigneeId !== clientUserId() || !clientHasModule("inbox")) return;
         if (!isMutedOnClient("human")) playNotificationChime();
         toast.info(
@@ -566,6 +648,7 @@ export function HumanAlertWatcher({
         window.dispatchEvent(new CustomEvent("oc-agent-typing", { detail: payload }));
       },
       "team-joined": (payload: { memberName?: string }) => {
+        syncCounts();
         if (!clientIsOwner()) return;
         if (!isMutedOnClient("team")) playNotificationChime();
         toast.success(
@@ -578,7 +661,10 @@ export function HumanAlertWatcher({
         router.refresh();
       },
       "comment-unreplied": syncCounts,
+      // The support chat widget shows the reply itself; the bell just refreshes.
+      "support-reply": syncCounts,
       "credits-low": (payload: { balance: number; exhausted: boolean }) => {
+        syncCounts();
         if (!clientHasModule("billing")) {
           router.refresh();
           return;
@@ -666,162 +752,37 @@ export function HumanAlertWatcher({
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
-        <DropdownMenuLabel className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span>{bn ? "নোটিফিকেশন" : "Notifications"}</span>
-            {humanUnread > 0 && (
-              <Badge variant="default" className="text-[10px]">
-                {localDigits(humanUnread, lang)} {bn ? "নতুন" : "new"}
-              </Badge>
-            )}
-          </div>
-          {humanUnread > 0 && (
-            <button
-              type="button"
-              onClick={async () => {
-                setHumanUnread(0);
-                setAlerts((prev) => prev.map((a) => ({ ...a, unread: false, unreadCount: 0 })));
-                onUnreadChangeRef.current?.(0);
-                onUnseenTopupsChangeRef.current?.(0);
-                await fetch("/api/notifications/human", { method: "POST" }).catch(() => undefined);
-                router.refresh();
-              }}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary transition hover:bg-white/[0.06]"
-            >
-              <CheckCheck className="h-3.5 w-3.5" />
-              {bn ? "সব পঠিত" : "Mark as read"}
-            </button>
-          )}
-        </DropdownMenuLabel>
-        {notifPermission !== "unsupported" && notifPermission !== "granted" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                void enableNotifications();
-              }}
-              className="gap-2 text-amber-200 focus:text-amber-100"
-            >
-              <BellPlus className="h-4 w-4 shrink-0" />
-              <span className="text-xs font-medium">
-                {bn ? "সিস্টেম পুশ ও সাউন্ড চালু করুন" : "Enable system push & sound"}
-              </span>
-            </DropdownMenuItem>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        {initialLoading && alerts.length === 0 ? (
-          <div className="flex items-center justify-center px-3 py-6 text-xs text-muted-foreground">
-            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-            {bn ? "লোড হচ্ছে..." : "Loading..."}
-          </div>
-        ) : alerts.length === 0 ? (
-          <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-            {bn ? "কোনো পেন্ডিং অ্যালার্ট নেই" : "No pending alerts"}
-          </div>
-        ) : (
-          <div
-            className="max-h-72 overflow-y-auto"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              if (!hasMore || loadingMore) return;
-              if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
-                setLoadingMore(true);
-                void fetch(`/api/notifications/human?offset=${alerts.length}&limit=8`, { cache: "no-store" })
-                  .then((r) => (r.ok ? (r.json() as Promise<HumanPollResponse>) : null))
-                  .then((data) => {
-                    if (!data) return;
-                    setAlerts((prev) => {
-                      const existingIds = new Set(prev.map((p) => p.id));
-                      return [...prev, ...data.alerts.filter((a) => !existingIds.has(a.id))];
-                    });
-                    setHasMore(Boolean(data.hasMore));
-                  })
-                  .catch(() => undefined)
-                  .finally(() => setLoadingMore(false));
-              }
-            }}
-          >
-            {alerts.map((alert) => {
-              const isUnread = alert.unread !== false;
-              const isTopup = alert.kind === "topup";
-              const isApproved = alert.topupStatus === "APPROVED";
-              const targetHref = alert.href ?? (isTopup ? "/dashboard/topup" : `/dashboard/inbox?c=${alert.id}`);
-
-              return (
+      <DropdownMenuContent align="end" className="w-[22rem] max-w-[calc(100vw-1rem)] p-1.5">
+        <NotificationMenuList
+          lang={lang}
+          items={items}
+          unreadCount={humanUnread}
+          loading={initialLoading}
+          loadingMore={loadingMore}
+          hasMore={hasMore}
+          onLoadMore={loadMore}
+          onOpen={(item) => {
+            if (item.unread) markRead(item.id);
+          }}
+          onMarkAll={() => markRead()}
+          allHref="/dashboard/notifications"
+          extraTop={
+            notifPermission !== "unsupported" && notifPermission !== "granted" ? (
+              <>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  key={alert.id}
-                  onSelect={() => router.push(targetHref)}
-                  className={`flex cursor-pointer flex-col items-start gap-1 py-2.5 ${isUnread ? "bg-white/[0.03]" : "opacity-70"}`}
+                  onSelect={() => {
+                    void enableNotifications();
+                  }}
+                  className="gap-2 text-amber-200 focus:text-amber-100"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 truncate font-medium text-white">
-                      {isTopup ? (
-                        isApproved ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        ) : (
-                          <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                        )
-                      ) : (
-                        <MessageSquareWarning className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                      )}
-                      <span className="truncate">
-                        {isTopup
-                          ? isApproved
-                            ? bn
-                              ? `টপ-আপ অ্যাপ্রুভ: +${localDigits(alert.credits ?? 0, lang)}`
-                              : `Top-up approved: +${alert.credits ?? 0}`
-                            : bn
-                              ? `টপ-আপ রিজেক্ট: ${alert.customerName}`
-                              : `Top-up rejected: ${alert.customerName}`
-                          : alert.customerName}
-                      </span>
-                    </span>
-                    {isTopup ? (
-                      <Badge variant={isApproved ? "success" : "destructive"} className="shrink-0 text-[10px]">
-                        {isApproved ? (bn ? "অ্যাপ্রুভড" : "Approved") : bn ? "রিজেক্টেড" : "Rejected"}
-                      </Badge>
-                    ) : isUnread ? (
-                      <Badge variant="warning" className="shrink-0 text-[10px]">
-                        {alert.isHandoff
-                          ? bn
-                            ? "হ্যান্ডঅফ"
-                            : "Handoff"
-                          : bn
-                            ? `${localDigits(alert.unreadCount ?? 1, lang)} নতুন`
-                            : `${alert.unreadCount ?? 1} new`}
-                      </Badge>
-                    ) : (
-                      <span className="shrink-0 text-[10px] text-muted-foreground">{bn ? "পঠিত" : "Read"}</span>
-                    )}
-                  </div>
-                  {isTopup ? (
-                    <p className="line-clamp-2 w-full text-xs text-muted-foreground">
-                      {alert.preview
-                        ? alert.preview
-                        : isApproved
-                          ? bn
-                            ? `${alert.customerName} (${localDigits(alert.amountBdt ?? 0, lang)}৳) যোগ হয়েছে`
-                            : `${alert.customerName} (${alert.amountBdt ?? 0} BDT) added`
-                          : bn
-                            ? `${alert.customerName} (${localDigits(alert.amountBdt ?? 0, lang)}৳) বাতিল হয়েছে`
-                            : `${alert.customerName} (${alert.amountBdt ?? 0} BDT) rejected`}
-                    </p>
-                  ) : (
-                    alert.preview && <p className="line-clamp-2 w-full text-xs text-muted-foreground">{alert.preview}</p>
-                  )}
+                  <BellPlus className="h-4 w-4 shrink-0" />
+                  <span className="text-xs font-medium">{bn ? "সিস্টেম পুশ ও সাউন্ড চালু করুন" : "Enable system push & sound"}</span>
                 </DropdownMenuItem>
-              );
-            })}
-            {loadingMore && (
-              <div className="flex items-center justify-center py-2 text-xs text-muted-foreground">
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                {bn ? "লোড হচ্ছে..." : "Loading..."}
-              </div>
-            )}
-          </div>
-        )}
+              </>
+            ) : null
+          }
+        />
       </DropdownMenuContent>
     </DropdownMenu>
 

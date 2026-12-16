@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
 import { Bell, Bot, Briefcase, ChevronDown, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
@@ -31,6 +31,7 @@ import { handleActionResult, handleInvalidForm } from "@/lib/form-feedback";
 import { SETTINGS_TEXT_MAX, SHORT_TEXT_MAX, getSettingsSchema, type SettingsInput } from "@/lib/validations/settings";
 import { updateSettingsAction } from "@/server/actions/settings";
 import { offerEndToDateInput } from "@/lib/delivery";
+import { CARD_BUTTON_TEXT_MAX, DEFAULT_PRODUCT_CARD_BUTTON, DEFAULT_SERVICE_CARD_BUTTON } from "@/lib/card-buttons";
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
 
 type TabKey = "profile" | "delivery" | "support" | "comments" | "notifications";
@@ -68,6 +69,10 @@ const FIELD_TAB: Record<string, TabKey> = {
   aiCanEditOrders: "support",
   aiCanEditBookings: "support",
   orderChangeHandoffMessage: "support",
+  productCardButton: "support",
+  productCardButtonText: "support",
+  serviceCardButton: "support",
+  serviceCardButtonText: "support",
   mutedNotifications: "notifications",
 };
 
@@ -133,6 +138,10 @@ export function SettingsForm({
       aiCanEditOrders: workspace.aiCanEditOrders ?? true,
       aiCanEditBookings: workspace.aiCanEditBookings ?? true,
       orderChangeHandoffMessage: workspace.orderChangeHandoffMessage ?? "",
+      productCardButton: workspace.productCardButton ?? true,
+      productCardButtonText: workspace.productCardButtonText ?? "",
+      serviceCardButton: workspace.serviceCardButton ?? true,
+      serviceCardButtonText: workspace.serviceCardButtonText ?? "",
       mutedNotifications: (workspace.mutedNotifications ?? []).filter((t): t is SettingsInput["mutedNotifications"][number] =>
         (NOTIFICATION_TYPES as readonly string[]).includes(t),
       ),
@@ -976,6 +985,42 @@ export function SettingsForm({
                 />
               </CardContent>
             </Card>
+
+            {(hasProducts || hasServices) && (
+              <Card className="mt-4">
+                <CardHeader>
+                  <CardTitle>{bn ? "কার্ডের বাটন" : "Card buttons"}</CardTitle>
+                  <CardDescription>
+                    {bn
+                      ? "AI যখন পণ্য বা সার্ভিসের কার্ড পাঠায় (Messenger, Instagram, ওয়েবসাইট চ্যাট), তাতে “বিস্তারিত” বাটন সবসময় থাকে। নিচের বাটনটা রাখবেন কিনা আর তাতে কী লেখা থাকবে, এখান থেকে ঠিক করুন।"
+                      : "Cards the AI sends (Messenger, Instagram, website chat) always have a “Details” button. Choose whether the main button shows and what it says."}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  {hasProducts && (
+                    <CardButtonFields
+                      form={form}
+                      bn={bn}
+                      switchName="productCardButton"
+                      textName="productCardButtonText"
+                      title={bn ? "পণ্যের কার্ডে “এটি নিতে চাই” বাটন" : "“এটি নিতে চাই” button on product cards"}
+                      fallback={DEFAULT_PRODUCT_CARD_BUTTON}
+                    />
+                  )}
+                  {hasProducts && hasServices && <Separator />}
+                  {hasServices && (
+                    <CardButtonFields
+                      form={form}
+                      bn={bn}
+                      switchName="serviceCardButton"
+                      textName="serviceCardButtonText"
+                      title={bn ? "সার্ভিসের কার্ডে “বুক করতে চাই” বাটন" : "“বুক করতে চাই” button on service cards"}
+                      fallback={DEFAULT_SERVICE_CARD_BUTTON}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* Tab 4: Comments */}
@@ -1266,5 +1311,67 @@ export function SettingsForm({
         </DialogContent>
       </Dialog>
     </Form>
+  );
+}
+
+/** One card-button setting: on/off switch, and the button text when on (empty = the default text). */
+function CardButtonFields({
+  form,
+  bn,
+  switchName,
+  textName,
+  title,
+  fallback,
+}: {
+  form: UseFormReturn<SettingsInput>;
+  bn: boolean;
+  switchName: "productCardButton" | "serviceCardButton";
+  textName: "productCardButtonText" | "serviceCardButtonText";
+  title: string;
+  fallback: string;
+}) {
+  const on = form.watch(switchName);
+  return (
+    <div className="space-y-3">
+      <FormField
+        control={form.control}
+        name={switchName}
+        render={({ field }) => (
+          <FormItem className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <FormLabel>{title}</FormLabel>
+              <FormDescription>
+                {bn
+                  ? "বন্ধ করলে কার্ডে এই বাটন দেখাবে না, শুধু “বিস্তারিত” থাকবে। কাস্টমার তখনো মেসেজ লিখে অর্ডার/বুকিং করতে পারবে।"
+                  : "Off: the card shows only “Details”. Customers can still order or book by writing a message."}
+              </FormDescription>
+            </div>
+            <FormControl>
+              <Switch checked={field.value} onCheckedChange={field.onChange} />
+            </FormControl>
+          </FormItem>
+        )}
+      />
+      {on && (
+        <FormField
+          control={form.control}
+          name={textName}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{bn ? "বাটনে কী লেখা থাকবে (ঐচ্ছিক)" : "Button text (optional)"}</FormLabel>
+              <FormControl>
+                <Input placeholder={fallback} maxLength={CARD_BUTTON_TEXT_MAX} {...field} value={field.value ?? ""} />
+              </FormControl>
+              <FormDescription>
+                {bn
+                  ? `খালি রাখলে “${fallback}” দেখাবে। সর্বোচ্চ ২০ অক্ষর (Messenger-এর সীমা)।`
+                  : `Leave empty to show “${fallback}”. Up to 20 characters (Messenger's limit).`}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+    </div>
   );
 }

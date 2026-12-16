@@ -24,8 +24,11 @@ export const MODULES = [
 ] as const;
 export type ModuleKey = (typeof MODULES)[number];
 
-/** Most moderators one workspace may have (accepted members + pending invites). Same for every package. */
-export const MAX_MODERATORS = 5;
+/**
+ * Free plan: moderators per business (accepted members + pending invites) when the super admin
+ * has not set it (PlatformBillingSetting.freePlanMaxModerators). See freePlanModeratorLimit().
+ */
+export const FREE_PLAN_MAX_MODERATORS_DEFAULT = 3;
 /** Most invites one workspace may create in 24 hours. */
 export const MAX_INVITES_PER_DAY = 20;
 /** Days an invite link stays valid. */

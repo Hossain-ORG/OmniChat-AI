@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "@/lib/toast";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
 import {
+  Bell,
   Briefcase,
   Building2,
   UserSearch,
@@ -119,6 +120,7 @@ const MERCHANT_NAV: NavSection[] = [
       { href: "/dashboard/settings", key: "settings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
       { href: "/dashboard/team", key: "team", icon: UsersRound, tint: "from-[#22d3a6] to-[#1f5bff]" },
       { href: "/dashboard/activity", key: "activity", icon: History, tint: "from-[#f59e0b] to-[#9b1cff]" },
+      { href: "/dashboard/notifications", key: "notifications", icon: Bell, tint: "from-[#f59e0b] to-[#ff4f8b]" },
       { href: "/dashboard/announcements", key: "announcements", icon: Megaphone, badgeKey: "unreadAnnouncements", tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/dashboard/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#9b1cff]" },
     ],
@@ -147,6 +149,7 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionAdminSystem",
     items: [
+      { href: "/admin/notifications", key: "notifications", icon: Bell, tint: "from-[#f59e0b] to-[#ff4f8b]" },
       { href: "/admin/announcements", key: "announcements", icon: Megaphone, tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/admin/media", key: "mediaLibrary", icon: Images, tint: "from-[#22d3ee] to-[#6366f1]" },
       { href: "/admin/ai-keys", key: "aiKeys", icon: KeyRound, tint: "from-[#f59e0b] to-[#1f5bff]" },

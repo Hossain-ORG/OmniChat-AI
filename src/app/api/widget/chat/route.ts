@@ -1,4 +1,5 @@
 import { isWorkspaceLive } from "@/lib/account-lifecycle";
+import { storedCardLabel } from "@/lib/card-buttons";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { corsJson, corsPreflight } from "@/lib/cors";
@@ -44,7 +45,7 @@ function validationError(issues: { path: (string | number)[]; message: string }[
 /** Cards / photos / quick-reply buttons for the widget, from a reply or a stored message's metadata. */
 function widgetExtras(meta: unknown) {
   const m = (meta && typeof meta === "object" ? meta : {}) as {
-    productCards?: Array<{ id?: unknown; title?: unknown; priceText?: unknown; stock?: unknown; imageUrl?: unknown; kind?: unknown; duration?: unknown; productUrl?: unknown }>;
+    productCards?: Array<{ id?: unknown; title?: unknown; priceText?: unknown; stock?: unknown; imageUrl?: unknown; kind?: unknown; duration?: unknown; productUrl?: unknown; actionLabel?: unknown }>;
     imageUrls?: unknown;
     audioUrls?: unknown;
     quickReplies?: unknown;
@@ -62,6 +63,8 @@ function widgetExtras(meta: unknown) {
             inStock: c.kind === "SERVICE" || (typeof c.stock === "number" ? c.stock > 0 : true),
             duration: typeof c.duration === "string" ? c.duration.slice(0, 60) : null,
             url: pageLink(c.productUrl),
+            /** Main button text; null = hidden by the merchant. */
+            action: storedCardLabel(c.kind === "SERVICE" ? "SERVICE" : "PRODUCT", c.actionLabel),
           },
         ]
       : [],

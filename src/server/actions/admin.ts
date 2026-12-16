@@ -11,12 +11,13 @@ import { formatNumber } from "@/lib/utils";
 import {
   creditAdjustmentSchema,
   moderatorLimitSchema,
+  planLimitsSchema,
   channelRefSchema,
   userIdSchema,
   workspaceLimitSchema,
   workspaceStatusSchema,
 } from "@/lib/validations/admin";
-import { MAX_MODERATORS } from "@/lib/permissions";
+import { freePlanModeratorLimit } from "@/lib/team";
 import { MAX_WORKSPACES_PER_USER } from "@/lib/account-lifecycle";
 import { purgeUser, restoreAccount } from "@/lib/account-deletion";
 
@@ -109,10 +110,35 @@ export async function setModeratorLimitAction(input: unknown): Promise<ActionRes
   if (!updated) return fail(bn ? "ওয়ার্কস্পেস পাওয়া যায়নি" : "Workspace not found");
   console.info(`[admin] ${admin.email} set workspace ${workspaceId} maxModerators → ${maxModerators ?? "default"}`);
   revalidatePath(`/admin/workspaces/${workspaceId}`);
-  const effective = maxModerators ?? MAX_MODERATORS;
+  const effective = maxModerators ?? (await freePlanModeratorLimit());
   return {
     ok: true,
     message: bn ? `মডারেটর সীমা এখন ${localDigits(effective, lang)} জন` : `Moderator limit is now ${effective}`,
+  };
+}
+
+/** Super-admin Settings: free plan limits (moderators per business). Per-workspace overrides still win. */
+export async function savePlanLimitsAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(planLimitsSchema, input);
+  if (!v.success) return v.result;
+  const { freePlanMaxModerators } = v.data;
+  await prisma.platformBillingSetting.upsert({
+    where: { id: "default" },
+    create: { id: "default", freePlanMaxModerators },
+    update: { freePlanMaxModerators },
+  });
+  console.info(`[admin] ${admin.email} set freePlanMaxModerators → ${freePlanMaxModerators}`);
+  revalidatePath("/admin/settings");
+  revalidatePath("/admin/workspaces", "layout");
+  revalidatePath("/dashboard/team", "layout");
+  return {
+    ok: true,
+    message: bn
+      ? `ফ্রি প্ল্যানে এখন প্রতি বিজনেসে ${localDigits(freePlanMaxModerators, lang)} জন মডারেটর`
+      : `Free plan now allows ${freePlanMaxModerators} moderators per business`,
   };
 }
 

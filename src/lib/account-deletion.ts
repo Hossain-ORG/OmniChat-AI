@@ -115,6 +115,7 @@ export async function purgeUser(userId: string): Promise<boolean> {
         await tx.memberInvite.deleteMany({ where });
         await tx.activityLog.deleteMany({ where });
         await tx.announcementRead.deleteMany({ where });
+        await tx.notification.deleteMany({ where });
         await tx.pushSubscription.deleteMany({ where });
         await tx.supportThread.deleteMany({ where });
         await tx.membership.deleteMany({ where });

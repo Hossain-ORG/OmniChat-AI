@@ -84,6 +84,11 @@ export async function updateAnnouncementAction(input: unknown): Promise<ActionRe
     },
   });
 
+  // Unpublished: take its bell row away too.
+  if (existing.isPublished && !v.isPublished) {
+    await prisma.notification.deleteMany({ where: { dedupeKey: `announcement:${updated.id}` } }).catch(() => undefined);
+  }
+
   if (becomingPublished) {
     after(() => sendAnnouncementNotification({
       id: updated.id,
@@ -110,6 +115,8 @@ export async function deleteAnnouncementAction(input: unknown): Promise<ActionRe
   if (!existing) return fail(bn ? "অ্যানাউন্সমেন্ট পাওয়া যায়নি।" : "Announcement not found.");
 
   await prisma.announcement.delete({ where: { id: existing.id } });
+  // Its bell row goes too, so nobody opens a deleted announcement.
+  await prisma.notification.deleteMany({ where: { dedupeKey: `announcement:${existing.id}` } }).catch(() => undefined);
   if (existing.attachmentUrl) {
     void deleteCloudinaryImageByUrl(existing.attachmentUrl);
   }

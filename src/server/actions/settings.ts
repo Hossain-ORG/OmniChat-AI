@@ -36,6 +36,8 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       "deliveryOfferTitle",
       "commentReplyTemplate",
       "orderChangeHandoffMessage",
+      "productCardButtonText",
+      "serviceCardButtonText",
     ] as const);
 
     if (cleaned.supportPhone) {
