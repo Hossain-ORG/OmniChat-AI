@@ -1901,6 +1901,10 @@ function finalizeReply(params: {
       productCards.push(...fresh);
       if (before > 0 && fresh.length === 0) reply = pointToCardsAbove(reply);
     }
+    // A tap on a card's button ("বিস্তারিত", "এটি নিতে চাই") is about that one item, which the customer is
+    // already looking at: answer in text only, never with another carousel (Messenger/Instagram postback,
+    // or the website chat's "<title> সম্পর্কে বিস্তারিত জানতে চাই").
+    if (params.postbackProductId || isCardDetailsRequest(params.userText)) productCards.length = 0;
 
     const inferredQuickReplies = autoAttachQuickReplies(
       reply,
@@ -2095,6 +2099,12 @@ function isPureGenericBrowse(userText: string): boolean {
   if (tokens.length === 0 || !tokens.every((t) => GENERIC_BROWSE_WORDS.has(t))) return false;
   // "hello", "assalamu alaikum bhai": a greeting, not a browse request.
   return tokens.some((t) => !GREETING_WORDS.has(t));
+}
+
+/** The website chat's "বিস্তারিত" button text, or a bare "বিস্তারিত" / "details" tap. */
+export function isCardDetailsRequest(userText: string): boolean {
+  const t = userText.trim();
+  return /সম্পর্কে বিস্তারিত জানতে চাই$/.test(t) || /^(বিস্তারিত|details|bistarito)$/i.test(t);
 }
 
 /** The customer asks to see items (again): the only time cards already shown may be sent again. */
