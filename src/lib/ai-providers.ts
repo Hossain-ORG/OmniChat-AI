@@ -60,7 +60,8 @@ export const AI_PROVIDERS: Record<AiProviderId, AiProviderInfo> = {
     id: "groq",
     name: "Groq",
     baseURL: "https://api.groq.com/openai/v1",
-    vision: "model",
+    // Its vision models (Llama 4) were retired in 2026; flip back if Groq adds one.
+    vision: "no",
     audio: "whisper",
     whisperModel: "whisper-large-v3",
     modelHint: "openai/gpt-oss-120b",

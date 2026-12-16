@@ -44,12 +44,21 @@ export async function saveAiKeyAction(input: unknown): Promise<ActionResult> {
   const secret = d.apiKey ? { encryptedKey: encryptApiKey(d.apiKey), keyHint: keyHintOf(d.apiKey) } : null;
 
   if (d.id) {
-    const existing = await prisma.aiProviderKey.findUnique({ where: { id: d.id }, select: { id: true } });
+    const existing = await prisma.aiProviderKey.findUnique({
+      where: { id: d.id },
+      select: { provider: true, model: true, baseUrl: true },
+    });
     if (!existing) return fail(bn ? "key টি পাওয়া যায়নি" : "Key not found");
+    // The stored key belongs to the old provider.
+    if (existing.provider !== d.provider && !secret) {
+      return fail(bn ? "প্রোভাইডার বদলালে নতুন প্রোভাইডারের API key দিতে হবে" : "Changing the provider needs that provider's API key");
+    }
+    // A new key, provider, model or URL is worth a fresh start; a new name or priority is not.
+    const fresh =
+      Boolean(secret) || existing.provider !== data.provider || existing.model !== data.model || existing.baseUrl !== data.baseUrl;
     await prisma.aiProviderKey.update({
       where: { id: d.id },
-      // A new key, provider or model is worth a fresh start.
-      data: { ...data, ...(secret ?? {}), status: "ACTIVE", limitedUntil: null, lastError: null, lastErrorAt: null },
+      data: { ...data, ...(secret ?? {}), ...(fresh ? { status: "ACTIVE", limitedUntil: null, lastError: null, lastErrorAt: null } : {}) },
     });
   } else {
     if (!secret) return fail(bn ? "API key দিন" : "API key is required");
@@ -126,7 +135,12 @@ export async function listAiModelsAction(input: unknown): Promise<ActionResult<{
       provider: z.enum(AI_PROVIDER_IDS),
       apiKey: z.string().trim().max(500).optional(),
       id: idSchema.optional(),
-      baseUrl: z.string().trim().max(300).optional(),
+      baseUrl: z
+        .string()
+        .trim()
+        .max(300)
+        .refine((v) => v === "" || /^https:\/\/[^\s]+$/i.test(v), "https:// only")
+        .optional(),
     }),
     input,
   );

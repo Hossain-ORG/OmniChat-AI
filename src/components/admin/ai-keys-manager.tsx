@@ -144,10 +144,19 @@ function capabilityNote(provider: AiProviderId, purpose: AiKeyPurposeId, bn: boo
   const info = AI_PROVIDERS[provider];
   if (purpose === "TEXT") return null;
   if (info.vision === "no") {
-    return purpose === "MEDIA"
+    if (purpose === "MEDIA") {
+      return info.audio
+        ? bn
+          ? `${info.name} ছবি বোঝে না: এই key শুধু ভয়েস মেসেজে চলবে, ছবি অন্য key বা .env এ যাবে।`
+          : `${info.name} cannot read photos: this key only transcribes voice; photos go to another key or .env.`
+        : bn
+          ? `${info.name} ছবি বা ভয়েস কোনোটাই পারে না, তাই এই key কোনো কাজে লাগবে না। "শুধু টেক্সট" বা অন্য প্রোভাইডার দিন।`
+          : `${info.name} handles neither photos nor voice, so this key will never be used. Use "Text only" or another provider.`;
+    }
+    return info.audio
       ? bn
-        ? `${info.name} ছবি বোঝে না, তাই এই key কোনো কাজে লাগবে না। "শুধু টেক্সট" বা অন্য প্রোভাইডার দিন।`
-        : `${info.name} cannot read photos, so this key will never be used. Use "Text only" or another provider.`
+        ? `${info.name} ছবি বোঝে না: এই key টেক্সট আর ভয়েসে চলবে, ছবি অন্য key বা .env এ যাবে।`
+        : `${info.name} cannot read photos: this key handles text and voice; photos go to another key or .env.`
       : bn
         ? `${info.name} ছবি বোঝে না: এই key শুধু টেক্সটে চলবে।`
         : `${info.name} cannot read photos: this key will only handle text.`;
@@ -815,7 +824,11 @@ export function AiKeysManager({
                           autoComplete="off"
                           className="font-mono"
                           placeholder={
-                            editing
+                            editing && editing.provider !== provider
+                              ? bn
+                                ? `${providerInfo.name} এর নতুন key দিন`
+                                : `Enter the ${providerInfo.name} key`
+                              : editing
                               ? bn
                                 ? `খালি রাখলে আগের key থাকবে (…${editing.keyHint})`
                                 : `Leave empty to keep the current key (…${editing.keyHint})`

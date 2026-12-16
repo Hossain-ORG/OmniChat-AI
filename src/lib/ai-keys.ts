@@ -34,7 +34,7 @@ export function encryptApiKey(plain: string): string {
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
 }
 
-function decryptApiKey(stored: string): string | null {
+export function decryptApiKey(stored: string): string | null {
   try {
     const [version, iv, tag, data] = stored.split(":");
     if (version !== "v1" || !iv || !tag || !data) return null;
@@ -222,6 +222,8 @@ type Failure =
   | { kind: "limit"; until: number; reason: string }
   | { kind: "invalid"; reason: string }
   | { kind: "transient"; reason: string }
+  /** This provider or model cannot take this request (too big, no photos, no tools); another may. */
+  | { kind: "unsupported"; reason: string }
   | { kind: "request"; reason: string };
 
 function errorText(err: unknown): string {
@@ -249,12 +251,28 @@ function nextPacificMidnight(now = Date.now()): number {
   return now + (86_400_000 - elapsed) + 120_000;
 }
 
+/** "1h2m3.5s", "26.4s", "450ms" → seconds. */
+function durationSeconds(text: string): number | null {
+  const m = text.match(/^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/i);
+  if (!m || !m.slice(1).some(Boolean)) return null;
+  const [, h, min, sec, ms] = m.map((v) => (v ? Number(v) : 0));
+  return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+/** How long the provider asks us to wait: Retry-After header, Gemini's retryDelay, or "try again in 1m26s" (OpenAI, Groq). */
 function retryDelaySeconds(err: unknown, text: string): number | null {
   const header = (err as { headers?: { get?: (name: string) => string | null } } | null)?.headers?.get?.("retry-after");
   if (header && Number.isFinite(Number(header))) return Number(header);
-  const m = text.match(/retry in\s*([\d.]+)\s*s/i) ?? text.match(/retryDelay\\?"?\s*:\s*\\?"([\d.]+)s/i);
-  return m ? Number(m[1]) : null;
+  const phrase = text.match(/(?:retry|try again) in\s*([\dhms.]+)/i);
+  if (phrase) {
+    const secs = durationSeconds(phrase[1].replace(/\.$/, ""));
+    if (secs !== null) return secs;
+  }
+  const gemini = text.match(/retryDelay\\?"?\s*:\s*\\?"([\d.]+)s/i);
+  return gemini ? Number(gemini[1]) : null;
 }
+
+const MAX_REST_S = 26 * 3600;
 
 export function classifyAiError(err: unknown): Failure {
   const status = (err as { status?: unknown } | null)?.status;
@@ -264,9 +282,11 @@ export function classifyAiError(err: unknown): Failure {
   const now = Date.now();
 
   if (code === 429 || (code !== undefined && code < 500 && /RESOURCE_EXHAUSTED/i.test(text))) {
-    if (/PerDay|per[\s_-]?day|daily/i.test(text)) return { kind: "limit", until: nextPacificMidnight(now), reason };
+    // Google's daily quota resets at midnight Pacific; its retryDelay on these is only a few seconds.
+    if (/PerDay/i.test(text)) return { kind: "limit", until: nextPacificMidnight(now), reason };
     const secs = retryDelaySeconds(err, text);
-    if (secs !== null) return { kind: "limit", until: now + Math.min(3600, Math.max(10, Math.ceil(secs))) * 1000, reason };
+    if (secs !== null) return { kind: "limit", until: now + Math.min(MAX_REST_S, Math.max(10, Math.ceil(secs))) * 1000, reason };
+    if (/per[\s_-]?day|daily/i.test(text)) return { kind: "limit", until: nextPacificMidnight(now), reason };
     if (/insufficient_quota|exceeded your current quota|billing/i.test(text)) return { kind: "limit", until: now + 60 * 60_000, reason };
     return { kind: "limit", until: now + 60_000, reason };
   }
@@ -276,6 +296,13 @@ export function classifyAiError(err: unknown): Failure {
     return { kind: "invalid", reason };
   }
   if (code === 404) return { kind: "invalid", reason: `Model or endpoint not found: ${reason}` };
+  if (
+    code === 413 ||
+    (code === 400 &&
+      /does not support|not supported|unsupported|image input|multimodal|context[_ ]length|maximum context|too large|tool_use_failed|failed to call a function/i.test(text))
+  ) {
+    return { kind: "unsupported", reason };
+  }
   if (code !== undefined && (code >= 500 || code === 408 || code === 409)) return { kind: "transient", reason };
   if (code === undefined) {
     const name = (err as { name?: unknown } | null)?.name;
@@ -451,8 +478,16 @@ function noKeyError(task: AiTask): Error {
   );
 }
 
-async function runWithAiKeys<T>(task: AiTask, fn: (c: Candidate) => Promise<T>): Promise<{ value: T; candidate: Candidate }> {
-  const candidates = await candidatesFor(task);
+async function runWithAiKeys<T>(
+  task: AiTask,
+  fn: (c: Candidate) => Promise<T>,
+  preferProvider?: AiProviderId,
+): Promise<{ value: T; candidate: Candidate }> {
+  let candidates = await candidatesFor(task);
+  if (preferProvider) {
+    // Stable: keeps priority order within each group.
+    candidates = [...candidates.filter((c) => c.provider === preferProvider), ...candidates.filter((c) => c.provider !== preferProvider)];
+  }
   if (candidates.length === 0) throw noKeyError(task);
 
   let lastErr: unknown = null;
@@ -484,6 +519,10 @@ async function runWithAiKeys<T>(task: AiTask, fn: (c: Candidate) => Promise<T>):
           await markInvalid(c, f.reason);
           break;
         }
+        if (f.kind === "unsupported") {
+          await recordRequestError(c, f.reason);
+          break;
+        }
         // The provider refused this request itself (bad parameter, a model without tools...).
         // Another provider may take it, but do not repeat a broken request on every key.
         await recordRequestError(c, f.reason);
@@ -505,11 +544,30 @@ async function runWithAiKeys<T>(task: AiTask, fn: (c: Candidate) => Promise<T>):
 export type AiChatParams = Omit<OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, "model" | "stream">;
 
 /** One chat completion on the first usable key for the task; `completion.model` is the model that answered. */
-export async function aiChat(task: "TEXT" | "MEDIA", params: AiChatParams): Promise<OpenAI.Chat.Completions.ChatCompletion> {
-  const { value, candidate } = await runWithAiKeys(task, (c) =>
-    clientFor(c).chat.completions.create({ ...params, model: c.model, stream: false }),
+const providerOf = new WeakMap<object, AiProviderId>();
+
+/** The provider that answered a completion from `aiChat`. */
+export function completionProvider(completion: object): AiProviderId | undefined {
+  return providerOf.get(completion);
+}
+
+/**
+ * One chat completion on the first usable key for the task; `completion.model` is the model that
+ * answered. `preferProvider` keeps a multi-round tool loop on one provider while it has a usable
+ * key, since providers can disagree on each other's tool-call history.
+ */
+export async function aiChat(
+  task: "TEXT" | "MEDIA",
+  params: AiChatParams,
+  opts: { preferProvider?: AiProviderId } = {},
+): Promise<OpenAI.Chat.Completions.ChatCompletion> {
+  const { value, candidate } = await runWithAiKeys(
+    task,
+    (c) => clientFor(c).chat.completions.create({ ...params, model: c.model, stream: false }),
+    opts.preferProvider,
   );
   value.model = candidate.model;
+  providerOf.set(value, candidate.provider);
   return value;
 }
 

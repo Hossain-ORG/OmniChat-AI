@@ -7,7 +7,8 @@ import type {
 import type { Booking, ChannelType, Language, Message, Order, OrderItem, Product, Service, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { aiChat, aiTranscribe, defaultAiModelLabel } from "@/lib/ai-keys";
+import { aiChat, aiTranscribe, completionProvider, defaultAiModelLabel } from "@/lib/ai-keys";
+import type { AiProviderId } from "@/lib/ai-providers";
 import { createBookingFromAi, updateBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi, updateOrderFromAi } from "@/lib/orders";
 import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
@@ -1229,6 +1230,8 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
 
   // The model that answered last; replies are tagged with it.
   let model = defaultAiModelLabel();
+  // Later tool rounds stay on the provider that answered the first one while it can.
+  let provider: AiProviderId | undefined;
   const task = taskFor(messages);
   const tools = getToolsForWorkspace(workspace);
   const usage: AiUsage = {
@@ -1247,6 +1250,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     usage.promptTokens += lastPromptTokens;
     usage.completionTokens += c.usage?.completion_tokens ?? 0;
     model = c.model;
+    provider ??= completionProvider(c);
     return c;
   };
   // Hard ceiling on what one reply may cost us: the charge is fixed (text cost, more for image/voice),
@@ -1261,12 +1265,16 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const completion = track(
-      await aiChat(task, {
-        messages,
-        tools,
-        tool_choice: "auto",
-        temperature: 0.4,
-      }),
+      await aiChat(
+        task,
+        {
+          messages,
+          tools,
+          tool_choice: "auto",
+          temperature: 0.4,
+        },
+        { preferProvider: provider },
+      ),
     );
     const message = completion.choices[0]?.message;
     if (!message) throw new Error("LLM returned no choices");
@@ -1653,7 +1661,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   }
 
   // Tool loop exhausted: ask for a final text answer without tools.
-  const final = track(await aiChat(task, { messages, temperature: 0.4 }));
+  const final = track(await aiChat(task, { messages, temperature: 0.4 }, { preferProvider: provider }));
   const rawReply = (final.choices[0]?.message?.content ?? "").trim();
   if (!rawReply) throw new Error("LLM did not produce a final reply");
   return withUsage(finalizeReply({
