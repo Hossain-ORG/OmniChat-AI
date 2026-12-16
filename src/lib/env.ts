@@ -58,6 +58,10 @@ export const env = {
   get metaAppId(): string | undefined {
     return optional("META_APP_ID");
   },
+  /** Bearer secret for /api/cron/* (scheduled jobs). Unset = those routes refuse every call. */
+  get cronSecret(): string | undefined {
+    return optional("CRON_SECRET");
+  },
   get metaAppSecret(): string | undefined {
     return optional("META_APP_SECRET");
   },

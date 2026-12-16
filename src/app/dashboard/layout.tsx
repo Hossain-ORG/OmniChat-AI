@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AlertTriangle, Ban, Megaphone, PowerOff } from "lucide-react";
-import { requireWorkspace, isSuperAdmin } from "@/lib/auth";
+import { LIVE_MEMBERSHIP, requireWorkspace, isSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
 import { getI18n } from "@/lib/i18n-server";
@@ -68,7 +68,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       },
     }),
     prisma.membership.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, ...LIVE_MEMBERSHIP },
       orderBy: { createdAt: "asc" },
       select: { role: true, workspace: { select: { id: true, name: true } } },
     }),

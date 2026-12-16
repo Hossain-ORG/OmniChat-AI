@@ -36,6 +36,10 @@ export const ACTIVITY_LABELS = {
   "team.join": { bn: "টিমে যোগ দিয়েছেন", en: "Joined the team" },
   "team.leave": { bn: "টিম ছেড়েছেন", en: "Left the team" },
   "team.transfer": { bn: "মালিকানা হস্তান্তর", en: "Transferred ownership" },
+  "workspace.create": { bn: "ব্যবসা খোলা হয়েছে", en: "Opened the business" },
+  "account.delete": { bn: "অ্যাকাউন্ট ডিলিটের অনুরোধ", en: "Asked to delete the account" },
+  "account.restore": { bn: "অ্যাকাউন্ট ফিরিয়ে আনা হয়েছে", en: "Restored the account" },
+  "credits.page_claimed": { bn: "পেজটি আগে ফ্রি ক্রেডিট পেয়েছে", en: "Page already used its free credits" },
 } as const;
 
 export type ActivityAction = keyof typeof ACTIVITY_LABELS;

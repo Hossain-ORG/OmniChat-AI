@@ -43,8 +43,8 @@ const ERROR_MESSAGES: Record<string, { en: string; bn: string }> = {
     bn: "Instagram কানেকশন বাতিল করা হয়েছে।",
   },
   instagram_already_connected: {
-    en: "This Instagram account is already connected to another workspace.",
-    bn: "এই Instagram অ্যাকাউন্টটি ইতিমধ্যে অন্য একটি ওয়ার্কস্পেসে কানেক্টেড আছে।",
+    en: "This Instagram account is connected to another account. An account can be in one business at a time. Remove it there first, then connect it here.",
+    bn: "এই Instagram অ্যাকাউন্টটি অন্য একটি অ্যাকাউন্টে কানেক্ট আছে। একটি অ্যাকাউন্ট একসাথে একটি ব্যবসাতেই থাকতে পারে। আগে ওখান থেকে রিমুভ করুন, তারপর এখানে কানেক্ট করুন।",
   },
   instagram_failed: {
     en: "Could not connect to Instagram. Make sure your account is Business/Creator and Instagram OAuth redirect URI is configured.",

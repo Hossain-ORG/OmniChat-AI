@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, X } from "lucide-react";
+import { AlertTriangle, Check, Coins, Link2Off, Loader2, X } from "lucide-react";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { localDigits } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,18 +19,35 @@ export interface PickableMetaPage {
   name: string;
   pictureUrl: string | null;
   alreadyConnected: boolean;
+  /** Connected to another account: it must be removed there first (one page = one account). */
+  connectedElsewhere: boolean;
+  /** Its linked Instagram is connected to another account (the Page itself can still be connected). */
+  instagramElsewhere: boolean;
+  /** Connecting it removes this business's remaining welcome free credits. */
+  costsCredits: boolean;
   instagram: { id: string; username: string | null } | null;
 }
 
-export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage[]; lang?: Lang }) {
+export function MetaPagePicker({ pages, creditRisk = 0, lang = "en" }: { pages: PickableMetaPage[]; creditRisk?: number; lang?: Lang }) {
   const bn = lang === "bn";
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>(() =>
-    pages.filter((p) => p.alreadyConnected).map((p) => p.id),
+    pages.filter((p) => p.alreadyConnected && !p.connectedElsewhere).map((p) => p.id),
   );
   const [pending, startTransition] = useTransition();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const risky = creditRisk > 0 && pages.some((p) => p.costsCredits && selected.includes(p.id));
 
-  function toggle(id: string) {
+  function toggle(page: PickableMetaPage) {
+    if (page.connectedElsewhere) {
+      toast.error(
+        bn
+          ? "এই পেজটি অন্য একটি অ্যাকাউন্টে কানেক্ট আছে। আগে ওখান থেকে রিমুভ করুন, তারপর এখানে কানেক্ট করুন।"
+          : "This page is connected to another account. Remove it there first, then connect it here.",
+      );
+      return;
+    }
+    const id = page.id;
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
@@ -37,8 +56,18 @@ export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage
       toast.error(bn ? "কমপক্ষে ১টি Facebook Page সিলেক্ট করুন।" : "Select at least one Facebook Page.");
       return;
     }
+    // Free credits would be cut: say so first and connect only after they agree.
+    if (risky) {
+      setConfirmOpen(true);
+      return;
+    }
+    connect(false);
+  }
+
+  function connect(acceptCreditLoss: boolean) {
     startTransition(async () => {
-      const res = await connectSelectedMetaPagesAction({ pageIds: selected });
+      const res = await connectSelectedMetaPagesAction({ pageIds: selected, acceptCreditLoss });
+      setConfirmOpen(false);
       if (res.ok) {
         toast.success(res.message ?? (bn ? "কানেক্ট হয়েছে!" : "Connected!"));
         router.replace("/dashboard/channels");
@@ -86,12 +115,15 @@ export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage
                 key={page.id}
                 type="button"
                 disabled={pending}
-                onClick={() => toggle(page.id)}
+                aria-disabled={page.connectedElsewhere}
+                onClick={() => toggle(page)}
                 className={cn(
                   "flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors",
-                  isChecked
-                    ? "border-indigo-500 bg-indigo-500/15"
-                    : "border-white/10 bg-black/25 hover:border-white/25",
+                  page.connectedElsewhere
+                    ? "cursor-not-allowed border-white/10 bg-black/25 opacity-60"
+                    : isChecked
+                      ? "border-indigo-500 bg-indigo-500/15"
+                      : "border-white/10 bg-black/25 hover:border-white/25",
                 )}
               >
                 <div className="flex min-w-0 items-center gap-3">
@@ -114,6 +146,27 @@ export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage
                         </span>
                       )}
                     </div>
+                    {page.connectedElsewhere ? (
+                      <p className="mt-1 flex items-start gap-1 text-[11px] text-rose-300">
+                        <Link2Off className="mt-0.5 h-3 w-3 shrink-0" />
+                        {bn ? "অন্য অ্যাকাউন্টে কানেক্ট আছে। আগে ওখান থেকে রিমুভ করুন।" : "Connected to another account. Remove it there first."}
+                      </p>
+                    ) : (
+                      <>
+                        {page.instagramElsewhere && (
+                          <p className="mt-1 flex items-start gap-1 text-[11px] text-amber-300">
+                            <Link2Off className="mt-0.5 h-3 w-3 shrink-0" />
+                            {bn ? "Instagram অন্য অ্যাকাউন্টে আছে, শুধু Facebook পেজ কানেক্ট হবে।" : "Its Instagram is in another account; only the Facebook Page connects."}
+                          </p>
+                        )}
+                        {page.costsCredits && (
+                          <p className="mt-1 flex items-start gap-1 text-[11px] text-amber-300">
+                            <Coins className="mt-0.5 h-3 w-3 shrink-0" />
+                            {bn ? "আগে অন্য অ্যাকাউন্টে ফ্রি ক্রেডিট পেয়েছে" : "Already got free credits in another account"}
+                          </p>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
                 <span
@@ -129,6 +182,17 @@ export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage
           })}
         </div>
 
+        {risky && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <p>
+              {bn
+                ? `সিলেক্ট করা একটি পেজ আগে অন্য অ্যাকাউন্টে ফ্রি ক্রেডিট পেয়েছিল। কানেক্ট করলে এই ব্যবসার ${localDigits(creditRisk, lang)}টি ফ্রি ক্রেডিট কেটে নেওয়া হবে।`
+                : `A selected page already got free credits in another account. Connecting it removes ${creditRisk} free credits from this business.`}
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <Button type="button" variant="outline" onClick={handleCancel} disabled={pending}>
             {bn ? "বাতিল" : "Cancel"}
@@ -141,6 +205,21 @@ export function MetaPagePicker({ pages, lang = "en" }: { pages: PickableMetaPage
           </Button>
         </div>
       </CardContent>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        destructive
+        pending={pending}
+        onConfirm={() => connect(true)}
+        title={bn ? "ফ্রি ক্রেডিট কেটে নেওয়া হবে" : "Free credits will be removed"}
+        description={
+          bn
+            ? `এই পেজ আগে অন্য একটি অ্যাকাউন্টে ফ্রি ক্রেডিট পেয়েছিল। একটি পেজে ফ্রি ক্রেডিট একবারই দেওয়া হয়, তাই কানেক্ট করলে এই ব্যবসার ${localDigits(creditRisk, lang)}টি ফ্রি ক্রেডিট কেটে নেওয়া হবে। কেনা (পেইড) ক্রেডিট কাটা হবে না।`
+            : `This page already got free credits in another account. Free credits are given once per page, so connecting it removes ${creditRisk} free credits from this business. Paid credits are not touched.`
+        }
+        confirmLabel={bn ? "বুঝেছি, কানেক্ট করুন" : "I understand, connect"}
+        cancelLabel={bn ? "ফিরে যান" : "Cancel"}
+      />
     </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { isWorkspaceLive } from "@/lib/account-lifecycle";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine, transcribeAudioUrls } from "@/lib/ai-engine";
@@ -127,10 +128,11 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
 
   const workspace = await prisma.workspace.findUniqueOrThrow({
     where: { id: input.workspaceId },
-    select: { aiEnabled: true, status: true, aiReadImages: true, aiReadVoice: true },
+    select: { aiEnabled: true, status: true, aiReadImages: true, aiReadVoice: true, deletionRequestedAt: true, deletedAt: true },
   });
   const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
-  if (workspace.status === "SUSPENDED") return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
+  // Suspended, or the owner deleted the account: the bot stays quiet.
+  if (!isWorkspaceLive(workspace)) return { ...base, status: "SUSPENDED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
   if (!workspace.aiEnabled) return { ...base, status: "AI_DISABLED", humanTakeover: conversation.humanTakeover || isTemporarilyPaused };
   if (conversation.humanTakeover || isTemporarilyPaused) {
     if (!input.isSandbox) {

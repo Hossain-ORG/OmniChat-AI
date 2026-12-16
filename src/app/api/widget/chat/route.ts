@@ -1,3 +1,4 @@
+import { isWorkspaceLive } from "@/lib/account-lifecycle";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { corsJson, corsPreflight } from "@/lib/cors";
@@ -13,11 +14,11 @@ type WebChannelLookup =
   | { ok: false; status: number; error: string };
 
 async function getWebChannel(publicKey: string): Promise<WebChannelLookup> {
-  const workspace = await prisma.workspace.findUnique({ where: { publicKey }, select: { id: true, status: true, logoUrl: true } });
+  const workspace = await prisma.workspace.findUnique({ where: { publicKey }, select: { id: true, status: true, logoUrl: true, deletionRequestedAt: true, deletedAt: true } });
   // Only https logos: the widget runs on merchants' https pages, where http images are blocked.
   const logoUrl = workspace?.logoUrl && /^https:\/\//i.test(workspace.logoUrl) ? workspace.logoUrl : null;
   if (!workspace) return { ok: false, status: 404, error: "Chat is not available for this website" };
-  if (workspace.status === "SUSPENDED") return { ok: false, status: 403, error: "Chat is temporarily unavailable" };
+  if (!isWorkspaceLive(workspace)) return { ok: false, status: 403, error: "Chat is temporarily unavailable" };
 
   const existing = await prisma.channel.findFirst({ where: { workspaceId: workspace.id, type: "WEB" } });
   if (existing) {

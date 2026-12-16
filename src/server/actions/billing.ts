@@ -274,6 +274,15 @@ export async function reviewTopupRequestAction(input: unknown): Promise<ActionRe
     }
 
     if (decision === "APPROVED") {
+      // A purged business can't use credits: reject the request (and refund the payment outside the app).
+      const ws = await tx.workspace.findUnique({ where: { id: req.workspaceId }, select: { deletedAt: true } });
+      if (ws?.deletedAt) {
+        return {
+          error: bn
+            ? "এই ব্যবসাটি মুছে ফেলা হয়েছে, তাই ক্রেডিট দেওয়া যাবে না। রিকোয়েস্টটি রিজেক্ট করে টাকা ফেরত দিন।"
+            : "This business was deleted, so credits can't be added. Reject the request and refund the payment.",
+        };
+      }
       // The submit-time duplicate check can race; never pay out the same bKash TrxID twice.
       const alreadyPaid = await tx.creditTopupRequest.findFirst({
         where: { transactionId: req.transactionId, status: "APPROVED", id: { not: req.id } },

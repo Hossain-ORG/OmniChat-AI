@@ -1,3 +1,4 @@
+import { isWorkspaceLive } from "@/lib/account-lifecycle";
 import type { Channel, CommentReplyStatus, Prisma, Workspace } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { classifyComment, evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
@@ -95,7 +96,7 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
 
   await enqueueCommentTask(channel.id, async () => {
     const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: channel.workspaceId } });
-    if (workspace.status === "SUSPENDED") return void (await finish("SKIPPED", { note: "Workspace suspended" }));
+    if (!isWorkspaceLive(workspace)) return void (await finish("SKIPPED", { note: "Workspace suspended or deleted" }));
 
     // --- 0. Comment settings: auto-hide, casual filter, like ---
     const repliesOff = !workspace.commentPublicReply && !workspace.commentInboxMessage;

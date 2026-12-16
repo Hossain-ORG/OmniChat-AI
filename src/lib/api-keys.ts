@@ -1,3 +1,4 @@
+import { isWorkspaceLive } from "@/lib/account-lifecycle";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
@@ -29,12 +30,12 @@ export async function authenticateWorkspaceApiKey(authHeader: string | null) {
     where: { keyHash },
     include: {
       workspace: {
-        select: { id: true, name: true, status: true, businessType: true, currency: true },
+        select: { id: true, name: true, status: true, businessType: true, currency: true, deletionRequestedAt: true, deletedAt: true },
       },
     },
   });
   if (!record || record.revokedAt) return null;
-  if (record.workspace.status === "SUSPENDED") return null;
+  if (!isWorkspaceLive(record.workspace)) return null;
 
   void prisma.workspaceApiKey
     .update({ where: { id: record.id }, data: { lastUsedAt: new Date() } })

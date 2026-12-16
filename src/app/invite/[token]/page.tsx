@@ -7,7 +7,8 @@ import { env } from "@/lib/env";
 import { getLang } from "@/lib/i18n-server";
 import { prisma } from "@/lib/prisma";
 import { normalizePermissions, permissionLabel } from "@/lib/permissions";
-import { findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
+import { canAddWorkspace, findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
+import { WORKSPACE_LIMIT_BN, WORKSPACE_LIMIT_EN } from "@/lib/account-lifecycle";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,13 +110,25 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     const alreadyMember =
       matches &&
       (await prisma.membership.count({ where: { userId: user.id, workspaceId: invite.workspaceId } })) > 0;
+    // One email = one workspace: say so before they press Join.
+    const blocked = matches && !alreadyMember && !(await canAddWorkspace(user.id));
     return (
       <AuthLayout
         title={bn ? "টিমে যোগ দিন" : "Join the team"}
         subtitle={bn ? `${invite.workspace.name} আপনাকে মডারেটর হিসেবে ইনভাইট করেছে।` : `${invite.workspace.name} invited you as a moderator.`}
       >
         {header}
-        {matches ? (
+        {blocked ? (
+          <div className="space-y-3">
+            <div className="flex items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <p>{bn ? WORKSPACE_LIMIT_BN : WORKSPACE_LIMIT_EN}</p>
+            </div>
+            <Button asChild variant="outline" className="w-full">
+              <Link href="/dashboard">{bn ? "আমার ড্যাশবোর্ডে যান" : "Go to my dashboard"}</Link>
+            </Button>
+          </div>
+        ) : matches ? (
           <AcceptInviteButton token={token} lang={lang} alreadyMember={alreadyMember} />
         ) : (
           <div className="space-y-3">
@@ -164,8 +177,8 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       </div>
       <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
         {bn
-          ? "Google দিয়ে এলে সাথে সাথে যোগ হবেন। নতুন অ্যাকাউন্ট খুললে ইমেইল কনফার্ম করার পর যোগ হবেন। ইনভাইট দিয়ে খোলা অ্যাকাউন্টে নতুন ব্যবসা বা ফ্রি ক্রেডিট তৈরি হয় না।"
-          : "With Google you join right away. With a new account you join after confirming your email. Invite accounts get no business or free credits of their own."}
+          ? "Google দিয়ে এলে সাথে সাথে যোগ হবেন। নতুন অ্যাকাউন্ট খুললে ইমেইল কনফার্ম করার পর যোগ হবেন। একটি ইমেইল দিয়ে একটিই ব্যবসা বা একটিই টিম, তাই যে ইমেইলে আপনার নিজের ব্যবসা আছে সেটা দিয়ে যোগ দেওয়া যাবে না।"
+          : "With Google you join right away. With a new account you join after confirming your email. One email is one business or one team, so an email that already runs a business can't join."}
       </p>
     </AuthLayout>
   );

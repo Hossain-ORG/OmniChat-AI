@@ -5,9 +5,11 @@ import {
   createSession,
   findSuspendedWorkspaceId,
   homePathFor,
+  LIVE_MEMBERSHIP,
   clearPendingInvite,
   readPendingInvite,
   setActiveWorkspace,
+  setDeletedAccountNotice,
   setSuspendedNotice,
 } from "@/lib/auth";
 import { findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
@@ -40,6 +42,10 @@ export async function GET(req: NextRequest) {
     // Only an invite they actually opened (the cookie) counts. A pending invite that merely exists for
     // this email does not: it may have been sent by mistake, and they may be here for their own business.
     const { user, isNew } = await signInWithGoogleProfile(profile, { inviteEmail: validInvite?.email });
+    if (user.status === "DELETION_PENDING") {
+      await setDeletedAccountNotice(user.id);
+      return NextResponse.redirect(new URL("/account-deleted", env.appUrl));
+    }
     const suspendedWorkspaceId = await findSuspendedWorkspaceId(user);
     if (suspendedWorkspaceId) {
       await setSuspendedNotice(suspendedWorkspaceId);
@@ -47,7 +53,7 @@ export async function GET(req: NextRequest) {
     }
     await createSession(user.id);
 
-    const membership = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+    const membership = await prisma.membership.findFirst({ where: { userId: user.id, ...LIVE_MEMBERSHIP }, orderBy: { createdAt: "asc" } });
     if (membership) await setActiveWorkspace(membership.workspaceId);
     else if (!validInvite && !isNew) {
       // An existing account with no business is one that signed up from an invite and never confirmed
@@ -66,6 +72,8 @@ export async function GET(req: NextRequest) {
         select: { id: true },
       });
       const joined = already ? { ok: true as const } : await joinWorkspaceByInvite(validInvite.id, user);
+      // Already in a business (one email = one workspace): the invite page explains once; don't keep the invite.
+      if (!joined.ok && joined.code === "limit") await clearPendingInvite();
       if (joined.ok) {
         await clearPendingInvite();
         await setActiveWorkspace(validInvite.workspaceId);
@@ -74,8 +82,7 @@ export async function GET(req: NextRequest) {
     }
     // Wrong Google account, or the invite failed (full / no longer valid): the invite page explains.
     if (inviteToken) return NextResponse.redirect(new URL(`/invite/${encodeURIComponent(inviteToken)}`, env.appUrl));
-    const home = await homePathFor(user);
-    return home ? NextResponse.redirect(new URL(home, env.appUrl)) : toLogin("no_workspace");
+    return NextResponse.redirect(new URL(await homePathFor(user), env.appUrl));
   } catch (error) {
     if (error instanceof GoogleSignInError) return toLogin("google_email_unverified");
     console.error("[google-oauth] callback failed:", error);

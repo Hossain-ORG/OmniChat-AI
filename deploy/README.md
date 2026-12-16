@@ -28,6 +28,7 @@ nano .env
 - `AI_PROVIDER`, `GEMINI_API_KEY`
 - `META_*`, `CLOUDINARY_*`, `VAPID_*` (local `.env` থেকে কপি করুন)
 - `ALLOW_TEST_CREDITS="false"`: production-এ এটা অবশ্যই `false` রাখবেন
+- `CRON_SECRET`: `openssl rand -hex 32` চালিয়ে যা আসে (নিচের দৈনিক কাজের জন্য)
 
 ## ৩. App চালু করা
 
@@ -51,6 +52,14 @@ pm2 logs aialap        # log দেখতে, বের হতে Ctrl+C
 
 - **Meta App:** OAuth redirect হবে `https://yourdomain.com/api/meta/callback`, আর Webhook URL হবে `https://yourdomain.com/api/webhooks/meta`।
 - **Google OAuth** (ব্যবহার করলে): `https://yourdomain.com/api/auth/google/callback`
+
+## ৩.১ দৈনিক কাজ: ৩০ দিন পুরনো ডিলিট করা অ্যাকাউন্ট মোছা
+
+যারা অ্যাকাউন্ট ডিলিট করেছেন, ৩০ দিন পর তাদের ডেটা স্থায়ীভাবে মোছা হয়। Super admin-এর "ইউজার" পেজ খুললেও এটা চলে, তবে নিয়মিত চালাতে server-এ একবার `crontab -e` দিয়ে এই লাইনটা যোগ করুন (`CRON_SECRET` হবে `.env`-এর মান):
+
+```bash
+30 3 * * * curl -fsS -X POST -H "Authorization: Bearer CRON_SECRET" http://127.0.0.1:3000/api/cron/purge-accounts > /dev/null
+```
 
 ## পরে code আপডেট করা
 

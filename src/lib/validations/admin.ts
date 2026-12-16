@@ -40,6 +40,25 @@ export const adminWorkspaceFilterSchema = z.object({
   page,
 });
 
+export const adminUserFilterSchema = z.object({
+  q: z.string().trim().max(100).catch("").default(""),
+  status: optionalEnum(z.enum(["ACTIVE", "DELETION_PENDING", "DELETED"])),
+  /** Not seen for at least this many days */
+  inactive: optionalEnum(z.enum(["7", "30", "90"])),
+  role: optionalEnum(z.enum(["OWNER", "MODERATOR", "NONE"])),
+  sort: optionalEnum(z.enum(["inactive", "newest"])),
+  page,
+});
+
+export const userIdSchema = z.object({ userId: idSchema });
+
+export const channelRefSchema = z.object({ channelId: idSchema });
+
+export const workspaceLimitSchema = z.object({
+  userId: idSchema,
+  maxWorkspaces: z.number().int().min(1).max(50).nullable(),
+});
+
 export const adminOrderFilterSchema = z.object({
   channel: optionalEnum(z.enum(["MESSENGER", "INSTAGRAM", "WEB", "OTHERS"])),
   status: optionalEnum(z.enum(["PENDING", "CONFIRMED", "CANCELLED"])),

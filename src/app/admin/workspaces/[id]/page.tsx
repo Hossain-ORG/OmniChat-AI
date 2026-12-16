@@ -1,3 +1,4 @@
+import { AdminChannelRemove } from "@/components/admin/admin-channel-remove";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, Bot, CheckCircle2, Coins, MessageCircle, Package, Phone, ReceiptText, XCircle } from "lucide-react";
@@ -281,10 +282,12 @@ export default async function AdminWorkspaceDetailPage({
                   <div className="flex items-center gap-2">
                     <ChannelBadge type={c.type} />
                     <span className="text-sm">{c.name}</span>
+                    {c.externalId && <span className="text-[11px] text-muted-foreground">ID {c.externalId}</span>}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     {n(c._count.conversations)} {bn ? "চ্যাট" : "chats"}
                     <Badge variant={c.isActive ? "success" : "muted"}>{c.isActive ? (bn ? "সক্রিয়" : "Active") : (bn ? "বন্ধ" : "Off")}</Badge>
+                    {c.type !== "WEB" && <AdminChannelRemove channelId={c.id} name={c.name} lang={lang} />}
                   </div>
                 </div>
               ))}

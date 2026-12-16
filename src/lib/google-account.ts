@@ -49,7 +49,7 @@ export async function signInWithGoogleProfile(
     });
     // Signing up from a team invite for this email: no own workspace and no free credits.
     if (opts.inviteEmail?.trim().toLowerCase() !== email) {
-      await provisionWorkspace(tx, { userId: created.id, businessName: `${firstName}'s Store` });
+      await provisionWorkspace(tx, { userId: created.id, email, businessName: `${firstName}'s Store` });
     }
     return created;
   });

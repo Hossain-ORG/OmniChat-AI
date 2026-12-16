@@ -51,6 +51,8 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
           OR: [
             { name: { contains: q, mode: "insensitive" } },
             { slug: { contains: q, mode: "insensitive" } },
+            // Which business holds a Facebook Page / Instagram account (one page = one business)
+            { channels: { some: { externalId: q } } },
             { memberships: { some: { user: { OR: [{ email: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }] } } } },
           ],
         }
@@ -86,7 +88,7 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
       <UrlFilters
         lang={lang}
         searchKey="q"
-        searchPlaceholder={bn ? "শপ, স্লাগ, মালিকের নাম বা ইমেইল খুঁজুন…" : "Search shop, slug, owner name or email…"}
+        searchPlaceholder={bn ? "শপ, স্লাগ, মালিকের নাম, ইমেইল বা পেজ ID খুঁজুন…" : "Search shop, slug, owner name, email or page ID…"}
         filters={[
           {
             key: "status",
@@ -208,7 +210,13 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
                       )}
                     </TableCell>
                     <TableCell>
-                      <WorkspaceStatusBadge status={w.status} lang={lang} />
+                      {w.deletedAt ? (
+                        <Badge variant="secondary">{bn ? "মুছে ফেলা" : "Deleted"}</Badge>
+                      ) : w.deletionRequestedAt ? (
+                        <Badge variant="destructive">{bn ? "ডিলিটের অপেক্ষায়" : "Deletion pending"}</Badge>
+                      ) : (
+                        <WorkspaceStatusBadge status={w.status} lang={lang} />
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">

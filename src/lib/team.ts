@@ -3,6 +3,7 @@ import type { MemberInvite, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { INVITE_TTL_DAYS, MAX_MODERATORS, normalizePermissions } from "@/lib/permissions";
+import { workspaceLimitFor } from "@/lib/account-lifecycle";
 
 /** Server-only helpers for team invites. Only the SHA-256 of an invite token is ever stored. */
 
@@ -63,11 +64,23 @@ export async function moderatorSeatsUsed(workspaceId: string, db: Prisma.Transac
 
 export class InviteError extends Error {
   constructor(
-    public readonly code: "invalid" | "email_mismatch" | "already_member" | "full",
+    public readonly code: "invalid" | "email_mismatch" | "already_member" | "full" | "limit",
     message: string,
   ) {
     super(message);
   }
+}
+
+/** Workspaces that count against the user's limit: every one they are in that isn't being deleted. */
+export async function liveWorkspaceCount(userId: string, db: Prisma.TransactionClient = prisma): Promise<number> {
+  return db.membership.count({ where: { userId, workspace: { deletionRequestedAt: null, deletedAt: null } } });
+}
+
+/** Whether this account may join or open one more workspace (one per email unless an admin raised it). */
+export async function canAddWorkspace(userId: string, db: Prisma.TransactionClient = prisma): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { maxWorkspaces: true } });
+  if (!user) return false;
+  return (await liveWorkspaceCount(userId, db)) < workspaceLimitFor(user);
 }
 
 /**
@@ -88,6 +101,8 @@ export async function acceptInvite(
     select: { id: true },
   });
   if (existing) throw new InviteError("already_member", "already_member");
+  // One email = one workspace: an owner (or a moderator elsewhere) must use another email to join.
+  if (!(await canAddWorkspace(user.id, tx))) throw new InviteError("limit", "limit");
 
   const claimed = await tx.memberInvite.updateMany({
     where: { id: invite.id, acceptedAt: null, revokedAt: null },

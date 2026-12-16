@@ -1,7 +1,9 @@
 import { canEditModule } from "@/lib/permissions";
 import { Suspense } from "react";
 import { CheckCircle2, MessagesSquare, Plug, Radio, Sparkles, Trash2 } from "lucide-react";
-import { getMetaPickPages, requireModule } from "@/lib/auth";
+import { getMetaPickPages, readPendingInstagram, requireModule } from "@/lib/auth";
+import { InstagramCreditConfirm } from "@/components/merchant/instagram-credit-confirm";
+import { pageBonusRisk, pageKey, pagesClaimedElsewhere, pagesConnectedElsewhere, type PageRef } from "@/lib/free-credits";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
 import { fetchInstagramProfilePicture, type MetaManagedPage } from "@/lib/meta";
@@ -26,7 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 export const metadata = { title: "Channels" };
 
 export default async function ChannelsPage() {
-  const { workspace, access } = await requireModule("channels");
+  const { user, workspace, access } = await requireModule("channels");
   const canEdit = canEditModule(access, "channels");
   const { lang, t } = await getI18n();
   const bn = lang === "bn";
@@ -42,13 +44,34 @@ export default async function ChannelsPage() {
   ]);
 
   const connectedIds = new Set(channels.map((ch) => ch.externalId).filter(Boolean));
-  const pickablePages = pendingPages?.map((p) => ({
-    id: p.id,
-    name: p.name,
-    pictureUrl: p.pictureUrl ?? `https://graph.facebook.com/${p.id}/picture?type=square`,
-    alreadyConnected: connectedIds.has(p.id),
-    instagram: p.instagram ? { id: p.instagram.id, username: p.instagram.username } : null,
-  }));
+  // One page = one business. Pages held by a business being deleted are released on connect, so they don't count.
+  const pickRefs: PageRef[] = (pendingPages ?? []).flatMap((p) => [
+    { type: "MESSENGER" as const, externalId: p.id },
+    ...(p.instagram ? [{ type: "INSTAGRAM" as const, externalId: p.instagram.id }] : []),
+  ]);
+  const [elsewhere, claimedElsewhere] = pickRefs.length
+    ? await Promise.all([pagesConnectedElsewhere(workspace.id, pickRefs), pagesClaimedElsewhere(workspace.id, pickRefs)])
+    : [new Set<string>(), new Set<string>()];
+  // Only pages that would really connect here can cost credits.
+  const connectable = pickRefs.filter((r) => !elsewhere.has(pageKey(r.type, r.externalId)));
+  const creditRisk = connectable.length ? await pageBonusRisk(workspace.id, connectable) : 0;
+  const costs = (key: string) => creditRisk > 0 && claimedElsewhere.has(key) && !elsewhere.has(key);
+  const pendingIg = canEdit ? await readPendingInstagram() : null;
+  const igWaiting = pendingIg && pendingIg.workspaceId === workspace.id && pendingIg.userId === user.id ? pendingIg.account : null;
+  const igRisk = igWaiting ? await pageBonusRisk(workspace.id, [{ type: "INSTAGRAM", externalId: igWaiting.id }]) : 0;
+  const pickablePages = pendingPages?.map((p) => {
+    const ig = p.instagram ? pageKey("INSTAGRAM", p.instagram.id) : null;
+    return {
+      id: p.id,
+      name: p.name,
+      pictureUrl: p.pictureUrl ?? `https://graph.facebook.com/${p.id}/picture?type=square`,
+      alreadyConnected: connectedIds.has(p.id),
+      connectedElsewhere: elsewhere.has(pageKey("MESSENGER", p.id)),
+      instagramElsewhere: ig ? elsewhere.has(ig) : false,
+      costsCredits: costs(pageKey("MESSENGER", p.id)) || (ig ? costs(ig) : false),
+      instagram: p.instagram ? { id: p.instagram.id, username: p.instagram.username } : null,
+    };
+  });
 
   const webhookUrl = `${env.appUrl}/api/webhooks/meta`;
   const oauthReady = env.metaOAuthEnabled;
@@ -102,7 +125,14 @@ export default async function ChannelsPage() {
         />
       </StatGrid>
 
-      {canEdit && pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} lang={lang} />}
+      {igWaiting && (
+        <InstagramCreditConfirm
+          username={igWaiting.username ? `@${igWaiting.username}` : `Instagram (${igWaiting.id})`}
+          creditRisk={igRisk}
+          lang={lang}
+        />
+      )}
+      {canEdit && pickablePages && pickablePages.length > 0 && <MetaPagePicker pages={pickablePages} creditRisk={creditRisk} lang={lang} />}
 
       {/* Hero 1-Click OAuth Connect Card */}
       <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-500/15 via-card to-card">

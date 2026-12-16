@@ -20,7 +20,13 @@ const META_PICK_COOKIE = "oc_meta_pick";
 const SUSPENDED_COOKIE = "oc_suspended";
 const SUSPENDED_NOTICE_SECONDS = 60 * 30;
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
+const USER_ACTIVE_EVERY_MS = 60 * 60_000;
+const DELETED_COOKIE = "oc_deleted";
+const DELETED_NOTICE_SECONDS = 60 * 30;
 const OAUTH_MAX_AGE_SECONDS = 60 * 10;
+
+/** Memberships that count: not in a workspace whose owner deleted the account (or that was purged). */
+export const LIVE_MEMBERSHIP = { workspace: { deletionRequestedAt: null, deletedAt: null } } as const;
 
 const cookieBase = {
   httpOnly: true,
@@ -161,7 +167,7 @@ export async function getActiveWorkspaceIdForUser(userId: string): Promise<strin
   const store = await cookies();
   const preferredId = store.get(WORKSPACE_COOKIE)?.value;
   const memberships = await prisma.membership.findMany({
-    where: { userId },
+    where: { userId, ...LIVE_MEMBERSHIP },
     select: { workspaceId: true },
     orderBy: { createdAt: "asc" },
   });
@@ -235,7 +241,7 @@ function blockingWorkspaceId(
 
 export async function findSuspendedWorkspaceId(user: Pick<User, "id" | "platformRole">): Promise<string | null> {
   const memberships = await prisma.membership.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...LIVE_MEMBERSHIP },
     select: { workspace: { select: { id: true, status: true } } },
     orderBy: { createdAt: "asc" },
   });
@@ -250,7 +256,9 @@ export const getSessionState = cache(async (): Promise<{ user: User | null; susp
   if (!session || typeof session.uid !== "string") return none;
   const row = await prisma.user.findUnique({
     where: { id: session.uid },
-    include: { memberships: { select: { workspace: { select: { id: true, status: true } } }, orderBy: { createdAt: "asc" } } },
+    include: {
+      memberships: { where: LIVE_MEMBERSHIP, select: { workspace: { select: { id: true, status: true } } }, orderBy: { createdAt: "asc" } },
+    },
   });
   if (!row) return none;
   const { memberships, ...user } = row;
@@ -259,6 +267,12 @@ export const getSessionState = cache(async (): Promise<{ user: User | null; susp
   if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return none;
   // Email/password sign-ups can't use the app until they click the confirmation link (Google accounts are verified).
   if (!user.emailVerified) return none;
+  // Deleted (or being deleted): every session ends; logging in again leads to the restore screen.
+  if (user.status !== "ACTIVE") return none;
+  // "Last active" for the super admin's inactivity list: at most one write an hour, never blocking.
+  if (!user.lastActiveAt || Date.now() - user.lastActiveAt.getTime() > USER_ACTIVE_EVERY_MS) {
+    void prisma.user.update({ where: { id: user.id }, data: { lastActiveAt: new Date() } }).catch(() => undefined);
+  }
   const suspendedWorkspaceId = blockingWorkspaceId(user.platformRole, memberships);
   return suspendedWorkspaceId ? { user: null, suspendedWorkspaceId } : { user, suspendedWorkspaceId: null };
 });
@@ -291,11 +305,11 @@ export function isSuperAdmin(user: Pick<User, "platformRole"> | null | undefined
   return user?.platformRole === "SUPER_ADMIN";
 }
 
-/** Where to send a user right after signing in (null: the account has no workspace to open). */
-export async function homePathFor(user: Pick<User, "id" | "platformRole">): Promise<string | null> {
-  const memberships = await prisma.membership.count({ where: { userId: user.id } });
+/** Where to send a user right after signing in. No workspace → the "start a business / wait for an invite" screen. */
+export async function homePathFor(user: Pick<User, "id" | "platformRole">): Promise<string> {
+  const memberships = await prisma.membership.count({ where: { userId: user.id, ...LIVE_MEMBERSHIP } });
   if (memberships > 0) return "/dashboard";
-  return isSuperAdmin(user) ? "/admin" : null;
+  return isSuperAdmin(user) ? "/admin" : "/welcome";
 }
 
 export interface WorkspaceContext {
@@ -322,11 +336,11 @@ export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
   const preferredId = store.get(WORKSPACE_COOKIE)?.value;
 
   const memberships = await prisma.membership.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...LIVE_MEMBERSHIP },
     include: { workspace: true },
     orderBy: { createdAt: "asc" },
   });
-  if (memberships.length === 0) redirect(isSuperAdmin(user) ? "/admin" : "/login?error=no_workspace");
+  if (memberships.length === 0) redirect(isSuperAdmin(user) ? "/admin" : "/welcome");
 
   const active = memberships.find((m) => m.workspaceId === preferredId) ?? memberships[0];
   // "Last active" on the team page: at most one write every few minutes, never blocking the page.
@@ -412,7 +426,7 @@ export async function getApiMember(): Promise<ApiMemberContext | null> {
   const store = await cookies();
   const preferredId = store.get(WORKSPACE_COOKIE)?.value;
   const memberships = await prisma.membership.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...LIVE_MEMBERSHIP },
     select: { workspaceId: true, role: true, permissions: true, mutedNotifications: true },
     orderBy: { createdAt: "asc" },
   });
@@ -477,4 +491,57 @@ export async function readPendingInvite(): Promise<string | null> {
 export async function clearPendingInvite(): Promise<void> {
   const store = await cookies();
   store.delete(INVITE_COOKIE);
+}
+
+// ---------------------------------------------------------------------------
+// Account being deleted: after a correct login (password or Google) we remember, briefly and signed,
+// which account proved itself, so /account-deleted can offer to restore it. No session is created.
+// ---------------------------------------------------------------------------
+
+export async function setDeletedAccountNotice(userId: string): Promise<void> {
+  const store = await cookies();
+  store.set(DELETED_COOKIE, encodeSigned({ uid: userId, exp: Date.now() + DELETED_NOTICE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: DELETED_NOTICE_SECONDS,
+  });
+}
+
+export async function readDeletedAccountNotice(): Promise<string | null> {
+  const store = await cookies();
+  return decodeSigned<{ uid: string; exp: number }>(store.get(DELETED_COOKIE)?.value)?.uid ?? null;
+}
+
+export async function clearDeletedAccountNotice(): Promise<void> {
+  const store = await cookies();
+  store.delete(DELETED_COOKIE);
+}
+
+// ---------------------------------------------------------------------------
+// Instagram account waiting for the merchant to agree that free credits will be removed (signed, 10 min)
+// ---------------------------------------------------------------------------
+
+const PENDING_IG_COOKIE = "oc_pending_ig";
+
+export interface PendingInstagram {
+  workspaceId: string;
+  userId: string;
+  account: { id: string; username: string | null; accessToken: string };
+}
+
+export async function setPendingInstagram(value: PendingInstagram): Promise<void> {
+  const store = await cookies();
+  store.set(PENDING_IG_COOKIE, encodeSigned({ ...value, exp: Date.now() + OAUTH_MAX_AGE_SECONDS * 1000 }), {
+    ...cookieBase,
+    maxAge: OAUTH_MAX_AGE_SECONDS,
+  });
+}
+
+export async function readPendingInstagram(): Promise<PendingInstagram | null> {
+  const store = await cookies();
+  return decodeSigned<PendingInstagram & { exp: number }>(store.get(PENDING_IG_COOKIE)?.value);
+}
+
+export async function clearPendingInstagram(): Promise<void> {
+  const store = await cookies();
+  store.delete(PENDING_IG_COOKIE);
 }

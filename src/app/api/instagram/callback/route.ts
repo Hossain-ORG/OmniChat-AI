@@ -2,9 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { canEditModule } from "@/lib/permissions";
-import { consumeMetaOAuthState, getCurrentUser } from "@/lib/auth";
+import { consumeMetaOAuthState, getCurrentUser, setPendingInstagram } from "@/lib/auth";
 import { exchangeInstagramCodeForAccount } from "@/lib/meta";
 import { prisma } from "@/lib/prisma";
+import { pageBonusRisk } from "@/lib/free-credits";
+import { connectInstagramAccount, instagramConnectedElsewhere } from "@/lib/instagram-connect";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,34 +53,18 @@ export async function GET(req: NextRequest) {
 
   try {
     const account = await exchangeInstagramCodeForAccount(parsed.data.code);
-    const displayName = account.username ? `@${account.username}` : `Instagram (${account.id})`;
+    const ig = { id: account.id, username: account.username ?? null, accessToken: account.accessToken };
 
-    const existing = await prisma.channel.findUnique({
-      where: { type_externalId: { type: "INSTAGRAM", externalId: account.id } },
-    });
-
-    if (existing && existing.workspaceId !== stateData.workspaceId) {
-      return toChannels({ error: "instagram_already_connected" });
+    if (await instagramConnectedElsewhere(stateData.workspaceId, ig.id)) return toChannels({ error: "instagram_already_connected" });
+    // Free credits would be cut: stop and ask on the Channels page first (confirmInstagramConnectAction).
+    const risk = await pageBonusRisk(stateData.workspaceId, [{ type: "INSTAGRAM", externalId: ig.id }]);
+    if (risk > 0) {
+      await setPendingInstagram({ workspaceId: stateData.workspaceId, userId: user.id, account: ig });
+      return toChannels({ ig_confirm: "1" });
     }
 
-    if (!existing) {
-      await prisma.channel.create({
-        data: {
-          workspaceId: stateData.workspaceId,
-          type: "INSTAGRAM",
-          name: displayName,
-          externalId: account.id,
-          accessToken: account.accessToken,
-          isActive: true,
-        },
-      });
-    } else {
-      await prisma.channel.update({
-        where: { id: existing.id },
-        data: { name: displayName, accessToken: account.accessToken, isActive: true },
-      });
-    }
-
+    const result = await connectInstagramAccount(stateData.workspaceId, ig);
+    if (!result.ok) return toChannels({ error: "instagram_already_connected" });
     return toChannels({ connected: "1" });
   } catch (error) {
     console.error("[instagram-oauth] Callback failed:", error);

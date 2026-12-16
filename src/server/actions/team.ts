@@ -5,8 +5,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
   clearPendingInvite,
-  destroySession,
   getCurrentUser,
+  LIVE_MEMBERSHIP,
   requireOwnerAction,
   requireUser,
   setActiveWorkspace,
@@ -31,6 +31,7 @@ import {
 import { sendEmail, teamInviteEmail } from "@/lib/email";
 import { sendTeamJoinedNotification } from "@/lib/notifications";
 import { logActivity } from "@/lib/activity";
+import { WORKSPACE_LIMIT_BN, WORKSPACE_LIMIT_EN } from "@/lib/account-lifecycle";
 
 /*
  * Team / moderators. Every team-management action is OWNER only (requireOwnerAction).
@@ -167,6 +168,8 @@ export async function removeModeratorAction(input: unknown): Promise<ActionResul
     prisma.membership.delete({ where: { id: member.id } }),
     // Their browsers stop getting this workspace's push notifications.
     prisma.pushSubscription.deleteMany({ where: { workspaceId: workspace.id, userId: member.userId } }),
+    // Their chats go back to "unassigned" so someone else picks them up.
+    prisma.conversation.updateMany({ where: { workspaceId: workspace.id, assignedToId: member.userId }, data: { assignedToId: null } }),
   ]);
   await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "team.remove", summary: member.user.name, targetType: "user", targetId: member.userId });
   revalidatePath("/dashboard/team");
@@ -299,6 +302,7 @@ export async function acceptInviteAction(input: unknown): Promise<ActionResult<{
         email_mismatch: ["এই ইনভাইট অন্য ইমেইলের জন্য।", "This invite is for a different email."],
         already_member: ["আপনি আগেই এই টিমে আছেন।", "You are already on this team."],
         full: ["এই টিমে আর জায়গা নেই। মালিকের সাথে যোগাযোগ করুন।", "This team is full. Contact the owner."],
+        limit: [WORKSPACE_LIMIT_BN, WORKSPACE_LIMIT_EN],
       };
       if (error.code === "already_member") {
         await setActiveWorkspace(invite.workspaceId);
@@ -354,15 +358,15 @@ export async function leaveWorkspaceAction(input: unknown): Promise<ActionResult
   });
   if (removed.count === 0) return fail(bn ? "এই টিম ছাড়া যাবে না।" : "You can't leave this team.");
   await prisma.pushSubscription.deleteMany({ where: { userId: user.id, workspaceId: v.data.workspaceId } });
+  await prisma.conversation.updateMany({ where: { workspaceId: v.data.workspaceId, assignedToId: user.id }, data: { assignedToId: null } });
   await logActivity({ workspaceId: v.data.workspaceId, actorUserId: user.id, action: "team.leave", summary: user.email });
-  // No business left to open: sign out instead of landing on an empty dashboard.
-  const left = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+  // No business left to open: the welcome screen offers to start their own business.
+  const left = await prisma.membership.findFirst({ where: { userId: user.id, ...LIVE_MEMBERSHIP }, orderBy: { createdAt: "asc" } });
   if (left) await setActiveWorkspace(left.workspaceId);
-  else await destroySession();
   revalidatePath("/dashboard", "layout");
   return {
     ok: true,
     message: bn ? "টিম থেকে বের হয়েছেন" : "You left the team",
-    data: { redirectTo: left ? "/dashboard" : "/login" },
+    data: { redirectTo: left ? "/dashboard" : "/welcome" },
   };
 }

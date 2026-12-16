@@ -1,5 +1,9 @@
-import { BellRing, KeyRound, UserRound } from "lucide-react";
-import { requireWorkspace } from "@/lib/auth";
+import { BellRing, KeyRound, Trash2, UserRound } from "lucide-react";
+import { isSuperAdmin, requireWorkspace } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { localDigits } from "@/lib/i18n";
+import { ACCOUNT_SELF_RESTORE_DAYS } from "@/lib/account-lifecycle";
+import { DeleteAccountButton } from "@/components/lifecycle/delete-account-button";
 import { getI18n } from "@/lib/i18n-server";
 import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { canReceiveNotification } from "@/lib/permissions";
@@ -21,6 +25,14 @@ export default async function AccountPage() {
   );
   const { lang, t } = await getI18n();
   const a = t.account;
+  const isOwner = access.role === "OWNER";
+  const days = localDigits(ACCOUNT_SELF_RESTORE_DAYS, lang);
+  const [teamCount, pendingTopups] = isOwner
+    ? await Promise.all([
+        prisma.membership.count({ where: { workspaceId: workspace.id, role: { not: "OWNER" } } }),
+        prisma.creditTopupRequest.count({ where: { workspaceId: workspace.id, status: "PENDING" } }),
+      ])
+    : [0, 0];
 
   return (
     <div className="animate-fade-up">
@@ -83,6 +95,31 @@ export default async function AccountPage() {
             </CardHeader>
             <CardContent>
               <LeaveTeamButton workspaceId={workspace.id} workspaceName={workspace.name} lang={lang} />
+            </CardContent>
+          </Card>
+        )}
+        {!isSuperAdmin(user) && (
+          <Card className="lg:col-span-2 border-rose-500/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-rose-400" /> {bn ? "অ্যাকাউন্ট ডিলিট" : "Delete account"}
+              </CardTitle>
+              <CardDescription>
+                {isOwner
+                  ? bn
+                    ? `আপনার অ্যাকাউন্টের সাথে ${workspace.name} ব্যবসাটিও ডিলিট হবে। ${days} দিনের মধ্যে লগইন করলে ফিরিয়ে আনতে পারবেন।`
+                    : `Deleting your account also deletes ${workspace.name}. Log in within ${ACCOUNT_SELF_RESTORE_DAYS} days to restore it.`
+                  : bn
+                    ? `আপনি টিম থেকে বাদ পড়বেন আর অ্যাকাউন্টটি ডিলিট হবে। ${days} দিনের মধ্যে লগইন করলে ফিরিয়ে আনতে পারবেন।`
+                    : `You leave the team and the account is deleted. Log in within ${ACCOUNT_SELF_RESTORE_DAYS} days to restore it.`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DeleteAccountButton
+                lang={lang}
+                email={user.email}
+                owner={isOwner ? { workspaceName: workspace.name, teamCount, paidCredits: workspace.paidCredits, pendingTopups } : undefined}
+              />
             </CardContent>
           </Card>
         )}

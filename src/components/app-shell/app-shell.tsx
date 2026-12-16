@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast";
 import {
   Briefcase,
   Building2,
+  UserSearch,
   Eye,
   CalendarCheck2,
   ChevronDown,
@@ -127,6 +128,7 @@ const ADMIN_NAV: NavSection[] = [
     items: [
       { href: "/admin", key: "adminOverview", icon: LayoutDashboard, exact: true, tint: "from-[#1f5bff] to-[#0a3ff0]" },
       { href: "/admin/workspaces", key: "workspaces", icon: Building2, tint: "from-[#9b1cff] to-[#d946ef]" },
+      { href: "/admin/users", key: "users", icon: UserSearch, tint: "from-[#0ea5e9] to-[#22d3a6]" },
       { href: "/admin/support", key: "supportChats", icon: MessageCircle, badgeKey: "pendingSupport", tint: "from-[#f59e0b] to-[#ef4444]" },
     ],
   },

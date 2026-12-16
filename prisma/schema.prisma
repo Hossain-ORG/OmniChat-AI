@@ -42,6 +42,14 @@ enum PlatformRole {
   SUPER_ADMIN // can access /admin and manage every workspace
 }
 
+enum UserStatus {
+  ACTIVE
+  /// Asked to delete the account: can restore it within ACCOUNT_SELF_RESTORE_DAYS, support until ACCOUNT_PURGE_DAYS
+  DELETION_PENDING
+  /// Purged: personal data removed, row kept (anonymised) for the ledger
+  DELETED
+}
+
 enum WorkspaceStatus {
   ACTIVE
   SUSPENDED // AI replies and widget disabled by a platform admin
@@ -135,6 +143,15 @@ model User {
   /// False only for new email/password sign-ups until they click the confirmation link.
   /// Defaults to true so existing and Google accounts are treated as verified.
   emailVerified Boolean @default(true)
+  status              UserStatus @default(ACTIVE)
+  /// When the user asked to delete the account (status DELETION_PENDING)
+  deletionRequestedAt DateTime?
+  /// When the account was purged (status DELETED)
+  deletedAt           DateTime?
+  /// Last time the user opened the app (written at most hourly)
+  lastActiveAt        DateTime?
+  /// Most workspaces (own + teams) this account may be in; null = MAX_WORKSPACES_PER_USER. Set by a platform admin.
+  maxWorkspaces       Int?
   createdAt    DateTime     @default(now())
 
   passwordResetTokens PasswordResetToken[]
@@ -235,6 +252,10 @@ model Workspace {
   status          WorkspaceStatus @default(ACTIVE)
   suspendedReason String?
   suspendedAt     DateTime?
+  /// The owner deleted their account: bot off, hidden from members, purged after ACCOUNT_PURGE_DAYS
+  deletionRequestedAt DateTime?
+  /// Purged: business data removed; the row stays for the credit ledger
+  deletedAt           DateTime?
 
   // Message credits
   freeCredits      Int     @default(30)
@@ -893,4 +914,19 @@ model ActivityLog {
 
   @@index([workspaceId, createdAt])
   @@index([workspaceId, actorUserId, createdAt])
+}
+
+/// One welcome bonus per normalised email (src/lib/email-key.ts). Survives account deletion.
+model FreeCreditClaim {
+  emailKey    String   @id
+  workspaceId String?
+  amount      Int
+  createdAt   DateTime @default(now())
+}
+
+/// One welcome bonus per Facebook Page / Instagram account ("MESSENGER:<id>", "INSTAGRAM:<id>").
+model FreeCreditPageClaim {
+  pageKey     String   @id
+  workspaceId String?
+  createdAt   DateTime @default(now())
 }

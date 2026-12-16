@@ -8,8 +8,17 @@ import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { localDigits } from "@/lib/i18n";
 import { getLang } from "@/lib/i18n-server";
 import { formatNumber } from "@/lib/utils";
-import { creditAdjustmentSchema, moderatorLimitSchema, workspaceStatusSchema } from "@/lib/validations/admin";
+import {
+  creditAdjustmentSchema,
+  moderatorLimitSchema,
+  channelRefSchema,
+  userIdSchema,
+  workspaceLimitSchema,
+  workspaceStatusSchema,
+} from "@/lib/validations/admin";
 import { MAX_MODERATORS } from "@/lib/permissions";
+import { MAX_WORKSPACES_PER_USER } from "@/lib/account-lifecycle";
+import { purgeUser, restoreAccount } from "@/lib/account-deletion";
 
 const FORBIDDEN = "You don't have permission to do that.";
 
@@ -105,4 +114,81 @@ export async function setModeratorLimitAction(input: unknown): Promise<ActionRes
     ok: true,
     message: bn ? `মডারেটর সীমা এখন ${localDigits(effective, lang)} জন` : `Moderator limit is now ${effective}`,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Accounts (docs/next-module-account-lifecycle.md)
+// ---------------------------------------------------------------------------
+
+/** Support restores a deleted account (any time before the purge), e.g. after the user emailed. */
+export async function adminRestoreAccountAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(userIdSchema, input);
+  if (!v.success) return v.result;
+  const user = await prisma.user.findUnique({ where: { id: v.data.userId }, select: { email: true, status: true } });
+  if (user?.status !== "DELETION_PENDING") return fail(bn ? "এই অ্যাকাউন্ট ফেরত আনা যাবে না।" : "This account can't be restored.");
+  await restoreAccount(v.data.userId);
+  console.info(`[admin] ${admin.email} restored account ${user.email}`);
+  revalidatePath("/admin/users");
+  return {
+    ok: true,
+    message: bn
+      ? `${user.email} আবার চালু হয়েছে। Facebook / Instagram পেজ তাঁকে আবার কানেক্ট করতে হবে।`
+      : `${user.email} is active again. They need to connect Facebook / Instagram pages again.`,
+  };
+}
+
+/** Purge a deleted account now instead of waiting for day 30. */
+export async function adminPurgeAccountAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(userIdSchema, input);
+  if (!v.success) return v.result;
+  const user = await prisma.user.findUnique({ where: { id: v.data.userId }, select: { email: true } });
+  const purged = await purgeUser(v.data.userId);
+  if (!purged) return fail(bn ? "শুধু ডিলিটের অপেক্ষায় থাকা অ্যাকাউন্ট মোছা যায়।" : "Only accounts waiting for deletion can be purged.");
+  console.info(`[admin] ${admin.email} purged account ${user?.email}`);
+  revalidatePath("/admin/users");
+  return { ok: true, message: bn ? "অ্যাকাউন্টের ডেটা স্থায়ীভাবে মুছে ফেলা হয়েছে" : "The account's data was deleted for good" };
+}
+
+/** How many workspaces (own + teams) one account may be in; null = back to the default (1). */
+export async function setWorkspaceLimitAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(workspaceLimitSchema, input);
+  if (!v.success) return v.result;
+  const updated = await prisma.user
+    .update({ where: { id: v.data.userId }, data: { maxWorkspaces: v.data.maxWorkspaces }, select: { email: true } })
+    .catch(() => null);
+  if (!updated) return fail(bn ? "ইউজার পাওয়া যায়নি" : "User not found");
+  console.info(`[admin] ${admin.email} set ${updated.email} maxWorkspaces → ${v.data.maxWorkspaces ?? "default"}`);
+  revalidatePath("/admin/users");
+  const effective = v.data.maxWorkspaces ?? MAX_WORKSPACES_PER_USER;
+  return {
+    ok: true,
+    message: bn ? `এই অ্যাকাউন্ট এখন ${localDigits(effective, lang)}টি ওয়ার্কস্পেসে থাকতে পারবে` : `This account may now be in ${effective} workspace(s)`,
+  };
+}
+
+/** Support frees a page stuck in another business (the merchant there can't or won't remove it). */
+export async function adminDisconnectChannelAction(input: unknown): Promise<ActionResult> {
+  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
+  const bn = lang === "bn";
+  if (!admin) return fail(bn ? "আপনার এই কাজটি করার অনুমতি নেই।" : FORBIDDEN);
+  const v = validate(channelRefSchema, input);
+  if (!v.success) return v.result;
+  const channel = await prisma.channel.findUnique({
+    where: { id: v.data.channelId },
+    select: { id: true, type: true, name: true, externalId: true, workspaceId: true },
+  });
+  if (!channel || channel.type === "WEB") return fail(bn ? "চ্যানেল পাওয়া যায়নি" : "Channel not found");
+  await prisma.channel.delete({ where: { id: channel.id } });
+  console.info(`[admin] ${admin.email} disconnected ${channel.type} ${channel.externalId} from workspace ${channel.workspaceId}`);
+  revalidatePath(`/admin/workspaces/${channel.workspaceId}`);
+  return { ok: true, message: bn ? `${channel.name} ডিসকানেক্ট হয়েছে` : `${channel.name} disconnected` };
 }

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser, isSuperAdmin } from "@/lib/auth";
+import { LIVE_MEMBERSHIP, getCurrentUser, isSuperAdmin } from "@/lib/auth";
 import { getPusher } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { parseChannel } from "@/lib/realtime-channels";
@@ -38,11 +38,11 @@ export async function POST(req: NextRequest) {
       allowed = isSuperAdmin(user);
       break;
     case "announcements":
-      allowed = isSuperAdmin(user) || (await prisma.membership.count({ where: { userId: user.id } })) > 0;
+      allowed = isSuperAdmin(user) || (await prisma.membership.count({ where: { userId: user.id, ...LIVE_MEMBERSHIP } })) > 0;
       break;
     case "workspace":
       allowed =
-        (await prisma.membership.count({ where: { userId: user.id, workspaceId: rule.workspaceId } })) > 0;
+        (await prisma.membership.count({ where: { userId: user.id, workspaceId: rule.workspaceId, ...LIVE_MEMBERSHIP } })) > 0;
       break;
     default:
       allowed = false;

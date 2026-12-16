@@ -64,6 +64,13 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
             <>contact us through the support options in your dashboard.</>
           )}
         </p>
+        <p>
+          You can also delete your account yourself from <strong>Dashboard → Account</strong>. The AI stops replying and Facebook / Instagram access
+          tokens are removed at once. For 7 days you can restore the account by logging in; until day 30 our support team can restore it on request.
+          After 30 days your business data (customers, conversations, orders, bookings, products, services and settings) is deleted permanently. We keep
+          only credit and payment records, which we need for accounting, and a record that the email address has already received the free welcome
+          credits.
+        </p>
       </LegalSection>
       <LegalSection title="5. Contact">
         <p>
@@ -119,6 +126,12 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
           ) : (
             <>ড্যাশবোর্ডের সাপোর্ট অপশন থেকে আমাদের সাথে যোগাযোগ করুন।</>
           )}
+        </p>
+        <p>
+          আপনি নিজেও <strong>ড্যাশবোর্ড → অ্যাকাউন্ট</strong> থেকে অ্যাকাউন্ট ডিলিট করতে পারেন। সাথে সাথে AI উত্তর দেওয়া বন্ধ হয় আর Facebook / Instagram-এর
+          অ্যাক্সেস টোকেন মুছে যায়। ৭ দিনের মধ্যে লগইন করলে অ্যাকাউন্ট ফিরিয়ে আনা যায়, আর ৩০ দিন পর্যন্ত অনুরোধ করলে আমাদের সাপোর্ট টিম ফিরিয়ে দিতে পারে।
+          ৩০ দিন পর আপনার ব্যবসার সব তথ্য (কাস্টমার, কথোপকথন, অর্ডার, বুকিং, প্রোডাক্ট, সার্ভিস ও সেটিংস) স্থায়ীভাবে মুছে ফেলা হয়। শুধু হিসাবের প্রয়োজনে ক্রেডিট ও
+          পেমেন্টের রেকর্ড, আর এই ইমেইলে আগে ফ্রি ক্রেডিট দেওয়া হয়েছে কিনা সেই তথ্যটুকু রাখা হয়।
         </p>
       </LegalSection>
       <LegalSection title="৫. যোগাযোগ">

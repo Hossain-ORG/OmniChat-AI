@@ -9,15 +9,17 @@ import {
   findSuspendedWorkspaceId,
   getSessionState,
   hashPassword,
+  LIVE_MEMBERSHIP,
   homePathFor,
   readPendingInvite,
   clearPendingInvite,
   setActiveWorkspace,
+  setDeletedAccountNotice,
   setSuspendedNotice,
   verifyPassword,
 } from "@/lib/auth";
 import { provisionWorkspace } from "@/lib/workspaces";
-import { InviteError, TEAM_TX_OPTIONS, findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
+import { InviteError, TEAM_TX_OPTIONS, canAddWorkspace, findInviteByToken, inviteState, normalizeEmail } from "@/lib/team";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import { localDigits } from "@/lib/i18n";
@@ -90,6 +92,12 @@ export async function loginAction(input: unknown): Promise<ActionResult<{ redire
     };
   }
 
+  if (user.status === "DELETION_PENDING") {
+    // Right password on an account being deleted: no session; the next page offers to restore it.
+    await setDeletedAccountNotice(user.id);
+    return { ok: true, data: { redirectTo: "/account-deleted" } };
+  }
+
   const suspendedWorkspaceId = await findSuspendedWorkspaceId(user);
   if (suspendedWorkspaceId) {
     // Right password, but the workspace is suspended: no session; the login page shows why and whom to contact.
@@ -98,7 +106,7 @@ export async function loginAction(input: unknown): Promise<ActionResult<{ redire
   }
 
   await createSession(user.id);
-  const membership = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+  const membership = await prisma.membership.findFirst({ where: { userId: user.id, ...LIVE_MEMBERSHIP }, orderBy: { createdAt: "asc" } });
   if (membership) await setActiveWorkspace(membership.workspaceId);
   else {
     // Signed up from an invite and confirmed the email, but not in the team yet (e.g. got a new link): join now.
@@ -108,18 +116,16 @@ export async function loginAction(input: unknown): Promise<ActionResult<{ redire
   // Came from a team invite: go back to it to accept (the account may have no workspace yet).
   const pendingInvite = await readPendingInvite();
   const pendingRow = pendingInvite ? await findInviteByToken(pendingInvite) : null;
-  if (pendingInvite && inviteState(pendingRow) !== "valid") await clearPendingInvite();
+  const inviteBlocked =
+    pendingRow &&
+    inviteState(pendingRow) === "valid" &&
+    !(await prisma.membership.count({ where: { userId: user.id, workspaceId: pendingRow.workspaceId } })) &&
+    !(await canAddWorkspace(user.id));
+  if (pendingInvite && (inviteState(pendingRow) !== "valid" || inviteBlocked)) await clearPendingInvite();
   else if (pendingInvite) {
     return { ok: true, message: `স্বাগতম, ${user.name.split(" ")[0]}!`, data: { redirectTo: `/invite/${encodeURIComponent(pendingInvite)}` } };
   }
   const home = await homePathFor(user);
-  if (!home) {
-    return fail(
-      bn
-        ? "আপনি এখনো কোনো টিমে নেই। ব্যবসার মালিকের পাঠানো ইনভাইট লিংক খুলে যোগ দিন।"
-        : "You're not on any team yet. Open the invite link the business owner sent you.",
-    );
-  }
   const firstName = user.name.split(" ")[0];
   return {
     ok: true,
@@ -159,7 +165,7 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ red
       // Invite sign-ups get no workspace of their own. They join the team only after confirming
       // the email (confirmEmailAction), so a leaked link can't add someone who doesn't own the inbox.
       const created = await tx.user.create({ data: { name, email, passwordHash, emailVerified: false } });
-      if (!fromInvite) await provisionWorkspace(tx, { userId: created.id, businessName: businessName || name });
+      if (!fromInvite) await provisionWorkspace(tx, { userId: created.id, email: created.email, businessName: businessName || name });
       return { id: created.id, name: created.name, email: created.email };
     }, TEAM_TX_OPTIONS);
   } catch (error) {
@@ -171,6 +177,16 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ red
       );
     }
     if (isUniqueViolation(error)) {
+      const existing = await prisma.user.findUnique({ where: { email }, select: { status: true } });
+      if (existing?.status === "DELETION_PENDING") {
+        return {
+          ok: false,
+          message: "এই ইমেইলের অ্যাকাউন্টটি ডিলিট হওয়ার প্রক্রিয়ায় আছে।",
+          fieldErrors: {
+            email: ["আগের পাসওয়ার্ড বা Google দিয়ে লগইন করুন। সেখান থেকে অ্যাকাউন্ট ফিরিয়ে আনতে বা নতুন করে শুরু করতে পারবেন।"],
+          },
+        };
+      }
       return {
         ok: false,
         message: "এই ইমেইলটি আগেই রেজিস্টার করা হয়েছে।",
@@ -326,7 +342,7 @@ export async function confirmEmailAction(input: unknown): Promise<ActionResult<{
   const user = await prisma.user.update({ where: { id: row.userId }, data: { emailVerified: true } });
   await prisma.emailVerificationToken.deleteMany({ where: { userId: user.id, id: { not: row.id } } });
 
-  let membership = await prisma.membership.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+  let membership = await prisma.membership.findFirst({ where: { userId: user.id, ...LIVE_MEMBERSHIP }, orderBy: { createdAt: "asc" } });
   let joinedTeam = false;
   if (!membership) {
     // Signed up from a team invite: the email is proven now, so join that team.
@@ -336,13 +352,17 @@ export async function confirmEmailAction(input: unknown): Promise<ActionResult<{
       membership = await prisma.membership.findFirst({ where: { userId: user.id, workspaceId: joined } });
     }
   }
-  if (!membership) {
-    return fail("ইমেইল কনফার্ম হয়েছে, কিন্তু ইনভাইটটি আর কাজ করছে না (বাতিল, মেয়াদ শেষ বা টিম ভরা)। যিনি ইনভাইট করেছেন তাঁর কাছে নতুন লিংক চেয়ে নিন।");
-  }
-
   await createSession(user.id);
+  if (!membership) {
+    // The invite stopped working (revoked, expired, team full): the welcome screen lets them start a business or wait.
+    return {
+      ok: true,
+      message: "ইমেইল কনফার্ম হয়েছে। ইনভাইটটি আর কাজ করছে না, তবে আপনি নিজের ব্যবসা খুলতে পারেন বা নতুন ইনভাইটের অপেক্ষা করতে পারেন।",
+      data: { redirectTo: "/welcome" },
+    };
+  }
   await setActiveWorkspace(membership.workspaceId);
-  const home = (await homePathFor(user)) ?? "/dashboard";
+  const home = await homePathFor(user);
   return {
     ok: true,
     message: joinedTeam ? "ইমেইল কনফার্ম হয়েছে, আপনি টিমে যোগ দিয়েছেন! 🎉" : "ইমেইল কনফার্ম হয়েছে, স্বাগতম! 🎉",
