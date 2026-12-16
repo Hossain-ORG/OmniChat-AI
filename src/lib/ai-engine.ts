@@ -1,4 +1,4 @@
-import OpenAI, { toFile } from "openai";
+import type OpenAI from "openai";
 import { formatOwnerStyleSection, getOwnerStyleExamples, type OwnerStyleExample } from "@/lib/owner-style";
 import type {
   ChatCompletionMessageParam,
@@ -7,6 +7,7 @@ import type {
 import type { Booking, ChannelType, Language, Message, Order, OrderItem, Product, Service, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
+import { aiChat, aiTranscribe, defaultAiModelLabel } from "@/lib/ai-keys";
 import { createBookingFromAi, updateBookingFromAi } from "@/lib/bookings";
 import { createOrderFromAi, updateOrderFromAi } from "@/lib/orders";
 import { effectiveDeliveryCharge, isDeliveryOfferActive } from "@/lib/delivery";
@@ -60,27 +61,12 @@ export interface AiEngineResult {
 }
 
 // ---------------------------------------------------------------------------
-// LLM client (OpenAI, or Gemini through its OpenAI-compatible endpoint)
+// LLM calls go through the key pool in src/lib/ai-keys.ts (admin keys, then the .env keys).
 // ---------------------------------------------------------------------------
 
-let cachedClient: { cacheKey: string; client: OpenAI } | null = null;
-
-export function getLlm(): { client: OpenAI; model: string } {
-  const provider = env.aiProvider;
-  const apiKey = provider === "gemini" ? env.geminiApiKey : env.openaiApiKey;
-  if (!apiKey) {
-    throw new Error(
-      provider === "gemini"
-        ? "GEMINI_API_KEY is not set (AI_PROVIDER=gemini)"
-        : "OPENAI_API_KEY is not set (AI_PROVIDER=openai)",
-    );
-  }
-  const baseURL = provider === "gemini" ? "https://generativelanguage.googleapis.com/v1beta/openai/" : undefined;
-  const cacheKey = `${provider}:${apiKey}`;
-  if (!cachedClient || cachedClient.cacheKey !== cacheKey) {
-    cachedClient = { cacheKey, client: new OpenAI({ apiKey, baseURL, timeout: 45_000, maxRetries: 1 }) };
-  }
-  return { client: cachedClient.client, model: provider === "gemini" ? env.geminiModel : env.openaiModel };
+/** A request carrying a photo goes to a key allowed (and able) to read photos. */
+function taskFor(messages: ChatCompletionMessageParam[]): "TEXT" | "MEDIA" {
+  return messages.some((m) => Array.isArray(m.content) && m.content.some((part) => part.type === "image_url")) ? "MEDIA" : "TEXT";
 }
 
 // ---------------------------------------------------------------------------
@@ -996,23 +982,6 @@ function safeJsonParse(input: string): unknown {
  * the model may call `createOrder` / `requestHumanAgent`, receives their JSON results,
  * and finally produces a customer-facing text reply.
  */
-async function createCompletionWithRetry(
-  client: OpenAI,
-  params: Parameters<OpenAI["chat"]["completions"]["create"]>[0],
-): Promise<OpenAI.Chat.Completions.ChatCompletion> {
-  const delays = [800, 1600];
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return (await client.chat.completions.create({ ...params, stream: false })) as OpenAI.Chat.Completions.ChatCompletion;
-    } catch (err: unknown) {
-      const status = (err as { status?: number })?.status;
-      const isTransient = status === 503 || status === 429 || (err instanceof Error && /503|429|UNAVAILABLE|high demand/i.test(err.message));
-      if (!isTransient || attempt >= delays.length) throw err;
-      await new Promise((r) => setTimeout(r, delays[attempt]));
-    }
-  }
-}
-
 const GENERIC_URL_SEGMENTS = new Set([
   "product",
   "products",
@@ -1258,7 +1227,9 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     ...toChatHistory([...filteredRecentMessages].reverse(), input.imageUrls, input.postbackProductId, products, services, workspace.aiReadImages),
   ];
 
-  const { client, model } = getLlm();
+  // The model that answered last; replies are tagged with it.
+  let model = defaultAiModelLabel();
+  const task = taskFor(messages);
   const tools = getToolsForWorkspace(workspace);
   const usage: AiUsage = {
     calls: 0,
@@ -1275,6 +1246,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     lastPromptTokens = c.usage?.prompt_tokens ?? 0;
     usage.promptTokens += lastPromptTokens;
     usage.completionTokens += c.usage?.completion_tokens ?? 0;
+    model = c.model;
     return c;
   };
   // Hard ceiling on what one reply may cost us: the charge is fixed (text cost, more for image/voice),
@@ -1289,8 +1261,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const completion = track(
-      await createCompletionWithRetry(client, {
-        model,
+      await aiChat(task, {
         messages,
         tools,
         tool_choice: "auto",
@@ -1682,7 +1653,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   }
 
   // Tool loop exhausted: ask for a final text answer without tools.
-  const final = track(await createCompletionWithRetry(client, { model, messages, temperature: 0.4 }));
+  const final = track(await aiChat(task, { messages, temperature: 0.4 }));
   const rawReply = (final.choices[0]?.message?.content ?? "").trim();
   if (!rawReply) throw new Error("LLM did not produce a final reply");
   return withUsage(finalizeReply({
@@ -2356,9 +2327,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
   }
   userParts.push({ type: "text", text: `Customer comment: ${comment.slice(0, 2000)}` });
 
-  const { client, model } = getLlm();
-  const completion = await createCompletionWithRetry(client, {
-    model,
+  const completion = await aiChat(userParts.some((p) => p.type === "image_url") ? "MEDIA" : "TEXT", {
     temperature: 0.4,
     response_format: { type: "json_object" },
     messages: [
@@ -2377,7 +2346,7 @@ export async function generateCommentReplies(input: CommentReplyInput): Promise<
     shouldReply: data.shouldReply !== false,
     publicReply: writePublicReply ? text(data.publicReply) : null,
     inboxMessage: writeInboxMessage ? text(data.inboxMessage) : null,
-    model,
+    model: completion.model,
   };
 }
 
@@ -2386,9 +2355,7 @@ export async function evaluateCreatorCommentIntent(params: {
   postCaption?: string | null;
   resourceTitle: string;
 }): Promise<{ shouldSendInbox: boolean; isSpam: boolean }> {
-  const { client, model } = getLlm();
-  const completion = await createCompletionWithRetry(client, {
-    model,
+  const completion = await aiChat("TEXT", {
     temperature: 0.1,
     response_format: { type: "json_object" },
     messages: [
@@ -2426,9 +2393,7 @@ export async function evaluateCreatorCommentIntent(params: {
  * settings needs the answer and the local check could not tell.
  */
 export async function classifyComment(params: { comment: string; postCaption?: string | null }): Promise<CommentCategory> {
-  const { client, model } = getLlm();
-  const completion = await createCompletionWithRetry(client, {
-    model,
+  const completion = await aiChat("TEXT", {
     temperature: 0,
     max_tokens: 30,
     response_format: { type: "json_object" },
@@ -2477,7 +2442,7 @@ function inferAudioExtAndMime(url: string, contentType: string | null): { ext: s
 
 /**
  * Transcribe customer voice messages (Messenger / Instagram audio attachments)
- * using the configured AI provider (OpenAI Whisper or Gemini native audio).
+ * on the first key in the pool that can (Gemini native audio, or a Whisper endpoint).
  */
 export async function transcribeAudioUrls(audioUrls: string[]): Promise<string[]> {
   const transcripts: string[] = [];
@@ -2488,56 +2453,8 @@ export async function transcribeAudioUrls(audioUrls: string[]): Promise<string[]
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length === 0 || buf.length > 15 * 1024 * 1024) continue;
       const { ext, mime } = inferAudioExtAndMime(url, res.headers.get("content-type"));
-
-      if (env.aiProvider === "gemini" && env.geminiApiKey) {
-        const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(25_000),
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: "Transcribe this customer voice message verbatim in its original language (Bangla, Banglish, or English). Return ONLY the transcribed text with no quotes or extra commentary.",
-                    },
-                    {
-                      inlineData: {
-                        mimeType: mime,
-                        data: buf.toString("base64"),
-                      },
-                    },
-                  ],
-                },
-              ],
-            }),
-          },
-        );
-        if (geminiRes.ok) {
-          const json = (await geminiRes.json()) as {
-            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-          };
-          const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-          if (text) {
-            transcripts.push(text);
-            continue;
-          }
-        }
-      }
-
-      if (env.openaiApiKey) {
-        const openai = new OpenAI({ apiKey: env.openaiApiKey, timeout: 25_000, maxRetries: 1 });
-        const file = await toFile(buf, `voice.${ext}`, { type: mime });
-        const result = await openai.audio.transcriptions.create({
-          model: "whisper-1",
-          file,
-          prompt: "বাংলা, Banglish, and English e-commerce customer voice message.",
-        });
-        const text = result.text?.trim();
-        if (text) transcripts.push(text);
-      }
+      const text = await aiTranscribe(buf, ext, mime);
+      if (text) transcripts.push(text);
     } catch (err) {
       console.warn("[ai-engine] Audio transcription failed:", err);
     }

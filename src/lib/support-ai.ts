@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
-import { getLlm } from "@/lib/ai-engine";
+import { aiChat } from "@/lib/ai-keys";
 import { CREDIT_COSTS, IMAGE_AND_VOICE_COST, MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import { prisma } from "@/lib/prisma";
 
@@ -133,9 +133,7 @@ Handover rule:
     })),
   ];
 
-  const { client, model } = getLlm();
-  const completion = await client.chat.completions.create({
-    model,
+  const completion = await aiChat("TEXT", {
     messages,
     tools: SUPPORT_TOOLS,
     tool_choice: "auto",
@@ -155,8 +153,7 @@ Handover rule:
       // ignore parse error
     }
 
-    const followUp = await client.chat.completions.create({
-      model,
+    const followUp = await aiChat("TEXT", {
       messages: [
         ...messages,
         choice,

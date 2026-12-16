@@ -930,3 +930,53 @@ model FreeCreditPageClaim {
   workspaceId String?
   createdAt   DateTime @default(now())
 }
+
+enum AiKeyPurpose {
+  /// Any AI call (text, photos, voice)
+  ALL
+  /// Text-only calls: chat replies without photos, comment replies, classifiers, support bot
+  TEXT
+  /// Calls that carry a photo or voice message
+  MEDIA
+}
+
+enum AiKeyStatus {
+  ACTIVE
+  /// Hit a rate limit or quota; used again after limitedUntil
+  LIMITED
+  /// Rejected by the provider (bad key, deleted key, unknown model); needs the Super Admin
+  INVALID
+}
+
+/// AI provider keys added by the Super Admin (src/lib/ai-keys.ts). The .env key is the last fallback.
+model AiProviderKey {
+  id           String       @id @default(cuid())
+  label        String
+  /// Account the key belongs to (e.g. the Gmail of the Google AI Studio project), for the admin's reference
+  accountEmail String?
+  /// gemini | openai | groq | deepseek | openrouter | custom
+  provider     String
+  /// Model name; empty = the provider's default
+  model        String?
+  /// Only for provider "custom": an OpenAI-compatible base URL
+  baseUrl      String?
+  purpose      AiKeyPurpose @default(ALL)
+  /// Lower runs first
+  priority     Int          @default(100)
+  /// AES-256-GCM, see src/lib/ai-keys.ts
+  encryptedKey String
+  /// Last 4 characters of the key, for display
+  keyHint      String
+  enabled      Boolean      @default(true)
+  status       AiKeyStatus  @default(ACTIVE)
+  limitedUntil DateTime?
+  lastError    String?
+  lastErrorAt  DateTime?
+  lastUsedAt   DateTime?
+  usageCount   Int          @default(0)
+  failCount    Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([enabled, priority])
+}

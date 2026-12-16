@@ -137,6 +137,14 @@ export async function sendAdminAlertNotification(input: { type: "topup" | "suppo
   });
 }
 
+/** A key in the AI key pool hit its limit or was rejected (src/lib/ai-keys.ts); shown as a toast to the Super Admin. */
+export async function sendAdminAiKeyAlert(input: { titleBn: string; titleEn: string; detail?: string }): Promise<void> {
+  await triggerPusher(ADMIN_ALERTS_CHANNEL, "ai-key", {
+    ...input,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 export async function sendAiOrderCreatedNotification(input: {
   workspaceId: string;
   orderCode: string;

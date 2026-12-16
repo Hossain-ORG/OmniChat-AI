@@ -468,6 +468,27 @@ export default async function AdminOverviewPage() {
                 </p>
               </>
             )}
+            <Link
+              href="/admin/ai-keys"
+              className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 text-[11px] transition hover:bg-white/[0.05]"
+            >
+              <span className="text-slate-300">
+                {systemHealth.ai.keys.enabled === 0
+                  ? bn
+                    ? "শুধু .env key চলছে"
+                    : "Only the .env key is in use"
+                  : bn
+                    ? `AI key: ${localDigits(systemHealth.ai.keys.active, lang)}/${localDigits(systemHealth.ai.keys.enabled, lang)} চালু · টেক্সট ${localDigits(systemHealth.ai.keys.textReady, lang)} · মিডিয়া ${localDigits(systemHealth.ai.keys.mediaReady, lang)}`
+                    : `AI keys: ${systemHealth.ai.keys.active}/${systemHealth.ai.keys.enabled} active · text ${systemHealth.ai.keys.textReady} · media ${systemHealth.ai.keys.mediaReady}`}
+              </span>
+              {(systemHealth.ai.keys.limited > 0 || systemHealth.ai.keys.invalid > 0) && (
+                <Badge variant={systemHealth.ai.keys.invalid > 0 ? "destructive" : "warning"} className="text-[10px]">
+                  {bn
+                    ? `${localDigits(systemHealth.ai.keys.limited + systemHealth.ai.keys.invalid, lang)}টা বন্ধ`
+                    : `${systemHealth.ai.keys.limited + systemHealth.ai.keys.invalid} resting`}
+                </Badge>
+              )}
+            </Link>
             <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 text-[11px]">
               <span className="truncate font-mono text-slate-400">{systemHealth.ai.model}</span>
               <a href={systemHealth.ai.billingUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-[#7db4ff] hover:underline">

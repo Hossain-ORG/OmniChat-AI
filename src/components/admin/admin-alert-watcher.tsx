@@ -246,6 +246,24 @@ export function AdminAlertWatcher({
       alert: () => {
         void poll();
       },
+      // A key in the AI key pool hit its limit or stopped working (src/lib/ai-keys.ts).
+      "ai-key": (data: unknown) => {
+        const d = (data ?? {}) as { titleBn?: string; titleEn?: string; detail?: string };
+        const title = (bn ? d.titleBn : d.titleEn) ?? (bn ? "AI key এর সমস্যা" : "AI key problem");
+        playNotificationChime();
+        toast.warning(title, {
+          description: d.detail,
+          action: { label: bn ? "দেখুন" : "Open", onClick: () => router.push("/admin/ai-keys") },
+        });
+        if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+          const notif = new Notification(title, { body: d.detail, tag: "admin-ai-key" });
+          notif.onclick = () => {
+            window.focus();
+            router.push("/admin/ai-keys");
+            notif.close();
+          };
+        }
+      },
       "pusher:subscription_error": startFallback,
     });
     // Socket down → poll every 30s; back up → catch up once and stop polling.
@@ -263,7 +281,7 @@ export function AdminAlertWatcher({
       offConnection();
       stopFallback();
     };
-  }, [pusherCfg, poll]);
+  }, [pusherCfg, poll, bn, router]);
 
   const totalBell = pendingCount + supportCount;
 

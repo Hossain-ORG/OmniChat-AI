@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { getAiKeyPoolSummary, type AiKeyPoolSummary } from "@/lib/ai-keys";
 
 export interface DatabaseHealth {
   ok: boolean;
@@ -34,6 +35,8 @@ export interface AiProviderHealth {
   remainingUsd: number | null;
   usedPercent: number | null;
   billingUrl: string;
+  /** Keys added in Super Admin → AI keys. */
+  keys: AiKeyPoolSummary;
 }
 
 export interface SystemHealthSnapshot {
@@ -113,18 +116,19 @@ export async function getSystemHealthSnapshot(): Promise<SystemHealthSnapshot> {
   const since24h = new Date(now - 24 * 60 * 60 * 1000);
   const since30d = new Date(now - 30 * 24 * 60 * 60 * 1000);
 
-  const [database, cloudinary, replies24h, replies30d, usageSum, billingSetting] = await Promise.all([
+  const [database, cloudinary, replies24h, replies30d, usageSum, billingSetting, keys] = await Promise.all([
     fetchDatabaseHealth(),
     fetchCloudinaryHealth(),
     prisma.message.count({ where: { role: "AI", createdAt: { gte: since24h } } }),
     prisma.message.count({ where: { role: "AI", createdAt: { gte: since30d } } }),
     prisma.creditTransaction.aggregate({ where: { type: "USAGE" }, _sum: { amount: true } }),
     prisma.platformBillingSetting.findUnique({ where: { id: "default" }, select: { aiBudgetUsd: true } }),
+    getAiKeyPoolSummary(),
   ]);
 
   const provider = env.aiProvider;
   const model = provider === "gemini" ? env.geminiModel : env.openaiModel;
-  const configured = provider === "gemini" ? Boolean(env.geminiApiKey) : Boolean(env.openaiApiKey);
+  const configured = keys.active > 0 || keys.envConfigured;
   const billingUrl =
     provider === "gemini"
       ? "https://aistudio.google.com/usage"
@@ -152,6 +156,7 @@ export async function getSystemHealthSnapshot(): Promise<SystemHealthSnapshot> {
       remainingUsd,
       usedPercent,
       billingUrl,
+      keys,
     },
   };
 }
