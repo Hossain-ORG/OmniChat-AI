@@ -535,7 +535,7 @@ const ALERT_EVERY_MS = 10 * 60_000;
 /** Per-minute limits come and go on their own; only longer rests are worth a toast. */
 const ALERT_MIN_REST_MS = 10 * 60_000;
 
-function alertOnce(ref: string, alert: { titleBn: string; titleEn: string; detail?: string }): void {
+function alertOnce(ref: string, alert: { titleBn: string; titleEn: string; detail?: string; detailBn?: string }): void {
   const now = Date.now();
   if ((lastAlertAt.get(ref) ?? 0) + ALERT_EVERY_MS > now) return;
   lastAlertAt.set(ref, now);
@@ -573,7 +573,8 @@ async function markLimited(c: Candidate, until: number, reason: string): Promise
     alertOnce(c.ref, {
       titleBn: `AI key এর লিমিট শেষ: ${c.label}`,
       titleEn: `AI key hit its limit: ${c.label}`,
-      detail: `${c.provider} · ${formatUntil(until)} (BD)`,
+      detail: `${c.provider} · until ${formatUntil(until)} (BD)`,
+      detailBn: `${c.provider} · ${formatUntil(until)} পর্যন্ত বন্ধ থাকবে`,
     });
   }
 }
@@ -719,6 +720,7 @@ async function runWithAiKeys<T>(
       titleBn: task === "TEXT" ? "সব টেক্সট AI key ব্যর্থ হয়েছে" : "সব মিডিয়া AI key ব্যর্থ হয়েছে",
       titleEn: task === "TEXT" ? "Every text AI key failed" : "Every media AI key failed",
       detail: "Super Admin → AI keys",
+      detailBn: "সুপার অ্যাডমিন → AI key পেজে দেখুন",
     });
   }
   throw lastErr ?? noKeyError(task);

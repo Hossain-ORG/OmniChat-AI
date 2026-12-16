@@ -762,7 +762,7 @@ export function FinanceManager({
                             field.onChange(v);
                             suggestRenewal(cycle, v);
                           }}
-                          placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} />
+                          placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -823,6 +823,7 @@ export function FinanceManager({
                                     matchCycle(paidAt, v);
                                   }}
                                   placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"}
+                                  lang={lang}
                                 />
                               </FormControl>
                               <FormDescription className="text-[11px]">
@@ -922,7 +923,7 @@ export function FinanceManager({
                     <FormItem>
                       <FormLabel>{bn ? "কবে টাকা দিলেন" : "Paid on"}</FormLabel>
                       <FormControl>
-                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} />
+                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -935,7 +936,7 @@ export function FinanceManager({
                     <FormItem>
                       <FormLabel>{bn ? "পরের রিনিউয়ের তারিখ" : "Next renewal date"}</FormLabel>
                       <FormControl>
-                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} />
+                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
                       </FormControl>
                       <FormDescription className="text-[11px]">
                         {bn ? "খালি রাখলে এরপর আর রিনিউ মনে করানো হবে না।" : "Leave empty if this is the last time."}
@@ -1039,7 +1040,7 @@ export function FinanceManager({
                     <FormItem>
                       <FormLabel>{bn ? "কবে পেয়েছেন" : "Received on"}</FormLabel>
                       <FormControl>
-                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} />
+                        <DatePicker value={field.value ?? ""} onChange={field.onChange} placeholder={bn ? "তারিখ সিলেক্ট করুন" : "Pick a date"} lang={lang} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

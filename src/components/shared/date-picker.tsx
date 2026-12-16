@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { localDigits, type Lang } from "@/lib/i18n";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const WEEKDAYS_BN = ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
+const MONTHS_BN = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -34,12 +37,18 @@ export function DatePicker({
   onChange,
   placeholder = "Pick a date",
   className,
+  lang = "en",
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
   className?: string;
+  /** Bangla month and day names and digits when "bn"; English by default. */
+  lang?: Lang;
 }) {
+  const bn = lang === "bn";
+  const monthNames = bn ? MONTHS_BN : MONTHS.map((m) => m.slice(0, 3));
+  const num = (v: number) => (bn ? localDigits(v, "bn") : String(v));
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -104,7 +113,9 @@ export function DatePicker({
   ];
 
   const displayLabel = selected
-    ? `${selected.getDate()} ${MONTHS[selected.getMonth()].slice(0, 3)}, ${selected.getFullYear()}`
+    ? bn
+      ? `${num(selected.getDate())} ${MONTHS_BN[selected.getMonth()]}, ${num(selected.getFullYear())}`
+      : `${selected.getDate()} ${MONTHS[selected.getMonth()].slice(0, 3)}, ${selected.getFullYear()}`
     : value?.trim() || "";
 
   return (
@@ -148,9 +159,9 @@ export function DatePicker({
                   className="h-7 rounded-md border border-white/10 bg-[#151b2c] px-1.5 text-xs font-medium text-white outline-none focus:border-primary"
                   aria-label="Select month"
                 >
-                  {MONTHS.map((m, idx) => (
+                  {monthNames.map((m, idx) => (
                     <option key={m} value={idx}>
-                      {m.slice(0, 3)}
+                      {m}
                     </option>
                   ))}
                 </select>
@@ -162,7 +173,7 @@ export function DatePicker({
                 >
                   {yearOptions.map((y) => (
                     <option key={y} value={y}>
-                      {y}
+                      {num(y)}
                     </option>
                   ))}
                 </select>
@@ -179,7 +190,7 @@ export function DatePicker({
             </div>
 
             <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground">
-              {WEEKDAYS.map((w) => (
+              {(bn ? WEEKDAYS_BN : WEEKDAYS).map((w) => (
                 <div key={w} className="py-1">
                   {w}
                 </div>
@@ -209,7 +220,7 @@ export function DatePicker({
                           : "text-slate-200 hover:bg-white/[0.08]",
                     )}
                   >
-                    {day}
+                    {num(day)}
                   </button>
                 );
               })}

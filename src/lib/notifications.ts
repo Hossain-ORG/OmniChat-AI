@@ -146,7 +146,7 @@ export async function sendAdminRenewalAlert(input: { titleBn: string; titleEn: s
   });
 }
 
-export async function sendAdminAiKeyAlert(input: { titleBn: string; titleEn: string; detail?: string }): Promise<void> {
+export async function sendAdminAiKeyAlert(input: { titleBn: string; titleEn: string; detail?: string; detailBn?: string }): Promise<void> {
   await triggerPusher(ADMIN_ALERTS_CHANNEL, "ai-key", {
     ...input,
     createdAt: new Date().toISOString(),

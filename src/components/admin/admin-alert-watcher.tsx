@@ -311,15 +311,16 @@ export function AdminAlertWatcher({
       },
       // A key in the AI key pool hit its limit or stopped working (src/lib/ai-keys.ts).
       "ai-key": (data: unknown) => {
-        const d = (data ?? {}) as { titleBn?: string; titleEn?: string; detail?: string };
+        const d = (data ?? {}) as { titleBn?: string; titleEn?: string; detail?: string; detailBn?: string };
+        const detail = (bn ? d.detailBn : undefined) ?? d.detail;
         const title = (bn ? d.titleBn : d.titleEn) ?? (bn ? "AI key এর সমস্যা" : "AI key problem");
         playNotificationChime();
         toast.warning(title, {
-          description: d.detail,
+          description: detail,
           action: { label: bn ? "দেখুন" : "Open", onClick: () => router.push("/admin/ai-keys") },
         });
         if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
-          const notif = new Notification(title, { body: d.detail, tag: "admin-ai-key" });
+          const notif = new Notification(title, { body: detail, tag: "admin-ai-key" });
           notif.onclick = () => {
             window.focus();
             router.push("/admin/ai-keys");

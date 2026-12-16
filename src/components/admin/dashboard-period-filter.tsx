@@ -181,7 +181,7 @@ export function DashboardPeriodFilter({ view, at, today, lang }: { view: DashVie
 
       {view === "day" && (
         <div className="w-44">
-          <DatePicker value={at} onChange={(d) => d && go("day", d > today ? today : d)} placeholder={bn ? "তারিখ" : "Date"} />
+          <DatePicker value={at} onChange={(d) => d && go("day", d > today ? today : d)} placeholder={bn ? "তারিখ" : "Date"} lang={lang} />
         </div>
       )}
       {view === "month" && (
