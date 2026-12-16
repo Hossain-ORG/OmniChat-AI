@@ -19,13 +19,11 @@ const OPTIONS: Array<{ value: ThemePref; bn: string; en: string; icon: typeof Su
 export function ThemeSwitcher({ lang }: { lang: Lang }) {
   const bn = lang === "bn";
   const [pref, setPref] = useState<ThemePref>("system");
-  const [light, setLight] = useState(false);
 
   useEffect(() => {
     const p = readThemePref();
     setPref(p);
     applyTheme(p, true);
-    setLight(document.documentElement.classList.contains("light"));
     // Leaving the panel (sign-out, home page): the rest of the site is dark.
     return () => applyTheme("dark", false);
   }, []);
@@ -33,10 +31,7 @@ export function ThemeSwitcher({ lang }: { lang: Lang }) {
   useEffect(() => {
     if (pref !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const onChange = () => {
-      applyTheme("system", true);
-      setLight(document.documentElement.classList.contains("light"));
-    };
+    const onChange = () => applyTheme("system", true);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [pref]);
@@ -48,7 +43,6 @@ export function ThemeSwitcher({ lang }: { lang: Lang }) {
       const p = readThemePref();
       setPref(p);
       applyTheme(p, true);
-      setLight(document.documentElement.classList.contains("light"));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -63,10 +57,8 @@ export function ThemeSwitcher({ lang }: { lang: Lang }) {
     }
     setPref(p);
     applyTheme(p, true);
-    setLight(document.documentElement.classList.contains("light"));
   };
 
-  const Icon = pref === "system" ? Monitor : light ? Sun : Moon;
   const label = bn ? "থিম বদলান" : "Change theme";
 
   return (
@@ -78,7 +70,9 @@ export function ThemeSwitcher({ lang }: { lang: Lang }) {
           title={label}
           className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Icon className="h-4 w-4" />
+          {/* Shows the mode actually on screen ("system" resolves to light or dark); CSS-driven so it is right from first paint. */}
+          <Sun className="theme-light-only h-4 w-4" />
+          <Moon className="theme-dark-only h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48 p-1.5">
