@@ -22,7 +22,15 @@ export function Logo({
           width={2196}
           height={608}
           priority
-          className="h-8 w-auto object-contain"
+          className="theme-dark-only h-8 w-auto object-contain"
+        />
+        <Image
+          src="/main-logo-on-light.png"
+          alt="Aialap — Auto Reply. More Sales."
+          width={1335}
+          height={359}
+          priority
+          className="theme-light-only h-8 w-auto object-contain"
         />
       </Link>
     );

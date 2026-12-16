@@ -24,7 +24,7 @@ import { getSystemHealthSnapshot } from "@/lib/system-health";
 import { financeTotals, maybeRunRenewalReminders, monthlyFixedCost, upcomingRenewals } from "@/lib/finance";
 import { dayKeyOf, daysLeftText, daysLeftVariant, showDay } from "@/lib/finance-shared";
 import { dashPeriodLabel, dashPrevName, dashRange, resolveDashPeriod } from "@/lib/dashboard-period";
-import { dashboardSeries } from "@/lib/admin-dashboard";
+import { chartScopeText, dashboardSeries } from "@/lib/admin-dashboard";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { MonthlyFinanceChart } from "@/components/admin/finance-charts";
 import { DashboardPeriodFilter } from "@/components/admin/dashboard-period-filter";
@@ -79,8 +79,8 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     prisma.workspace.count({ where: inRange ? { createdAt: inRange } : {} }),
     prisma.message.count({ where: { role: "AI", ...(inRange ? { createdAt: inRange } : {}) } }),
     prisma.message.count({ where: { role: "SYSTEM", content: { startsWith: "AI reply failed" }, ...(inRange ? { createdAt: inRange } : {}) } }),
-    prisma.order.count({ where: inRange ? { createdAt: inRange } : {} }),
-    prisma.order.aggregate({ where: { status: "CONFIRMED", ...(inRange ? { createdAt: inRange } : {}) }, _sum: { total: true } }),
+    prisma.order.count({ where: { isTest: false, ...(inRange ? { createdAt: inRange } : {}) } }),
+    prisma.order.aggregate({ where: { status: "CONFIRMED", isTest: false, ...(inRange ? { createdAt: inRange } : {}) }, _sum: { total: true } }),
     financeTotals(range),
     period.prev ? financeTotals(dashRange(period.prev)) : Promise.resolve(null),
     financeTotals({}),
@@ -146,22 +146,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       ? `${prevName} চেয়ে ${n(Math.abs(pct))}% ${pct > 0 ? "বেশি" : "কম"} (${money(before)})`
       : `${Math.abs(pct)}% ${pct > 0 ? "more" : "less"} than ${prevName} (${money(before)})`;
   };
-  const chartScope =
-    period.view === "day"
-      ? bn
-        ? `${periodLabel} পর্যন্ত ১৪ দিন`
-        : `14 days up to ${periodLabel}`
-      : period.view === "all"
-        ? bn
-          ? "শেষ ১২ মাস, মাস অনুযায়ী"
-          : "Last 12 months, by month"
-        : period.bucket === "day"
-          ? bn
-            ? `${periodLabel}, দিন অনুযায়ী`
-            : `${periodLabel}, by day`
-          : bn
-            ? `${periodLabel}, মাস অনুযায়ী`
-            : `${periodLabel}, by month`;
+  const chartScope = chartScopeText(period.view, period.bucket, periodLabel, bn);
 
   return (
     <div className="animate-fade-up space-y-6">

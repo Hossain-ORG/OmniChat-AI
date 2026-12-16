@@ -660,7 +660,7 @@ export function HumanAlertWatcher({
         >
           <Bell className="h-4 w-4" />
           {humanUnread > 0 && (
-            <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-[#06070b]">
+            <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-[#06070b] [html.light_&]:ring-white">
               {localDigits(humanUnread > 99 ? "99+" : humanUnread, lang)}
             </span>
           )}

@@ -147,7 +147,20 @@ function YearPicker({ value, max, lang, onChange }: { value: string; max: string
  * The overview's period filter: a dropdown for all / day / month / year, and next to it a
  * picker for which day, month or year. Kept in the URL (`view`, `at`); month is the default.
  */
-export function DashboardPeriodFilter({ view, at, today, lang }: { view: DashView; at: string; today: string; lang: Lang }) {
+export function DashboardPeriodFilter({
+  view,
+  at,
+  today,
+  lang,
+  basePath = "/admin",
+}: {
+  view: DashView;
+  at: string;
+  today: string;
+  lang: Lang;
+  /** The page the filter reloads: the super admin overview or the merchant dashboard. */
+  basePath?: string;
+}) {
   const bn = lang === "bn";
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -161,7 +174,7 @@ export function DashboardPeriodFilter({ view, at, today, lang }: { view: DashVie
     if (v !== "month") q.set("view", v);
     if (nextAt) q.set("at", nextAt);
     startTopLoader();
-    startTransition(() => router.push(`/admin${q.size ? `?${q}` : ""}`));
+    startTransition(() => router.push(`${basePath}${q.size ? `?${q}` : ""}`));
   };
 
   return (

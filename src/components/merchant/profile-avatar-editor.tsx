@@ -195,7 +195,7 @@ export function ProfileAvatarEditor({
             <AvatarFallback className="bg-[#151826] text-lg text-white">{initials(name)}</AvatarFallback>
           </Avatar>
           <span
-            className={`absolute inset-[2px] flex items-center justify-center rounded-full bg-black/60 transition-opacity ${
+            className={`absolute inset-[2px] keep-white flex items-center justify-center rounded-full bg-black/60 transition-opacity ${
               saving ? "opacity-100" : "opacity-0 group-hover:opacity-100"
             }`}
           >

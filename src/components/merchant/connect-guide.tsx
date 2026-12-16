@@ -213,10 +213,10 @@ function instagramSteps(lang: Lang): Step[] {
 function StepList({ steps, lang, accent }: { steps: Step[]; lang: Lang; accent: string }) {
   return (
     <ol className="relative space-y-5">
-      <span aria-hidden className="absolute bottom-2 left-[15px] top-2 w-px bg-gradient-to-b from-white/15 to-transparent" />
+      <span aria-hidden className="absolute bottom-2 left-[15px] top-2 w-px bg-gradient-to-b from-white/15 to-transparent [html.light_&]:from-slate-900/15" />
       {steps.map((s, i) => (
         <li key={s.title} className="relative flex gap-4">
-          <span className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-xs font-bold text-white shadow-lg ring-4 ring-[#0c0e16] ${accent}`}>
+          <span className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-xs font-bold text-white shadow-lg ring-4 ring-[#0c0e16] [html.light_&]:ring-white ${accent}`}>
             {localDigits(i + 1, lang)}
           </span>
           <div className="min-w-0 pt-1">

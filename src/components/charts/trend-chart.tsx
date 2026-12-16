@@ -131,7 +131,7 @@ export function TrendChart({ days, series, kind = "area", height = 240, lang }: 
 
             {ticks.map((tv) => (
               <g key={tv}>
-                <line x1={PAD.left} x2={width - PAD.right} y1={yAt(tv)} y2={yAt(tv)} stroke="rgb(255 255 255 / 0.06)" strokeDasharray={tv === 0 ? undefined : "3 4"} />
+                <line x1={PAD.left} x2={width - PAD.right} y1={yAt(tv)} y2={yAt(tv)} className="chart-grid" stroke="rgb(255 255 255 / 0.06)" strokeDasharray={tv === 0 ? undefined : "3 4"} />
                 <text x={PAD.left - 8} y={yAt(tv)} dy="0.32em" textAnchor="end" className="fill-slate-500 text-[10px] tabular-nums">
                   {localDigits(compact(tv), lang)}
                 </text>
@@ -174,7 +174,7 @@ export function TrendChart({ days, series, kind = "area", height = 240, lang }: 
 
             {hover !== null && (
               <g pointerEvents="none">
-                <line x1={xAt(hover)} x2={xAt(hover)} y1={PAD.top} y2={yAt(0)} stroke="rgb(255 255 255 / 0.25)" strokeDasharray="2 3" />
+                <line x1={xAt(hover)} x2={xAt(hover)} y1={PAD.top} y2={yAt(0)} className="chart-cursor" stroke="rgb(255 255 255 / 0.25)" strokeDasharray="2 3" />
                 {kind === "area" &&
                   series.map((s) => <circle key={s.key} cx={xAt(hover)} cy={yAt(s.values[hover])} r={4.5} fill={s.color} stroke={SURFACE} strokeWidth={2} />)}
               </g>

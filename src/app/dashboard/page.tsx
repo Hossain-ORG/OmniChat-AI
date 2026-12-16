@@ -7,7 +7,9 @@ import { requireWorkspace } from "@/lib/auth";
 import { firstAllowedPath, hasModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
-import { dailyBookings, dailyComments, dailyMessages, dailyOrders } from "@/lib/analytics";
+import { chartScopeText, dashboardSeries } from "@/lib/admin-dashboard";
+import { dashPeriodLabel, dashRange, resolveDashPeriod } from "@/lib/dashboard-period";
+import { dayKeyOf } from "@/lib/finance-shared";
 import { getI18n } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
 import { formatBookingCode, formatDateTime, formatMoney, formatNumber, formatOrderCode } from "@/lib/utils";
@@ -23,13 +25,14 @@ import { TrendChart } from "@/components/charts/trend-chart";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DashboardPeriodFilter } from "@/components/admin/dashboard-period-filter";
 
 const CHANNEL_STYLE: Partial<Record<ChannelType, { bar: string; icon: ReactNode }>> = {
   MESSENGER: { bar: "from-[#0a7cff] to-[#9b1cff]", icon: <FacebookIcon className="h-4 w-4 text-[#4c9dff]" /> },
   INSTAGRAM: { bar: "from-[#ff4f8b] to-[#ffb547]", icon: <InstagramIcon className="h-4 w-4 text-[#ff7aa8]" /> },
 };
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { workspace, user, access } = await requireWorkspace();
   // No "dashboard" permission: land on the first page this member may use instead.
   if (!hasModule(access, "dashboard")) redirect(firstAllowedPath(access));
@@ -54,7 +57,13 @@ export default async function OverviewPage() {
     (sellsProducts && can("products")) || (sellsServices && can("services"));
   const isBoth = hasProducts && hasServices;
   const bn = lang === "bn";
-  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const params = await searchParams;
+  const period = resolveDashPeriod(params.view, params.at);
+  const periodLabel = dashPeriodLabel(period.view, period.at, lang);
+  const chartScope = chartScopeText(period.view, period.bucket, periodLabel, bn);
+  const range = dashRange(period);
+  // Everything below counts only the chosen period ("all" = since the start).
+  const when = range.gte || range.lt ? { createdAt: range } : {};
 
   const [
     totalMessages,
@@ -64,36 +73,34 @@ export default async function OverviewPage() {
     revenue,
     bookingsCount,
     bookingRevenue,
-    messages7d,
+    customerMessages,
     recentOrders,
     recentBookings,
     channelBreakdown,
     bookingChannelBreakdown,
     creditsUsed,
-    msgSeries,
-    orderSeries,
-    bookingSeries,
-    commentSeries,
+    series,
     activeProductsCount,
     activeServicesCount,
     metaChannelsCount,
     creatorResources,
   ] = await Promise.all([
-    prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] } } }),
-    prisma.message.count({ where: { workspaceId: wsId, role: "AI" } }),
-    prisma.conversation.count({ where: { workspaceId: wsId } }),
-    hasProducts ? prisma.order.count({ where: { workspaceId: wsId } }) : Promise.resolve(0),
+    prisma.message.count({ where: { workspaceId: wsId, role: { in: ["CUSTOMER", "AI", "AGENT"] }, ...when } }),
+    prisma.message.count({ where: { workspaceId: wsId, role: "AI", ...when } }),
+    prisma.conversation.count({ where: { workspaceId: wsId, ...when } }),
+    // Orders from the test chat are not real sales.
+    hasProducts ? prisma.order.count({ where: { workspaceId: wsId, isTest: false, ...when } }) : Promise.resolve(0),
     hasProducts
-      ? prisma.order.aggregate({ where: { workspaceId: wsId, status: "CONFIRMED" }, _sum: { total: true } })
+      ? prisma.order.aggregate({ where: { workspaceId: wsId, isTest: false, status: "CONFIRMED", ...when }, _sum: { total: true } })
       : Promise.resolve({ _sum: { total: 0 } }),
-    hasServices ? prisma.booking.count({ where: { workspaceId: wsId, isTest: false } }) : Promise.resolve(0),
+    hasServices ? prisma.booking.count({ where: { workspaceId: wsId, isTest: false, ...when } }) : Promise.resolve(0),
     hasServices
       ? prisma.booking.aggregate({
-          where: { workspaceId: wsId, isTest: false, status: { in: ["CONFIRMED", "COMPLETED"] } },
+          where: { workspaceId: wsId, isTest: false, status: { in: ["CONFIRMED", "COMPLETED"] }, ...when },
           _sum: { price: true },
         })
       : Promise.resolve({ _sum: { price: 0 } }),
-    prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", createdAt: { gte: since7d } } }),
+    prisma.message.count({ where: { workspaceId: wsId, role: "CUSTOMER", ...when } }),
     hasProducts
       ? prisma.order.findMany({ where: { workspaceId: wsId }, orderBy: { createdAt: "desc" }, take: 6, include: { items: true } })
       : Promise.resolve([]),
@@ -106,16 +113,13 @@ export default async function OverviewPage() {
         })
       : Promise.resolve([]),
     hasProducts
-      ? prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId }, _count: { _all: true } })
+      ? prisma.order.groupBy({ by: ["channelType"], where: { workspaceId: wsId, isTest: false, ...when }, _count: { _all: true } })
       : Promise.resolve([]),
     hasServices
-      ? prisma.booking.groupBy({ by: ["channelType"], where: { workspaceId: wsId, isTest: false }, _count: { _all: true } })
+      ? prisma.booking.groupBy({ by: ["channelType"], where: { workspaceId: wsId, isTest: false, ...when }, _count: { _all: true } })
       : Promise.resolve([]),
-    prisma.creditTransaction.aggregate({ where: { workspaceId: wsId, type: "USAGE" }, _sum: { amount: true } }),
-    dailyMessages(wsId),
-    hasProducts ? dailyOrders(wsId) : Promise.resolve({ days: [], orders: [] as number[] }),
-    hasServices ? dailyBookings(wsId) : Promise.resolve({ days: [], bookings: [] as number[] }),
-    dailyComments(wsId),
+    prisma.creditTransaction.aggregate({ where: { workspaceId: wsId, type: "USAGE", ...when }, _sum: { amount: true } }),
+    dashboardSeries(period.bucket, period.keys, { workspaceId: wsId, bookings: hasServices }),
     sellsProducts ? prisma.product.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
     sellsServices ? prisma.service.count({ where: { workspaceId: wsId, isActive: true } }) : Promise.resolve(0),
     prisma.channel.count({ where: { workspaceId: wsId, type: { in: ["MESSENGER", "INSTAGRAM"] }, isActive: true } }),
@@ -134,7 +138,7 @@ export default async function OverviewPage() {
     (channelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0) +
     (bookingChannelBreakdown.find((b) => b.channelType === c)?._count._all ?? 0);
   const metaOrders = channels.reduce((sum, c) => sum + channelCountFor(c), 0);
-  const comments14 = commentSeries.comments.reduce((a, b) => a + b, 0);
+  const commentsInPeriod = series.comments.reduce((a, b) => a + b, 0);
   const hasCatalogItems = isCreator
     ? creatorResources.length > 0
     : activeProductsCount > 0 || activeServicesCount > 0;
@@ -152,6 +156,7 @@ export default async function OverviewPage() {
         description={o.sub(workspace.name)}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <DashboardPeriodFilter view={period.view} at={period.at} today={dayKeyOf()} lang={lang} basePath="/dashboard" />
             {isOwner && <SetupChecklist
               hasProducts={hasCatalogItems}
               hasBusinessInfo={hasBusinessInfo}
@@ -178,7 +183,7 @@ export default async function OverviewPage() {
       />
 
       <StatGrid cols={4}>
-        {showInbox && <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(messages7d))} icon={<MessagesSquare />} />}
+        {showInbox && <StatCard label={o.totalMessages} value={n(totalMessages)} hint={o.totalMessagesHint(n(customerMessages))} icon={<MessagesSquare />} />}
         {showInbox && <StatCard label={o.aiReplies} value={n(aiReplies)} hint={o.aiRepliesHint(n(conversations), n(-(creditsUsed._sum.amount ?? 0)))} icon={<Bot />} tone="violet" />}
         {(isCreator ? showCreator : hasProducts || hasServices) && <StatCard
           label={
@@ -236,16 +241,16 @@ export default async function OverviewPage() {
         {showInbox && <Card className="xl:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle>{o.activity}</CardTitle>
-            <CardDescription>{o.activitySub}</CardDescription>
+            <CardDescription>{`${o.activitySub} · ${chartScope}`}</CardDescription>
           </CardHeader>
           <CardContent>
             <TrendChart
               lang={lang}
-              days={msgSeries.days}
+              days={series.keys}
               height={260}
               series={[
-                { key: "customer", label: o.customer, color: "#338ced", values: msgSeries.customer },
-                { key: "ai", label: o.ai, color: "#e24d8b", values: msgSeries.ai },
+                { key: "customer", label: o.customer, color: "#338ced", values: series.customer },
+                { key: "ai", label: o.ai, color: "#e24d8b", values: series.ai },
               ]}
             />
           </CardContent>
@@ -283,8 +288,8 @@ export default async function OverviewPage() {
                 <MessageSquareText className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-slate-400">{o.commentsTotal} · 14d</p>
-                <p className="text-lg font-semibold tabular-nums text-white">{n(comments14)}</p>
+                <p className="text-xs text-slate-400">{o.commentsTotal} · {chartScope}</p>
+                <p className="text-lg font-semibold tabular-nums text-white">{n(commentsInPeriod)}</p>
               </div>
               <Button asChild variant="ghost" size="sm">
                 <Link href="/dashboard/comments">
@@ -326,38 +331,30 @@ export default async function OverviewPage() {
               <CardTitle>
                 {isBoth
                   ? bn
-                    ? "অর্ডার ও বুকিং (১৪ দিন)"
-                    : "Orders & Bookings (14d)"
+                    ? "অর্ডার ও বুকিং"
+                    : "Orders & Bookings"
                   : hasServices
                     ? bn
-                      ? "বুকিং ট্রেন্ড (১৪ দিন)"
-                      : "Bookings (14d)"
+                      ? "বুকিং ট্রেন্ড"
+                      : "Bookings"
                     : o.ordersChart}
               </CardTitle>
               <CardDescription>
-                {isBoth
-                  ? bn
-                    ? "প্রতিদিনের নতুন অর্ডার ও সার্ভিস বুকিং"
-                    : "Daily product orders and service bookings"
-                  : hasServices
-                    ? bn
-                      ? "প্রতিদিনের সার্ভিস বুকিং সংখ্যা"
-                      : "Daily service bookings received"
-                    : o.ordersChartSub}
+                {chartScope}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <TrendChart
                 lang={lang}
                 kind="bar"
-                days={hasProducts ? orderSeries.days : bookingSeries.days}
+                days={series.keys}
                 height={210}
                 series={[
                   ...(hasProducts
-                    ? [{ key: "orders", label: o.orders, color: "#22d3a6", values: orderSeries.orders }]
+                    ? [{ key: "orders", label: o.orders, color: "#22d3a6", values: series.orders }]
                     : []),
                   ...(hasServices
-                    ? [{ key: "bookings", label: bn ? "বুকিং" : "Bookings", color: "#38bdf8", values: bookingSeries.bookings }]
+                    ? [{ key: "bookings", label: bn ? "বুকিং" : "Bookings", color: "#38bdf8", values: series.bookings }]
                     : []),
                 ]}
               />
@@ -367,10 +364,10 @@ export default async function OverviewPage() {
         {showComments && <Card>
           <CardHeader className="pb-2">
             <CardTitle>{o.comments}</CardTitle>
-            <CardDescription>{o.commentsSub}</CardDescription>
+            <CardDescription>{`${o.commentsSub} · ${chartScope}`}</CardDescription>
           </CardHeader>
           <CardContent>
-            <TrendChart lang={lang} kind="bar" days={commentSeries.days} height={210} series={[{ key: "comments", label: o.commentsTotal, color: "#a78bff", values: commentSeries.comments }]} />
+            <TrendChart lang={lang} kind="bar" days={series.keys} height={210} series={[{ key: "comments", label: o.commentsTotal, color: "#a78bff", values: series.comments }]} />
           </CardContent>
         </Card>}
       </div>

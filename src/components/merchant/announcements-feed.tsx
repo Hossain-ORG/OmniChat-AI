@@ -134,7 +134,7 @@ export function AnnouncementsFeed({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition",
                 active
-                  ? "border-[#5ea2ff]/60 bg-gradient-to-r from-[#0a7cff]/20 to-[#0b35c8]/20 text-white shadow-sm"
+                  ? "border-[#5ea2ff]/60 bg-gradient-to-r from-[#0a7cff]/20 to-[#0b35c8]/20 text-white shadow-sm [html.light_&]:!text-[#0b35c8]"
                   : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] hover:text-white",
               )}
             >

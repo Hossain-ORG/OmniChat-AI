@@ -369,7 +369,7 @@ export function SupportChatWidget({ lang = "en" }: { lang?: Lang }) {
       >
         {open ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <MessageCircle className="h-6 w-6 sm:h-7 sm:w-7" />}
         {!open && unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] sm:right-0 sm:top-0 sm:h-6 sm:min-w-[24px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d]">
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] sm:right-0 sm:top-0 sm:h-6 sm:min-w-[24px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4f8b] to-[#ff7a45] px-1.5 text-[11px] font-bold leading-none text-white shadow-md ring-2 ring-[#07080d] [html.light_&]:ring-white">
             {localDigits(unreadCount > 99 ? "99+" : unreadCount, lang)}
           </span>
         )}

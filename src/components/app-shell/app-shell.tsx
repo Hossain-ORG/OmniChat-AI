@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { toast } from "@/lib/toast";
+import { ThemeSwitcher } from "@/components/shared/theme-switcher";
 import {
   Briefcase,
   Building2,
@@ -267,7 +268,7 @@ function NavLinks({
                   className={cn(
                     "group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition-all",
                     active
-                      ? "bg-gradient-to-r from-white/[0.09] to-white/[0.02] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]"
+                      ? "bg-gradient-to-r from-white/[0.09] to-white/[0.02] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] [html.light_&]:from-[#0a7cff]/[0.1] [html.light_&]:to-[#0a7cff]/[0.03] [html.light_&]:!text-[#0b35c8] [html.light_&]:shadow-[inset_0_0_0_1px_rgb(10_124_255/0.18)]"
                       : "text-slate-400 hover:bg-white/[0.04] hover:text-white",
                   )}
                 >
@@ -661,6 +662,7 @@ function TopBar(
               onAiBookingCreated={onAiBookingCreated}
             />
           )}
+          <ThemeSwitcher lang={lang} />
           {variant === "merchant" && supportContact && <SupportContactMenu contact={supportContact} lang={lang} />}
           {variant === "merchant" && workspace && <CreditsMenu workspace={workspace} lang={lang} />}
           <AccountMenu user={user} variant={variant} lang={lang} access={workspace?.access} />
