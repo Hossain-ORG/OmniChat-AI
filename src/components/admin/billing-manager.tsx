@@ -10,14 +10,11 @@ import { localDigits } from "@/lib/i18n";
 import { formatMoney, formatNumber } from "@/lib/utils";
 import { handleActionResult } from "@/lib/form-feedback";
 import {
-  makeBillingSettingsSchema,
   makeCreditPackageSchema,
-  type BillingSettingsInput,
   type CreditPackageInput,
 } from "@/lib/validations/billing";
 import {
   deleteCreditPackageAction,
-  saveBillingSettingsAction,
   upsertCreditPackageAction,
 } from "@/server/actions/billing";
 import { Badge } from "@/components/ui/badge";
@@ -38,91 +35,6 @@ export interface AdminPackageItem {
   credits: number;
   isActive: boolean;
   sortOrder: number;
-}
-
-export function BillingSettingsCard({
-  bkashNumber,
-  bkashNote,
-  lang = "en",
-}: {
-  bkashNumber: string;
-  bkashNote: string;
-  lang?: Lang;
-}) {
-  const bn = lang === "bn";
-  const router = useRouter();
-
-  const form = useForm<BillingSettingsInput>({
-    resolver: zodResolver(makeBillingSettingsSchema(lang)),
-    mode: "onChange",
-    defaultValues: {
-      bkashNumber,
-      bkashNote,
-    },
-  });
-
-  const onSubmit = form.handleSubmit(async (values) => {
-    const res = await saveBillingSettingsAction(values);
-    if (handleActionResult(res, form)) {
-      router.refresh();
-    }
-  });
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Phone className="h-4 w-4 text-pink-400" />
-          {bn ? "বিকাশ Send Money সেটিংস" : "bKash Send Money settings"}
-        </CardTitle>
-        <CardDescription>
-          {bn
-            ? "মার্চেন্টরা ক্রেডিট কেনার সময় এই নম্বরে Send Money করে Transaction ID জমা দেবেন।"
-            : "Merchants will Send Money to this bKash number and submit their Transaction ID."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4" noValidate>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="bkashNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{bn ? "বিকাশ নম্বর" : "bKash number"}</FormLabel>
-                    <FormControl>
-                      <Input placeholder="017XXXXXXXX" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="bkashNote"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{bn ? "নির্দেশনা / অ্যাকাউন্ট ধরন" : "Note / Account type"}</FormLabel>
-                    <FormControl>
-                      <Input placeholder={bn ? "যেমন: পার্সোনাল (শুধু Send Money)" : "e.g. Personal (Send Money only)"} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? <Loader2 className="animate-spin" /> : <Save />}
-                {bn ? "নম্বর সেভ করুন" : "Save number"}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </CardContent>
-    </Card>
-  );
 }
 
 export function CreditPackagesCard({

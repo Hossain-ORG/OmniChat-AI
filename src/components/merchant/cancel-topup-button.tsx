@@ -131,9 +131,9 @@ export function MerchantTopupActions({
       <Dialog open={viewOpen} onOpenChange={setViewOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{bn ? "টপ-আপ রিকোয়েস্টের বিস্তারিত" : "Top-up request details"}</DialogTitle>
+            <DialogTitle>{bn ? "টপ-আপের বিস্তারিত" : "Top-up details"}</DialogTitle>
             <DialogDescription>
-              {bn ? "আপনার পাঠানো বিকাশ পেমেন্টের তথ্য ও বর্তমান অবস্থা।" : "Details and status of your submitted bKash top-up request."}
+              {bn ? "আপনার পেমেন্টের তথ্য ও বর্তমান অবস্থা।" : "Details and status of your payment."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1 text-sm">
@@ -160,7 +160,7 @@ export function MerchantTopupActions({
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5">
               <div>
-                <p className="text-[11px] text-muted-foreground">{bn ? "আবেদনের সময়" : "Submitted at"}</p>
+                <p className="text-[11px] text-muted-foreground">{bn ? "সময়" : "Time"}</p>
                 <p className="text-xs text-slate-200">
                   {new Date(createdAt).toLocaleString(bn ? "bn-BD" : "en-US", {
                     dateStyle: "medium",

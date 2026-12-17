@@ -28,6 +28,7 @@ export const ACTIVITY_LABELS = {
   "comment.reply": { bn: "কমেন্টে রিপ্লাই", en: "Replied to a comment" },
   "comment.hide": { bn: "কমেন্ট হাইড/আনহাইড", en: "Hid/unhid a comment" },
   "billing.topup": { bn: "টপ-আপ রিকোয়েস্ট", en: "Requested a top-up" },
+  "billing.paid": { bn: "ক্রেডিট কেনা", en: "Bought credits" },
   "billing.cancel": { bn: "টপ-আপ রিকোয়েস্ট বাতিল", en: "Cancelled a top-up request" },
   "team.invite": { bn: "মডারেটর ইনভাইট", en: "Invited a moderator" },
   "team.update": { bn: "মডারেটরের অনুমতি বদল", en: "Changed a moderator's access" },

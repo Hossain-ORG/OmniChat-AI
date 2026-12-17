@@ -1,6 +1,7 @@
 import { canEditModule } from "@/lib/permissions";
 import { CheckCircle2, Clock, Coins, Gift, TrendingDown, Wallet, XCircle } from "lucide-react";
 import { requireModule } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { totalCredits } from "@/lib/credits";
 import { getI18n, pageTitle } from "@/lib/i18n-server";
@@ -17,6 +18,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
+/** Opening a checkout can wait up to a minute for the payment gateway to wake up. */
+export const maxDuration = 90;
 export const generateMetadata = pageTitle("Top-up", "টপ-আপ");
 
 export default async function TopupPage({
@@ -40,12 +43,11 @@ export default async function TopupPage({
     data: { seenByUser: true },
   });
 
-  const [used30, billingSetting, activePackages, topupRequests, topupTotal] = await Promise.all([
+  const [used30, activePackages, topupRequests, topupTotal] = await Promise.all([
     prisma.creditTransaction.aggregate({
       where: { workspaceId: workspace.id, type: "USAGE", createdAt: { gte: since30 } },
       _sum: { amount: true },
     }),
-    prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
     prisma.creditPackage.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
@@ -69,14 +71,13 @@ export default async function TopupPage({
         title={bn ? "ক্রেডিট টপ-আপ" : "Credit Top-up"}
         description={
           bn
-            ? "বিকাশ Send Money করে প্যাকেজ অনুযায়ী ক্রেডিট কিনুন এবং আপনার রিকোয়েস্ট স্ট্যাটাস দেখুন।"
-            : "Purchase credit packages via bKash Send Money and track your top-up requests."
+            ? "বিকাশ, নগদ বা রকেটে পেমেন্ট করে ক্রেডিট কিনুন। পেমেন্ট কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
+            : "Buy credits with bKash, Nagad or Rocket. They are added automatically once the payment is confirmed."
         }
         actions={
           canEdit ? (
             <BuyCreditsModal
-              bkashNumber={billingSetting?.bkashNumber ?? null}
-              bkashNote={billingSetting?.bkashNote ?? null}
+              enabled={env.rfcpayEnabled}
               packages={activePackages}
               lang={lang}
             />
@@ -98,13 +99,13 @@ export default async function TopupPage({
 
       <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle>{bn ? "টপ-আপ রিকোয়েস্টসমূহ" : "Top-up requests"}</CardTitle>
+          <CardTitle>{bn ? "টপ-আপ হিস্ট্রি" : "Top-up history"}</CardTitle>
         </CardHeader>
         {topupRequests.length === 0 ? (
           <CardContent>
             <EmptyState
               icon={<Wallet />}
-              title={bn ? "এখনো কোনো টপ-আপ রিকোয়েস্ট নেই" : "No top-up requests yet"}
+              title={bn ? "এখনো কোনো টপ-আপ নেই" : "No top-ups yet"}
             />
           </CardContent>
         ) : (

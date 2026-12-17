@@ -3,54 +3,23 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
-import { sendAdminAlertNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { getSuperAdminOrNull, requireModuleAction } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { notifyPaymentResult, reconcileOrder } from "@/lib/credit-orders";
+import { env } from "@/lib/env";
+import { rateLimit } from "@/lib/rate-limit";
+import { RfcpayError, createPayment } from "@/lib/rfcpay";
 import { getLang } from "@/lib/i18n-server";
 import { normalizeBdPhone } from "@/lib/utils";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
 import {
-  makeBillingSettingsSchema,
+  makeCreditCheckoutSchema,
   makeCreditPackageSchema,
   makeReviewTopupSchema,
   makeSupportSettingsSchema,
-  makeTopupRequestSchema,
 } from "@/lib/validations/billing";
 import { idSchema } from "@/lib/validations/common";
-
-export async function saveBillingSettingsAction(input: unknown): Promise<ActionResult> {
-  const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
-  const bn = lang === "bn";
-  if (!admin) return fail(bn ? "আপনার এই কাজের অনুমতি নেই" : "You don't have permission to do that.");
-
-  const v = validate(makeBillingSettingsSchema(lang), input);
-  if (!v.success) return v.result;
-
-  const normalized = normalizeBdPhone(v.data.bkashNumber);
-  if (!normalized) return fail(bn ? "সঠিক বাংলাদেশি বিকাশ নম্বর দিন" : "Invalid Bangladeshi bKash number");
-
-  await prisma.platformBillingSetting.upsert({
-    where: { id: "default" },
-    create: {
-      id: "default",
-      bkashNumber: normalized,
-      bkashNote: v.data.bkashNote || null,
-    },
-    update: {
-      bkashNumber: normalized,
-      bkashNote: v.data.bkashNote || null,
-    },
-  });
-
-  revalidatePath("/admin/billing");
-  revalidatePath("/dashboard/credits");
-  revalidatePath("/dashboard/topup");
-  return {
-    ok: true,
-    message: bn ? "বিকাশ পেমেন্ট নম্বর সেভ হয়েছে" : "bKash payment number saved",
-  };
-}
 
 export async function saveSupportSettingsAction(input: unknown): Promise<ActionResult> {
   const [admin, lang] = await Promise.all([getSuperAdminOrNull(), getLang()]);
@@ -165,88 +134,109 @@ export async function deleteCreditPackageAction(idInput: unknown): Promise<Actio
   };
 }
 
-export async function submitTopupRequestAction(input: unknown): Promise<ActionResult> {
+/**
+ * Opens an RFC Pay checkout for a credit package (or again for an order that is not paid yet) and
+ * returns the page to send the browser to. Nothing is unlocked here: only markOrderPaid adds credits.
+ */
+export async function startCreditCheckoutAction(input: unknown): Promise<ActionResult<{ checkoutUrl: string }>> {
   const [guard, lang] = await Promise.all([requireModuleAction("billing"), getLang()]);
   if (guard.denied) return guard.denied;
   const { workspace, user } = guard.ctx;
   const bn = lang === "bn";
 
-  const v = validate(makeTopupRequestSchema(lang), input);
+  const v = validate(makeCreditCheckoutSchema(lang), input);
   if (!v.success) return v.result;
-
-  const trxId = v.data.transactionId.trim().toUpperCase();
-  const normalizedSender = v.data.senderNumber ? normalizeBdPhone(v.data.senderNumber) : null;
-  if (v.data.senderNumber && !normalizedSender) {
-    return fail(bn ? "সঠিক বাংলাদেশি মোবাইল নম্বর দিন" : "Invalid Bangladeshi phone number");
+  const { packageId, method, orderId, theme } = v.data;
+  const phone = normalizeBdPhone(v.data.senderNumber);
+  if (!phone) return fail(bn ? "সঠিক বাংলাদেশি মোবাইল নম্বর দিন" : "Enter a valid Bangladeshi phone number");
+  if (!env.rfcpayEnabled) {
+    return fail(bn ? "অনলাইন পেমেন্ট এখনো চালু করা হয়নি। সাপোর্টে যোগাযোগ করুন।" : "Online payment is not set up yet. Please contact support.");
   }
 
-  const [setting, pkg, existing] = await Promise.all([
-    prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
-    prisma.creditPackage.findFirst({ where: { id: v.data.packageId, isActive: true } }),
-    prisma.creditTopupRequest.findFirst({
-      where: {
-        transactionId: trxId,
-        status: { in: ["PENDING", "APPROVED"] },
-      },
-      select: { id: true },
-    }),
-  ]);
-
-  if (!setting?.bkashNumber) {
-    return fail(bn ? "বিকাশ পেমেন্ট নম্বর এখনো সেট করা হয়নি" : "bKash payment number is not configured yet");
+  const limit = await rateLimit(`rfcpay-create:${workspace.id}`, 15, 10 * 60_000);
+  if (!limit.allowed) {
+    return fail(bn ? "অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।" : "Too many attempts. Please try again in a few minutes.");
   }
+
+  const pkg = await prisma.creditPackage.findFirst({ where: { id: packageId, isActive: true } });
   if (!pkg) {
-    return fail(bn ? "সিলেক্ট করা প্যাকেজটি পাওয়া যায়নি বা নিষ্ক্রিয়" : "Selected package is unavailable");
+    return fail(bn ? "সিলেক্ট করা প্যাকেজটি পাওয়া যায়নি বা নিষ্ক্রিয়" : "Selected package is unavailable");
   }
-  if (existing) {
-    return {
-      ok: false,
-      message: bn
-        ? "এই Transaction ID (TrxID) দিয়ে আগেই রিকোয়েস্ট করা হয়েছে"
-        : "This Transaction ID (TrxID) has already been submitted",
-      fieldErrors: {
-        transactionId: [
-          bn ? "এই Transaction ID আগেই ব্যবহার করা হয়েছে" : "Duplicate Transaction ID",
-        ],
-      },
-    };
+  const price = { packageId: pkg.id, amountBdt: pkg.amountBdt, credits: pkg.credits };
+  const alreadyPaid = () => fail(bn ? "এই অর্ডারের পেমেন্ট আগেই হয়ে গেছে" : "This order is already paid");
+
+  let order;
+  if (orderId) {
+    order = await prisma.creditOrder.findFirst({ where: { id: orderId, workspaceId: workspace.id } });
+    if (!order) return fail(bn ? "অর্ডারটি পাওয়া যায়নি" : "Order not found");
+    if (order.status === "PENDING" && order.paymentIds.length > 0) {
+      // The first payment may have gone through with its webhook still on the way: never charge twice.
+      const results = await reconcileOrder(order);
+      for (const r of results) after(() => notifyPaymentResult(r));
+      if (results.length > 0) order = await prisma.creditOrder.findUniqueOrThrow({ where: { id: order.id } });
+    }
+    if (order.status === "PAID") return alreadyPaid();
+    if (order.flaggedPaymentIds.length > 0) {
+      return fail(
+        bn
+          ? "এই অর্ডারের একটি পেমেন্ট যাচাই চলছে। আবার টাকা না পাঠিয়ে সাপোর্টে যোগাযোগ করুন।"
+          : "A payment for this order is being checked. Please don't pay again; contact support.",
+      );
+    }
+    if (order.packageId !== pkg.id || order.amountBdt !== pkg.amountBdt || order.credits !== pkg.credits) {
+      return fail(bn ? "প্যাকেজটি বদলে গেছে। নতুন করে ক্রেডিট কিনুন।" : "This package has changed. Please start a new purchase.");
+    }
+  } else {
+    // An order whose checkout never opened (gateway was asleep, retry button) is used again.
+    order =
+      (await prisma.creditOrder.findFirst({
+        where: { ...price, workspaceId: workspace.id, userId: user.id, status: "PENDING", paymentIds: { isEmpty: true } },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await prisma.creditOrder.create({
+        data: { ...price, packageName: pkg.name, workspaceId: workspace.id, userId: user.id },
+      }));
   }
 
-  await prisma.creditTopupRequest.create({
-    data: {
-      workspaceId: workspace.id,
-      userId: user.id,
-      packageId: pkg.id,
-      packageName: pkg.name,
-      amountBdt: pkg.amountBdt,
-      credits: pkg.credits,
-      senderNumber: normalizedSender,
-      transactionId: trxId,
-      status: "PENDING",
-    },
-  });
+  let payment;
+  try {
+    payment = await createPayment({
+      orderId: order.id,
+      amount: order.amountBdt,
+      method,
+      senderNumber: phone.slice(3),
+      customerName: user.name.trim().slice(0, 100) || undefined,
+      returnUrl: `${env.appUrl}/dashboard/topup/result`,
+      theme,
+      lang,
+    });
+  } catch (error) {
+    console.error("[rfcpay] create failed:", error instanceof Error ? error.message : error);
+    const kind = error instanceof RfcpayError ? error.kind : "unavailable";
+    if (kind === "config") {
+      return fail(bn ? "পেমেন্ট সিস্টেমে সমস্যা হয়েছে। সাপোর্টে যোগাযোগ করুন।" : "The payment system has a problem. Please contact support.");
+    }
+    if (kind === "invalid") {
+      const message = bn ? "পেমেন্টের তথ্য ঠিক নয়। নম্বর ও মাধ্যম দেখে আবার চেষ্টা করুন।" : "The payment details were not accepted. Check the number and method, then try again.";
+      return error instanceof RfcpayError && error.fields.includes("senderNumber")
+        ? { ok: false, message, fieldErrors: { senderNumber: [bn ? "এই নম্বরটি গ্রহণ করা হয়নি" : "This number was not accepted"] } }
+        : fail(message);
+    }
+    return fail(
+      bn
+        ? "পেমেন্ট সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+        : "Couldn't reach the payment server. Please try again in a moment.",
+    );
+  }
 
-  after(() =>
-    sendAdminAlertNotification({
-      type: "topup",
-      workspaceName: workspace.name,
-      packageName: pkg.name,
-      amountBdt: pkg.amountBdt,
-      transactionId: trxId,
-    }),
-  );
-
-  revalidatePath("/dashboard/credits");
-  revalidatePath("/dashboard/topup");
-  revalidatePath("/admin/topups");
-  revalidatePath("/admin/billing");
-  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "billing.topup", summary: `${pkg.name} · ${pkg.amountBdt} BDT` });
-  return {
-    ok: true,
-    message: bn
-      ? "টপ-আপ রিকোয়েস্ট পাঠানো হয়েছে — অ্যাডমিন যাচাই করে অ্যাপ্রুভ করবেন"
-      : "Top-up request submitted — pending admin verification",
-  };
+  if (!order.paymentIds.includes(payment.paymentId)) {
+    order = await prisma.creditOrder.update({
+      where: { id: order.id },
+      data: { paymentIds: { push: payment.paymentId } },
+    });
+    if (order.status === "PAID") return alreadyPaid();
+  }
+  return { ok: true, data: { checkoutUrl: payment.checkoutUrl } };
 }
 
 export async function reviewTopupRequestAction(input: unknown): Promise<ActionResult> {

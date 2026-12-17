@@ -1,23 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Copy, CreditCard, Loader2, Plus, Send } from "lucide-react";
+import { AlertTriangle, CreditCard, Loader2, Plus, RotateCcw, ShieldCheck } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
-import { formatMoney, formatNumber } from "@/lib/utils";
+import { cn, formatMoney, formatNumber } from "@/lib/utils";
 import { handleActionResult } from "@/lib/form-feedback";
-import { makeTopupRequestSchema, type TopupRequestInput } from "@/lib/validations/billing";
-import { submitTopupRequestAction } from "@/server/actions/billing";
+import { CHECKOUT_METHODS, makeCreditCheckoutSchema, type CreditCheckoutInput } from "@/lib/validations/billing";
+import { startCreditCheckoutAction } from "@/server/actions/billing";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { toast } from "@/lib/toast";
 
 export interface PublicCreditPackage {
   id: string;
@@ -26,77 +24,83 @@ export interface PublicCreditPackage {
   credits: number;
 }
 
-export function BuyCreditsCard({
-  bkashNumber,
-  bkashNote,
-  packages,
-  lang = "en",
-  onSubmitted,
-}: {
-  bkashNumber: string | null;
-  bkashNote: string | null;
+const METHOD_NAME = {
+  bkash: { bn: "বিকাশ", en: "bKash" },
+  nagad: { bn: "নগদ", en: "Nagad" },
+  rocket: { bn: "রকেট", en: "Rocket" },
+} as const;
+
+interface BuyCreditsProps {
+  /** False until RFC Pay is configured on the server. */
+  enabled: boolean;
   packages: PublicCreditPackage[];
   lang?: Lang;
-  onSubmitted?: () => void;
-}) {
+  /** "Try again": pay this unpaid order instead of making a new one. `packages` then holds only its package. */
+  orderId?: string;
+}
+
+export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyCreditsProps) {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
-  const router = useRouter();
-  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [redirecting, setRedirecting] = useState(false);
 
-  const form = useForm<TopupRequestInput>({
-    resolver: zodResolver(makeTopupRequestSchema(lang)),
+  const form = useForm<CreditCheckoutInput>({
+    resolver: zodResolver(makeCreditCheckoutSchema(lang)),
     mode: "onChange",
-    defaultValues: {
-      packageId: packages[0]?.id ?? "",
-      senderNumber: "",
-      transactionId: "",
-    },
+    defaultValues: { packageId: packages[0]?.id ?? "", method: "bkash", senderNumber: "", orderId, theme: "dark" },
   });
+  const loading = form.formState.isSubmitting || redirecting;
+  const selectedPkg = packages.find((p) => p.id === form.watch("packageId")) ?? null;
 
-  const selectedId = form.watch("packageId");
-  const selectedPkg = packages.find((p) => p.id === selectedId) ?? packages[0] ?? null;
-
-  async function copyNumber() {
-    if (!bkashNumber) return;
-    try {
-      await navigator.clipboard.writeText(bkashNumber);
-      setCopied(true);
-      toast.success(bn ? "বিকাশ নম্বর কপি হয়েছে" : "bKash number copied");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore
-    }
-  }
+  // Back button from the payment page: the browser may restore this page as it was, still "loading".
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setRedirecting(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const res = await submitTopupRequestAction(values);
-    if (handleActionResult(res, form)) {
-      form.reset({
-        packageId: selectedPkg?.id ?? "",
-        senderNumber: "",
-        transactionId: "",
-      });
-      onSubmitted?.();
-      router.refresh();
+    setError(null);
+    const theme = document.documentElement.classList.contains("light") ? "light" : "dark";
+    try {
+      const res = await startCreditCheckoutAction({ ...values, theme });
+      if (res.ok && res.data) {
+        setRedirecting(true);
+        window.location.assign(res.data.checkoutUrl);
+        return;
+      }
+      handleActionResult(res, form);
+      if (!res.ok) setError(res.message);
+    } catch {
+      // Network failure or the server gave up waiting for the gateway.
+      setError(
+        bn
+          ? "পেমেন্ট সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+          : "Couldn't reach the payment server. Please try again in a moment.",
+      );
     }
   });
 
-  if (!bkashNumber || packages.length === 0) {
+  const title = (
+    <CardTitle className="flex items-center gap-2">
+      <CreditCard className="h-4 w-4 text-pink-400" />
+      {bn ? "ক্রেডিট কিনুন" : "Buy credits"}
+    </CardTitle>
+  );
+
+  if (!enabled || packages.length === 0) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-pink-400" />
-            {bn ? "ক্রেডিট কিনুন (bKash Send Money)" : "Buy credits (bKash Send Money)"}
-          </CardTitle>
-        </CardHeader>
+        <CardHeader>{title}</CardHeader>
         <CardContent>
           <p className="rounded-xl border border-dashed border-white/10 p-5 text-center text-sm text-muted-foreground">
             {bn
-              ? "বিকাশ পেমেন্ট ও প্যাকেজ এখনো সেট করা হয়নি। ক্রেডিট নিতে প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন।"
-              : "bKash payment and packages are not configured yet. Please contact the platform admin."}
+              ? "অনলাইন পেমেন্ট বা প্যাকেজ এখনো সেট করা হয়নি। ক্রেডিট নিতে প্ল্যাটফর্ম অ্যাডমিনের সাথে যোগাযোগ করুন।"
+              : "Online payment or packages are not configured yet. Please contact the platform admin."}
           </p>
         </CardContent>
       </Card>
@@ -106,42 +110,23 @@ export function BuyCreditsCard({
   return (
     <Card className="overflow-hidden border-pink-500/20 bg-gradient-to-br from-pink-500/[0.04] via-card to-card">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CreditCard className="h-4 w-4 text-pink-400" />
-          {bn ? "ক্রেডিট কিনুন (bKash Send Money)" : "Buy credits (bKash Send Money)"}
-        </CardTitle>
+        {title}
         <CardDescription>
           {bn
-            ? "প্যাকেজ সিলেক্ট করে নিচের বিকাশ নম্বরে Send Money করুন, তারপর Transaction ID (TrxID) সাবমিট করুন।"
-            : "Select a package, Send Money to the bKash number below, and submit your Transaction ID (TrxID)."}
+            ? "প্যাকেজ ও পেমেন্টের মাধ্যম বেছে নিন। পেমেন্ট কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
+            : "Choose a package and payment method. Credits are added automatically once the payment is confirmed."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="rounded-xl border border-pink-500/25 bg-pink-500/10 p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-pink-300">
-            {bn ? "বিকাশ Send Money নম্বর" : "bKash Send Money number"}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-xl font-bold tracking-wide text-white">{bkashNumber}</p>
-              {bkashNote && <p className="text-xs text-pink-200/80">{bkashNote}</p>}
-            </div>
-            <Button type="button" size="sm" variant="outline" className="border-pink-400/30 bg-white/5 hover:bg-white/10" onClick={copyNumber}>
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? (bn ? "কপি হয়েছে" : "Copied") : bn ? "নম্বর কপি করুন" : "Copy number"}
-            </Button>
-          </div>
-        </div>
-
+      <CardContent>
         <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4" noValidate>
+          <form onSubmit={onSubmit} className="space-y-4" noValidate>
             <FormField
               control={form.control}
               name="packageId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{bn ? "প্যাকেজ সিলেক্ট করুন" : "Select package"}</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <FormLabel>{bn ? "প্যাকেজ" : "Package"}</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={loading || Boolean(orderId)}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder={bn ? "প্যাকেজ বেছে নিন" : "Choose a package"} />
@@ -162,12 +147,30 @@ export function BuyCreditsCard({
 
             <FormField
               control={form.control}
-              name="transactionId"
+              name="method"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{bn ? "Transaction ID (TrxID)" : "Transaction ID (TrxID)"}</FormLabel>
+                  <FormLabel>{bn ? "পেমেন্টের মাধ্যম" : "Payment method"}</FormLabel>
                   <FormControl>
-                    <Input placeholder={bn ? "যেমন: 9KJ7HD2LQ1" : "e.g. 9KJ7HD2LQ1"} className="font-mono uppercase" {...field} />
+                    <div role="group" aria-label={bn ? "পেমেন্টের মাধ্যম" : "Payment method"} className="grid grid-cols-3 gap-2">
+                      {CHECKOUT_METHODS.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={field.value === m}
+                          disabled={loading}
+                          onClick={() => field.onChange(m)}
+                          className={cn(
+                            "h-10 rounded-xl border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+                            field.value === m
+                              ? "border-pink-500/25 bg-pink-500/10 text-white"
+                              : "border-white/[0.08] bg-white/[0.02] text-slate-300 hover:bg-white/[0.05]",
+                          )}
+                        >
+                          {METHOD_NAME[m][bn ? "bn" : "en"]}
+                        </button>
+                      ))}
+                    </div>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -179,19 +182,45 @@ export function BuyCreditsCard({
               name="senderNumber"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{bn ? "যে বিকাশ নম্বর থেকে পাঠিয়েছেন" : "Sender bKash number"}</FormLabel>
+                  <FormLabel>{bn ? "যে নম্বর থেকে টাকা পাঠাবেন" : "Number you will pay from"}</FormLabel>
                   <FormControl>
-                    <Input placeholder="017XXXXXXXX" {...field} />
+                    <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="017XXXXXXXX" disabled={loading} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || !selectedPkg}>
-              {form.formState.isSubmitting ? <Loader2 className="animate-spin" /> : <Send />}
-              {bn ? "পেমেন্ট সাবমিট করুন" : "Submit payment"}
+            {error && !loading && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>{error}</p>
+              </div>
+            )}
+
+            <Button type="submit" className="w-full" disabled={loading || !selectedPkg}>
+              {loading ? <Loader2 className="animate-spin" /> : error ? <RotateCcw /> : <ShieldCheck />}
+              {loading
+                ? bn
+                  ? "পেমেন্ট পেজ খোলা হচ্ছে…"
+                  : "Opening the payment page…"
+                : error
+                  ? bn
+                    ? "আবার চেষ্টা করুন"
+                    : "Try again"
+                  : selectedPkg
+                    ? bn
+                      ? `${money(selectedPkg.amountBdt)} পেমেন্ট করুন`
+                      : `Pay ${money(selectedPkg.amountBdt)}`
+                    : bn
+                      ? "পেমেন্ট করুন"
+                      : "Pay"}
             </Button>
+            {loading && (
+              <p className="text-center text-xs text-muted-foreground" aria-live="polite">
+                {bn ? "এতে এক মিনিট পর্যন্ত লাগতে পারে। পেজটি বন্ধ করবেন না।" : "This can take up to a minute. Please keep this page open."}
+              </p>
+            )}
           </form>
         </Form>
       </CardContent>
@@ -199,43 +228,27 @@ export function BuyCreditsCard({
   );
 }
 
-export function BuyCreditsModal({
-  bkashNumber,
-  bkashNote,
-  packages,
-  lang = "en",
-}: {
-  bkashNumber: string | null;
-  bkashNote: string | null;
-  packages: PublicCreditPackage[];
-  lang?: Lang;
-}) {
-  const bn = lang === "bn";
+export function BuyCreditsModal({ triggerLabel, ...props }: BuyCreditsProps & { triggerLabel?: string }) {
+  const bn = props.lang === "bn";
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button className="gap-2">
-          <Plus className="h-4 w-4" />
-          {bn ? "ক্রেডিট কিনুন" : "Buy credits"}
+          {triggerLabel ? <RotateCcw className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          {triggerLabel ?? (bn ? "ক্রেডিট কিনুন" : "Buy credits")}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="sr-only">
           <DialogTitle>{bn ? "ক্রেডিট কিনুন" : "Buy credits"}</DialogTitle>
           <DialogDescription>
-            {bn ? "বিকাশ Send Money করে ক্রেডিট কিনুন" : "Purchase credits via bKash Send Money"}
+            {bn ? "বিকাশ, নগদ বা রকেটে পেমেন্ট করে ক্রেডিট কিনুন" : "Buy credits with bKash, Nagad or Rocket"}
           </DialogDescription>
         </DialogHeader>
         <div className="scrollbar-thin flex-1 overflow-y-auto p-1">
-          <BuyCreditsCard
-            bkashNumber={bkashNumber}
-            bkashNote={bkashNote}
-            packages={packages}
-            lang={lang}
-            onSubmitted={() => setOpen(false)}
-          />
+          <BuyCreditsCard {...props} />
         </div>
       </DialogContent>
     </Dialog>

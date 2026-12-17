@@ -66,8 +66,6 @@ const PAIRS: ReadonlyArray<readonly [en: string, bn: string]> = [
   ["Credits must be at least 1", "ক্রেডিট কমপক্ষে ১ হতে হবে"],
   ["Credits too high", "ক্রেডিট অনেক বেশি"],
   ["Select a package", "একটি প্যাকেজ বেছে নিন"],
-  ["Enter a valid Transaction ID (TrxID)", "সঠিক Transaction ID (TrxID) দিন"],
-  ["Transaction ID max 40 characters", "Transaction ID সর্বোচ্চ ৪০ অক্ষর"],
   ["Enter a valid USD amount (e.g. 10 or 300)", "সঠিক USD পরিমাণ দিন (যেমন 10 বা 300)"],
   ["Percentage can't be more than 100", "শতাংশ ১০০-এর বেশি হতে পারবে না"],
 

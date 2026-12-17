@@ -2,15 +2,14 @@ import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLang, pageTitle } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/shared/page-header";
-import { BillingSettingsCard, CreditPackagesCard } from "@/components/admin/billing-manager";
+import { CreditPackagesCard } from "@/components/admin/billing-manager";
 
 export const dynamic = "force-dynamic";
-export const generateMetadata = pageTitle("bKash & Packages", "বিকাশ ও প্যাকেজ");
+export const generateMetadata = pageTitle("Credit packages", "ক্রেডিট প্যাকেজ");
 
 export default async function AdminBillingPage() {
   await requireSuperAdmin();
-  const [setting, packages, lang] = await Promise.all([
-    prisma.platformBillingSetting.findUnique({ where: { id: "default" } }),
+  const [packages, lang] = await Promise.all([
     prisma.creditPackage.findMany({ orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }] }),
     getLang(),
   ]);
@@ -20,18 +19,12 @@ export default async function AdminBillingPage() {
     <div className="animate-fade-up space-y-6">
       <PageHeader
         eyebrow={bn ? "সুপার অ্যাডমিন" : "Super Admin"}
-        title={bn ? "বিকাশ ও ক্রেডিট প্যাকেজ" : "bKash & Credit packages"}
+        title={bn ? "ক্রেডিট প্যাকেজ" : "Credit packages"}
         description={
           bn
-            ? "বিকাশ Send Money নম্বর সেট করুন এবং কত টাকায় কত ক্রেডিট দেওয়া হবে তা নির্ধারণ করুন।"
-            : "Configure your bKash Send Money number and decide how many credits each package gives."
+            ? "কত টাকায় কত ক্রেডিট দেওয়া হবে তা ঠিক করুন। পেমেন্ট RFC Pay (বিকাশ, নগদ, রকেট) দিয়ে নেওয়া হয়।"
+            : "Decide how many credits each package gives. Payments are taken through RFC Pay (bKash, Nagad, Rocket)."
         }
-      />
-
-      <BillingSettingsCard
-        bkashNumber={setting?.bkashNumber ?? ""}
-        bkashNote={setting?.bkashNote ?? ""}
-        lang={lang}
       />
 
       <CreditPackagesCard packages={packages} lang={lang} />

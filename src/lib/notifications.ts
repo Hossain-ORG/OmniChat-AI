@@ -156,21 +156,41 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
   ]);
 }
 
-/** Super admin: a new top-up request or a support chat that needs a reply. Saved, then a live event. */
+/** Super admin: credits bought online, a payment that needs a manual check, or a support chat that needs a reply. Saved, then a live event. */
 export async function sendAdminAlertNotification(
   input:
-    | { type: "topup"; workspaceName: string; packageName: string; amountBdt: number; transactionId: string }
+    | { type: "payment"; workspaceName: string; packageName: string; amountBdt: number; transactionId: string }
+    | {
+        type: "payment-review";
+        paymentId: string;
+        workspaceId: string | null;
+        workspaceName: string | null;
+        reasonBn: string;
+        reasonEn: string;
+        detail: string;
+      }
     | { type: "support"; workspaceName: string; threadId: string; preview?: string | null },
 ): Promise<void> {
-  if (input.type === "topup") {
+  if (input.type === "payment") {
     await recordNotification({
       audience: "ADMIN",
       type: "topup-request",
-      titleBn: `নতুন টপ-আপ রিকোয়েস্ট: ${input.workspaceName}`,
-      titleEn: `New top-up request: ${input.workspaceName}`,
+      titleBn: `ক্রেডিট কেনা হয়েছে: ${input.workspaceName}`,
+      titleEn: `Credits purchased: ${input.workspaceName}`,
       bodyBn: `${input.packageName} · ৳${input.amountBdt} · TrxID ${input.transactionId}`,
       bodyEn: `${input.packageName} · ${input.amountBdt} BDT · TrxID ${input.transactionId}`,
       href: `/admin/topups?q=${encodeURIComponent(input.transactionId)}`,
+    });
+  } else if (input.type === "payment-review") {
+    await recordNotification({
+      audience: "ADMIN",
+      type: "payment-review",
+      titleBn: `পেমেন্ট এসেছে, ক্রেডিট যায়নি: ${input.workspaceName ?? "অজানা অর্ডার"}`,
+      titleEn: `Payment received, no credits given: ${input.workspaceName ?? "unknown order"}`,
+      bodyBn: `${input.reasonBn} · ${input.detail}`,
+      bodyEn: `${input.reasonEn} · ${input.detail}`,
+      href: input.workspaceId ? `/admin/workspaces/${input.workspaceId}` : null,
+      dedupeKey: `payment-review:${input.paymentId}`,
     });
   } else {
     // One row per support chat: each new message refreshes it.

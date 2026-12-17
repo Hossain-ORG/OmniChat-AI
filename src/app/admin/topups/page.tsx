@@ -79,8 +79,8 @@ export default async function AdminTopupsPage({
         title={bn ? "টপ-আপ রিকোয়েস্টসমূহ" : "Top-up requests"}
         description={
           bn
-            ? "মার্চেন্টদের পাঠানো বিকাশ Transaction ID (TrxID) মিলিয়ে দেখে পেমেন্ট অ্যাপ্রুভ বা বাতিল করুন।"
-            : "Verify merchant bKash Transaction IDs (TrxID) and approve or reject credit top-up requests."
+            ? "RFC Pay-এর পেমেন্ট নিজে থেকেই অ্যাপ্রুভ হয়। আগের Send Money রিকোয়েস্ট TrxID মিলিয়ে অ্যাপ্রুভ বা বাতিল করুন।"
+            : "RFC Pay payments are approved automatically. Verify the TrxID of older Send Money requests and approve or reject them."
         }
       />
 
@@ -111,7 +111,7 @@ export default async function AdminTopupsPage({
       <UrlFilters
         lang={lang}
         searchKey="q"
-        searchPlaceholder={bn ? "TrxID, বিকাশ নম্বর বা শপের নাম খুঁজুন…" : "Search TrxID, sender or workspace…"}
+        searchPlaceholder={bn ? "TrxID, ফোন নম্বর বা শপের নাম খুঁজুন…" : "Search TrxID, sender or workspace…"}
         filters={[
           {
             key: "status",

@@ -64,7 +64,6 @@ html.light .bg-black\/40 { background-color: rgb(15 23 42 / 0.05) !important; }
 html.light .bg-white\/10 { background-color: rgb(15 23 42 / 0.1) !important; }
 html.light .bg-white\/15 { background-color: rgb(15 23 42 / 0.1) !important; }
 html.light .bg-white\/20 { background-color: rgb(15 23 42 / 0.1) !important; }
-html.light .bg-white\/5 { background-color: rgb(15 23 42 / 0.055) !important; }
 html.light .bg-white\/\[0\.015\] { background-color: rgb(15 23 42 / 0.024) !important; }
 html.light .bg-white\/\[0\.025\] { background-color: rgb(15 23 42 / 0.033) !important; }
 html.light .bg-white\/\[0\.02\] { background-color: rgb(15 23 42 / 0.028) !important; }
@@ -161,7 +160,6 @@ html.light .text-indigo-200 { color: #0832C4 !important; }
 html.light .text-indigo-300 { color: #0832C4 !important; }
 html.light .text-indigo-300\/90 { color: rgb(8 50 196 / 0.9) !important; }
 html.light .text-indigo-400 { color: #0A3FF0 !important; }
-html.light .text-pink-200\/80 { color: rgb(190 24 93 / 0.8) !important; }
 html.light .text-pink-300 { color: #be185d !important; }
 html.light .text-pink-400 { color: #db2777 !important; }
 html.light .text-red-200 { color: #b91c1c !important; }

@@ -167,6 +167,7 @@ model User {
   pushSubscriptions PushSubscription[]
   topupRequests     CreditTopupRequest[] @relation("TopupRequester")
   reviewedTopups    CreditTopupRequest[] @relation("TopupReviewer")
+  creditOrders      CreditOrder[]
   supportThreads    SupportThread[]
 }
 
@@ -287,6 +288,7 @@ model Workspace {
   comments           Comment[]
   pushSubscriptions  PushSubscription[]
   topupRequests      CreditTopupRequest[]
+  creditOrders       CreditOrder[]
   supportThread      SupportThread?
   announcementReads  AnnouncementRead[]
   services             Service[]
@@ -681,9 +683,46 @@ model CreditPackage {
   updatedAt DateTime @updatedAt
 
   requests CreditTopupRequest[]
+  orders   CreditOrder[]
 }
 
-/// Manual bKash Send Money top-up requests submitted by merchants and verified by Super Admin.
+enum CreditOrderStatus {
+  PENDING
+  PAID
+}
+
+/// A credit purchase paid online through RFC Pay (src/lib/credit-orders.ts). Price and credits are
+/// copied from the package when the order is made. Once paid it also gets an APPROVED CreditTopupRequest,
+/// which finance and the top-up lists read; unfinished checkouts stay here only.
+model CreditOrder {
+  id                String            @id @default(cuid())
+  workspaceId       String
+  userId            String
+  packageId         String?
+  packageName       String
+  amountBdt         Int
+  credits           Int
+  status            CreditOrderStatus @default(PENDING)
+  /// Every RFC Pay session opened for this order, oldest first
+  paymentIds        String[]          @default([])
+  /// Payments that arrived but gave no credits (wrong amount, paid twice...); a super admin was told
+  flaggedPaymentIds String[]          @default([])
+  paidPaymentId     String?
+  method            String?
+  trxId             String?
+  paidAt            DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package   CreditPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+}
+
+/// Credit top-ups: online payments (created as APPROVED by src/lib/credit-orders.ts) and older manual
+/// bKash Send Money requests that a Super Admin verifies.
 model CreditTopupRequest {
   id            String             @id @default(cuid())
   workspaceId   String

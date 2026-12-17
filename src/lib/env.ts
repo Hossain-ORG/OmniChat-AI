@@ -172,6 +172,20 @@ export const env = {
   get vapidSubject(): string {
     return optional("VAPID_SUBJECT") ?? "mailto:support@omnichat.ai";
   },
+  /** RFC Pay, our bKash / Nagad / Rocket gateway (src/lib/rfcpay.ts). */
+  get rfcpayUrl(): string | undefined {
+    return optional("RFCPAY_URL")?.replace(/\/+$/, "");
+  },
+  get rfcpayApiKey(): string | undefined {
+    return optional("RFCPAY_API_KEY");
+  },
+  get rfcpayWebhookSecret(): string | undefined {
+    return optional("RFCPAY_WEBHOOK_SECRET");
+  },
+  /** All three are needed: without the webhook secret a payment would never be confirmed. */
+  get rfcpayEnabled(): boolean {
+    return Boolean(this.rfcpayUrl && this.rfcpayApiKey && this.rfcpayWebhookSecret);
+  },
   get webPushEnabled(): boolean {
     return Boolean(optional("NEXT_PUBLIC_VAPID_PUBLIC_KEY") && optional("VAPID_PRIVATE_KEY"));
   },

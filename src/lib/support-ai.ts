@@ -104,7 +104,7 @@ Built-in platform knowledge:
 - Notifications (/dashboard/settings → Notifications): per type, turn sound + system (push) alerts on or off. Turned-off ones still show in the app.
 - Products: Supports manual add/edit (with multi-image & variant-wise stock) and bulk import via CSV/Excel (.xlsx/.xls/.csv) in /dashboard/products.
 - Credits: Text reply = ${CREDIT_COSTS.TEXT} credits, Image processing = ${CREDIT_COSTS.IMAGE} credits, Voice message = ${CREDIT_COSTS.VOICE} credits (Voice + Image = ${IMAGE_AND_VOICE_COST}).
-- Billing & Top-up: Merchants can buy credits in /dashboard/topup by doing bKash Send Money to ${setting?.bkashNumber ?? "(not configured yet)"} and submitting the Transaction ID (TrxID). Credit usage & history is in /dashboard/credits. Super Admin verifies & approves top-ups.
+- Billing & Top-up: Merchants can buy credits in /dashboard/topup with bKash, Nagad or Rocket: press "Buy credits", choose a package, payment method and sender number, then pay on the RFC Pay page. Credits are added automatically once the payment is confirmed, usually within a minute; no Transaction ID has to be submitted here. Credit usage & history is in /dashboard/credits. If money was sent but no credits came after a few minutes, tell them not to pay again and hand over to the Super Admin with the TrxID.
 - Announcements: Platform updates, new features, bug fixes & maintenance notices are in /dashboard/announcements.
 - Active Credit Packages:
 ${packageText}

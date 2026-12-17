@@ -119,7 +119,7 @@ export async function purgeUser(userId: string): Promise<boolean> {
         await tx.pushSubscription.deleteMany({ where });
         await tx.supportThread.deleteMany({ where });
         await tx.membership.deleteMany({ where });
-        // Kept on purpose: CreditTransaction and CreditTopupRequest (financial records).
+        // Kept on purpose: CreditTransaction, CreditTopupRequest and CreditOrder (financial records).
         await tx.workspace.updateMany({
           where: { id: { in: workspaceIds } },
           data: {

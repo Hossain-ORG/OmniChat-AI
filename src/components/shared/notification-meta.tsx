@@ -30,7 +30,8 @@ export const NOTIFICATION_TYPE_META: Record<string, { icon: LucideIcon; color: s
   announcement: { icon: Megaphone, color: "text-fuchsia-400", bn: "ঘোষণা", en: "Announcement" },
   team: { icon: UserPlus, color: "text-sky-400", bn: "টিম", en: "Team" },
   // Super admin
-  "topup-request": { icon: CreditCard, color: "text-violet-400", bn: "টপ-আপ রিকোয়েস্ট", en: "Top-up request" },
+  "topup-request": { icon: CreditCard, color: "text-violet-400", bn: "টপ-আপ", en: "Top-up" },
+  "payment-review": { icon: AlertTriangle, color: "text-rose-400", bn: "পেমেন্ট যাচাই", en: "Payment check" },
   renewal: { icon: CalendarClock, color: "text-sky-400", bn: "রিনিউ", en: "Renewal" },
   "ai-key": { icon: KeyRound, color: "text-rose-400", bn: "AI key", en: "AI key" },
 };
@@ -41,4 +42,4 @@ export function notificationMeta(type: string) {
 
 /** Types each panel can show, for the Notifications page filter. */
 export const MERCHANT_NOTIFICATION_TYPES = ["human", "assigned", "order", "booking", "comment", "credits", "topup", "support", "announcement", "team"] as const;
-export const ADMIN_NOTIFICATION_TYPES = ["topup-request", "support", "renewal", "ai-key"] as const;
+export const ADMIN_NOTIFICATION_TYPES = ["topup-request", "payment-review", "support", "renewal", "ai-key"] as const;
