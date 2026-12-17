@@ -13,6 +13,7 @@ export type InboundStatus =
   | "AI_DISABLED" // merchant switched AI off for the workspace
   | "SUSPENDED" // workspace suspended by a platform admin
   | "NO_CREDITS" // credit balance is 0 – no AI reply
+  | "SUPERSEDED" // the customer wrote again right after: the newest message gets the one reply
   | "DUPLICATE" // webhook retry for a message we already stored
   | "ERROR"; // AI generation or delivery failed (credit refunded)
 
@@ -33,6 +34,8 @@ export interface InboundMessageInput {
   customerName?: string | null;
   customerAvatar?: string | null;
   creditNote?: string;
+  /** The same webhook carries a newer message of this customer: store this one, that one gets the reply. */
+  hasNewerInBatch?: boolean;
   isSandbox?: boolean;
   /**
    * Delivers the AI reply to the customer (e.g. Meta Send API). Omit for channels where the
@@ -59,6 +62,27 @@ export interface InboundResult {
   humanTakeover: boolean;
   createdOrderIds: string[];
   error?: string;
+}
+
+/** People split one question over several messages ("👍", then "dam koto?"): wait this long for the rest. */
+const BURST_WAIT_MS = 3_000;
+
+/** Did the customer send another message after this one, that the AI will answer? */
+async function hasNewerMessage(
+  message: { id: string; conversationId: string; createdAt: Date },
+  reads: { aiReadImages: boolean; aiReadVoice: boolean },
+): Promise<boolean> {
+  const newer = await prisma.message.findMany({
+    where: { conversationId: message.conversationId, role: "CUSTOMER", createdAt: { gt: message.createdAt }, id: { not: message.id } },
+    select: { content: true, metadata: true },
+    take: 10,
+  });
+  return newer.some((m) => {
+    if (m.content.replace(/\[Customer sent [^\]]*\]/g, "").trim()) return true;
+    // Only a photo / voice note the AI may not read: it gets no reply, so it can't stand in for this one.
+    const media = m.metadata as { imageUrls?: unknown[]; audioUrls?: unknown[] } | null;
+    return !((media?.imageUrls?.length && !reads.aiReadImages) || (media?.audioUrls?.length && !reads.aiReadVoice));
+  });
 }
 
 /**
@@ -95,12 +119,14 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         role: "CUSTOMER",
         content: text,
         externalId: input.externalMessageId ?? null,
-        ...(input.imageUrls?.length || input.stickerUrls?.length || input.audioUrls?.length
+        ...(input.imageUrls?.length || input.stickerUrls?.length || input.audioUrls?.length || input.postbackProductId
           ? {
               metadata: {
                 ...(input.imageUrls?.length ? { imageUrls: input.imageUrls } : {}),
                 ...(input.stickerUrls?.length ? { stickerUrls: input.stickerUrls } : {}),
                 ...(input.audioUrls?.length ? { audioUrls: input.audioUrls } : {}),
+                // Which card was tapped, so later questions ("dam koto?") are still about that item.
+                ...(input.postbackProductId ? { postbackProductId: input.postbackProductId } : {}),
               } as unknown as Prisma.InputJsonValue,
             }
           : {}),
@@ -187,6 +213,16 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
     return { ...base, status: "PAUSED_HUMAN", humanTakeover: false };
   }
 
+  // One reply per burst on Messenger / Instagram. A card tap and a voice note always get their own:
+  // the tap says which item it is about, and the voice note is only transcribed here.
+  const canYield = Boolean(input.deliver) && !input.postbackProductId && !audioUrls?.length;
+  if (canYield) {
+    if (!input.hasNewerInBatch) await new Promise((resolve) => setTimeout(resolve, BURST_WAIT_MS));
+    if (input.hasNewerInBatch || (await hasNewerMessage(customerMessage, workspace))) {
+      return { ...base, status: "SUPERSEDED", humanTakeover: false };
+    }
+  }
+
   const hasImage = Boolean(imageUrls?.length);
   let hasVoice = false;
   if (audioUrls?.length) {
@@ -234,6 +270,13 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       pageProductId: input.pageProductId,
       creditCost,
     });
+
+    // The customer wrote again while the AI was thinking: that message's reply covers this one too.
+    // Not when the AI already did something (order, handoff): its reply must go out.
+    if (canYield && !result.acted && (await hasNewerMessage(customerMessage, workspace))) {
+      await refundCredit(input.workspaceId, bucket);
+      return { ...base, status: "SUPERSEDED", humanTakeover: false };
+    }
 
     // Card main button per Settings (text or hidden); stored with the message so history shows the same.
     for (const card of result.productCards) card.actionLabel = cardActionLabel(card.kind, workspace);
@@ -316,6 +359,17 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
         content: `AI reply failed (credit refunded): ${message.slice(0, 300)}`,
       },
     });
+    // The customer is left without an answer: tell the team instead of failing silently.
+    if (!input.isSandbox) {
+      await sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: `AI উত্তর দিতে পারেনি: ${text}`,
+        eventKey: `${conversation.id}:${customerMessage.id}:failed`,
+        isHandoff: false,
+      }).catch((err) => console.error("[chat-pipeline] failure notification failed:", err));
+    }
     return { ...base, status: "ERROR", humanTakeover: conversation.humanTakeover, error: message };
   }
 }

@@ -49,8 +49,15 @@ export interface AiUsage {
   imagesSent: number;
 }
 
+/** Tools that only look things up or decorate the reply. */
+const PASSIVE_TOOLS = new Set([
+  "searchCatalog", "showProductCards", "sendProductPhotos", "showServiceCards", "sendServicePhotos", "setQuickReplies",
+]);
+
 export interface AiEngineResult {
   usage?: AiUsage;
+  /** True when a tool changed something (order, booking, handoff): the reply must then reach the customer. */
+  acted?: boolean;
   reply: string;
   followUpText?: string | null;
   createdOrderIds: string[];
@@ -480,7 +487,7 @@ function deliveryRules(ws: Workspace, now: Date): string[] {
     "- DELIVERY PRICE RULE (STRICT): The delivery charges above are the FINAL amounts the order system charges today (any running offer is ALREADY applied). Compute total = product price x quantity + that delivery charge. Never subtract a delivery discount again, and never apply a delivery offer or discount from any other text: only these amounts are charged.",
     ...(offer
       ? [
-          "- HOW TO SHOW DELIVERY DURING THE OFFER: whenever you state a delivery charge (price quotes, order summaries, order confirmations), show the regular charge first and then the offer price, e.g. \"ডেলিভারি চার্জ (ঢাকার বাইরে): ৳120, অফারে মাত্র ৳60\". Use the regular and offer amounts listed above exactly.",
+          "- HOW TO SHOW DELIVERY DURING THE OFFER: whenever you state a delivery charge (price quotes, order summaries, order confirmations), show the regular charge first and then the offer price, e.g. \"ডেলিভারি চার্জ (ঢাকার বাইরে): ৳120, অফারে মাত্র ৳60\". Use the regular and offer amounts listed above exactly. Never copy the English word 'regular' into a Bangla reply (write 'নিয়মিত' or leave it out).",
         ]
       : []),
   );
@@ -635,6 +642,8 @@ export function buildSystemPrompt(params: {
   ownerStyle?: OwnerStyleExample[];
   /** Rules taught by correcting replies in the test chat. Outrank Settings → extra instructions. */
   trainingRules?: TrainingRule[];
+  /** Titles of cards already sent in this chat. The history holds text only, so the AI can't see them there. */
+  shownCardTitles?: string[];
   /** Item(s) the customer is focused on (tapped card / linked post): always listed with full details. */
   focusedItems?: { products: Product[]; services: Service[] };
   pageContext?: {
@@ -644,7 +653,7 @@ export function buildSystemPrompt(params: {
     matchedServices: Service[];
   };
 }): string {
-  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems, ownerStyle = [], trainingRules = [] } = params;
+  const { workspace: ws, products, services = [], creatorResources = [], channelType, customerName, recentOrders, recentBookings = [], shouldWelcome = true, pageContext, now = new Date(), focusedItems, ownerStyle = [], trainingRules = [], shownCardTitles } = params;
   const isCreator = ws.businessType === "CONTENT_CREATOR";
   const hasProducts = !isCreator && (ws.businessType === "PRODUCT_STORE" || ws.businessType === "BOTH");
   const hasServices = !isCreator && (ws.businessType === "SERVICE_BUSINESS" || ws.businessType === "BOTH");
@@ -796,7 +805,8 @@ export function buildSystemPrompt(params: {
     ...(hasProducts
       ? [
           "1b. STRICT PRODUCT LOCK: Once the customer is asking about a specific product (via a card button, a photo they sent, or the product currently being discussed), stay strictly locked on THAT exact product. NEVER answer using colors, sizes, prices, or details from a DIFFERENT product in the catalog. If the focused product has no color/size variants listed, clearly say no size/color option is listed for it (NEVER invent terms like 'ফ্রি সাইজ' / 'free size' unless written in the catalog).",
-          "2. To book a product order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options). Ask for missing details in one short message; infer INSIDE_DHAKA vs OUTSIDE_DHAKA from their address. Call `createOrder` ONLY after you have every required detail, and never claim an order is booked unless `createOrder` returned ok=true.",
+          "1c. DETAILS NOT IN THE CATALOG: If the customer asks about something the catalog does not list (e.g. color or frame of one product), say so in ONE short sentence. For looks (color, frame, design) you MUST also call `sendProductPhotos` with that product's ID when its entry has a photo, and say they can see it in the photo. If they ask the same thing again, do not repeat 'not listed': call `requestHumanAgent` so the team can tell them. Do not list products or prices again that you already gave; answer only what was asked.",
+          "2. To book a product order you need: customer full name, 11-digit Bangladeshi mobile number, complete delivery address (with area and district), product(s) and quantity (and variant if the product has options). Ask for these ONLY after the customer says they want to order ('nibo', 'order korbo', the order button); NEVER add a request for name, phone or address to an answer about price, delivery charge, color or details. Ask for missing details in one short message; infer INSIDE_DHAKA vs OUTSIDE_DHAKA from their address. Call `createOrder` ONLY after you have every required detail, and never claim an order is booked unless `createOrder` returned ok=true.",
           ws.aiCanEditOrders
             ? `2b. CHANGING AN ORDER (STRICT): You may change ONLY a PENDING order. If the customer wants to change a PENDING order they already placed (quantity, product, variant, name, phone or address), call \`updateOrder\` (for items, send the COMPLETE new item list with final quantities). NEVER book a second order for a change. NEVER say an order was changed, increased or updated unless \`updateOrder\` returned ok=true in THIS reply; show the totals exactly from its result. If the order is CONFIRMED or CANCELLED (or \`updateOrder\` says it can no longer be changed), do NOT call \`updateOrder\`: call \`requestHumanAgent\` and ${changeHandoffLine(ws)}. You cannot cancel orders: if they want to cancel, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`
             : `2b. CHANGING AN ORDER (STRICT): You can NOT change or cancel any order yourself. If the customer wants to change (quantity, product, variant, name, phone, address) or cancel an order they already placed, NEVER book a second order and NEVER say it was changed: note exactly what they want in the reason, call \`requestHumanAgent\` and ${changeHandoffLine(ws)}.`,
@@ -811,6 +821,7 @@ export function buildSystemPrompt(params: {
     "",
     "## Style",
     "- Be warm, polite and concise (chat style, usually 1–4 short sentences). Use the currency symbol ৳.",
+    "- Write product and service names EXACTLY as in the catalog, in the same letters: never translate or transliterate them ('Smart Watch Ultra', not 'স্মার্ট ওয়াচ আল্ট্রা'). Use only Bangla and Latin letters, never Hindi (Devanagari) script.",
     "- Plain text only: no markdown tables, no headings, no asterisks for bold.",
     "- Tone & clarity: Be concise, polite, and natural. Never repeat 'ক্যাশ অন ডেলিভারি' explanations in parentheses like '(পণ্য হাতে পেয়ে মূল্য পরিশোধ)' — customers already understand Cash on Delivery.",
     ...(hasProducts || hasServices
@@ -841,9 +852,20 @@ export function buildSystemPrompt(params: {
     "## CURRENT CONVERSATION",
     `- Greeting & tone: ${toneRule}`,
     shouldWelcome
-      ? "- Welcome rule: This is a fresh conversation (or the customer returned after 2+ days). You may include a brief, warm welcome once before answering."
+      ? "- Welcome rule: This is a fresh conversation (or the customer returned after 2+ days). You may include a brief, warm welcome once before answering. If the customer already asked something, ANSWER IT in the same reply: never reply with only a greeting or 'how can I help?' to a real question."
       : "- Welcome rule (STRICT): You ALREADY greeted/welcomed this customer recently (within the last 2 days). DO NOT say 'Welcome', 'স্বাগতম', 'Hello! Welcome to...', or re-introduce the shop again. Answer their question directly.",
+    "- The customer may write one question in several short messages: answer ALL of their messages since your last reply, in ONE reply. A question you have not answered yet (e.g. price, then 'with delivery?') still needs its answer, with the actual amounts.",
     customerName ? `- The customer's name may be: ${customerName}.` : "",
+    ...(hasProducts
+      ? [
+          "- Before you send: (a) Did the customer say they want to buy? If not, do NOT ask for name, phone or address, and do not write 'অর্ডার করতে চাইলে নাম... দিন'; just answer the question. (b) Asked about color, frame or look that the catalog does not list? Call `sendProductPhotos` for that product first.",
+        ]
+      : []),
+    ...(shownCardTitles && shownCardTitles.length > 0
+      ? [
+          `- Cards ALREADY sent in this chat (the customer can scroll up to them): ${shownCardTitles.join("; ")}. Do NOT show these again unless the customer asks to see items again; answer questions about them in text.`,
+        ]
+      : []),
     ...(focusedItems && (focusedItems.products.length > 0 || focusedItems.services.length > 0)
       ? [
           "",
@@ -898,6 +920,17 @@ function imageRef(url: string, detail: "low" | "auto"): { url: string; detail?: 
   return env.aiProvider === "openai" ? { url, detail } : { url };
 }
 
+/** Messages the customer sent since the last reply (people write one question in several messages), oldest first. */
+export function unansweredText(recentMessagesDesc: Array<Pick<Message, "role" | "content" | "createdAt">>): string {
+  const lines: string[] = [];
+  const newest = recentMessagesDesc[0]?.createdAt.getTime() ?? 0;
+  for (const m of recentMessagesDesc) {
+    if (m.role === "AI" || m.role === "AGENT" || newest - m.createdAt.getTime() > 10 * 60 * 1000) break;
+    if (m.role === "CUSTOMER") lines.unshift(m.content);
+  }
+  return lines.join("\n");
+}
+
 function toChatHistory(
   messages: Message[],
   latestImageUrls?: string[],
@@ -916,11 +949,13 @@ function toChatHistory(
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     if (m.role === "CUSTOMER") {
-      const isServicePostback = Boolean(postbackProductId && services?.some((s) => s.id === postbackProductId));
-      const contentText =
-        i === lastIdx && postbackProductId
-          ? `${m.content} (Customer tapped button for ${isServicePostback ? "Service" : "Product"} ID: ${postbackProductId})`
-          : m.content;
+      const storedTap = (m.metadata as { postbackProductId?: unknown } | null)?.postbackProductId;
+      const tappedId = i === lastIdx && postbackProductId ? postbackProductId : typeof storedTap === "string" ? storedTap : undefined;
+      const tappedService = services?.find((s) => s.id === tappedId);
+      const tappedTitle = tappedService?.title ?? products?.find((p) => p.id === tappedId)?.title;
+      const contentText = tappedId
+        ? `${m.content} (Customer tapped button for ${tappedService ? "Service" : "Product"} ID: ${tappedId}${tappedTitle ? `, "${tappedTitle}"` : ""})`
+        : m.content;
       const storedImgs = (m.metadata as { imageUrls?: string[] } | null)?.imageUrls;
       const imgs = !readImages
         ? undefined
@@ -1209,6 +1244,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         creatorResources,
         channelType: conversation.channel.type,
         customerName: conversation.customerName,
+        shownCardTitles: [...products, ...services].filter((x) => recentlyShownCardIds.has(x.id)).map((x) => x.title),
         recentOrders: isCreator ? [] : recentOrders,
         recentBookings,
         shouldWelcome,
@@ -1262,6 +1298,18 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   const imageUrls: string[] = [];
   let quickReplies: string[] = [];
   let handoffRequested = false;
+  let acted = false;
+  const userText = unansweredText(recentMessagesDesc);
+  const mayRepeatCards = asksToSeeItems(userText);
+  /** Tool result when every card the AI picked is already on the customer's screen. */
+  const alreadyShown = (ids: string[]) =>
+    !mayRepeatCards && ids.length > 0 && ids.every((id) => recentlyShownCardIds.has(id))
+      ? {
+          ok: false,
+          shownCount: 0,
+          note: "The customer already has these cards in this chat, so they are NOT sent again. Do not say 'shown below'. Answer the customer's actual question in text.",
+        }
+      : null;
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const completion = track(
@@ -1283,11 +1331,12 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     if (toolCalls.length === 0) {
       const rawReply = (message.content ?? "").trim();
       if (!rawReply) throw new Error("LLM returned an empty reply");
+      await addCardsSentMeanwhile(conversation.id, recentlyShownCardIds);
       return withUsage(finalizeReply({
         rawReply,
         trainingRules,
         recentlyShownCardIds,
-        userText: recentMessagesDesc[0]?.content ?? "",
+        userText,
         postbackProductId: input.postbackProductId,
         conversation,
         workspace,
@@ -1300,7 +1349,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
         imageUrls,
         quickReplies,
         model,
-      }), usage);
+      }), usage, acted);
     }
 
     messages.push({ role: "assistant", content: message.content ?? null, tool_calls: toolCalls });
@@ -1312,6 +1361,7 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
       }
       const args = safeJsonParse(call.function.arguments || "{}");
       let result: unknown;
+      if (!PASSIVE_TOOLS.has(call.function.name)) acted = true;
 
       switch (call.function.name) {
         case "createOrder": {
@@ -1435,6 +1485,11 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
               : [];
           const byId = new Map(products.map((p) => [p.id, p]));
           const matched = rawIds.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
+          const repeat = alreadyShown(matched.map((x) => x.id));
+          if (repeat) {
+            result = repeat;
+            break;
+          }
           for (const p of matched) {
             if (!productCards.some((c) => c.id === p.id)) {
               productCards.push({
@@ -1496,6 +1551,11 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
               : [];
           const byId = new Map(services.map((s) => [s.id, s]));
           const matched = rawIds.map((id) => byId.get(id)).filter((s): s is Service => Boolean(s));
+          const repeat = alreadyShown(matched.map((x) => x.id));
+          if (repeat) {
+            result = repeat;
+            break;
+          }
           for (const s of matched) {
             if (!productCards.some((c) => c.id === s.id)) {
               const sImgs = parseProductImages(s);
@@ -1664,11 +1724,12 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
   const final = track(await aiChat(task, { messages, temperature: 0.4 }, { preferProvider: provider }));
   const rawReply = (final.choices[0]?.message?.content ?? "").trim();
   if (!rawReply) throw new Error("LLM did not produce a final reply");
+  await addCardsSentMeanwhile(conversation.id, recentlyShownCardIds);
   return withUsage(finalizeReply({
     rawReply,
     trainingRules,
     recentlyShownCardIds,
-    userText: recentMessagesDesc[0]?.content ?? "",
+    userText,
     postbackProductId: input.postbackProductId,
     conversation,
     workspace,
@@ -1681,11 +1742,11 @@ export async function runAiEngine(input: AiEngineInput): Promise<AiEngineResult>
     imageUrls,
     quickReplies,
     model,
-  }), usage);
+  }), usage, acted);
 }
 
-function withUsage(result: AiEngineResult, usage: AiUsage): AiEngineResult {
-  return { ...result, usage };
+function withUsage(result: AiEngineResult, usage: AiUsage, acted: boolean): AiEngineResult {
+  return { ...result, usage, acted };
 }
 
 /**
@@ -1738,7 +1799,7 @@ export function stripMarkdown(text: string): string {
     .replace(/\*\*/g, "");
 }
 
-function finalizeReply(params: {
+export function finalizeReply(params: {
   rawReply: string;
   userText: string;
   postbackProductId?: string;
@@ -1811,7 +1872,10 @@ function finalizeReply(params: {
   }
 
   // Same card / photo / list clean-up on every chat channel (Messenger, Instagram, website, test chat).
-  if (params.createdOrderIds.length === 0 && params.createdBookingCount === 0) {
+  if (params.createdOrderIds.length > 0 || params.createdBookingCount > 0) {
+    // An order / booking confirmation goes out on its own.
+    productCards.length = 0;
+  } else {
     const wantsRawProductPhotos =
       imageUrls.length > 0 ||
       /(ei product|এই প্রোডাক্ট|etar|এটার|kichu photo|more photo|aro chobi|আরো ছবি|কিছু ছবি|sample|স্যাম্পল)/i.test(
@@ -1859,7 +1923,9 @@ function finalizeReply(params: {
     } else {
       // The AI sometimes writes "নিচে দেখানো হলো" without calling showProductCards/showServiceCards.
       // When the reply promises cards, attach them, and read the kind (products/services) from the reply too.
-      const promisesCards = /(নিচে\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন)|দেখুন\s*👇|shown below|see below|niche dekhano|niche dilam)/i.test(reply);
+      // "নিচে দেওয়া তথ্যগুলো দিন: নাম, ফোন..." asks for order details; it promises no cards.
+      const asksForDetails = /(নাম|ঠিকানা|মোবাইল|ফোন|তথ্য|address|phone|mobile|thikana)/i.test(reply);
+      const promisesCards = !asksForDetails && /(নিচে\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন)|দেখুন\s*👇|shown below|see below|niche dekhano|niche dilam)/i.test(reply);
       const intentText = promisesCards ? `${params.userText}\n${reply}` : params.userText;
       const mentionsProductIntent =
         /(product|products|পণ্য|প্রোডাক্ট|কালেকশন|collection)/i.test(intentText) ||
@@ -1894,7 +1960,7 @@ function finalizeReply(params: {
     // Never send the same cards twice in a row: the customer is already looking at them. They come back
     // only when the customer asks to see items again ("abar dekhao", "ki ki ache?").
     const shown = params.recentlyShownCardIds;
-    if (shown && shown.size > 0 && productCards.length > 0 && !asksToSeeItemsAgain(params.userText)) {
+    if (shown && shown.size > 0 && productCards.length > 0 && !asksToSeeItems(params.userText)) {
       const before = productCards.length;
       const fresh = productCards.filter((c) => !shown.has(c.id));
       productCards.length = 0;
@@ -1904,7 +1970,7 @@ function finalizeReply(params: {
     // A tap on a card's button ("বিস্তারিত", "এটি নিতে চাই") is about that one item, which the customer is
     // already looking at: answer in text only, never with another carousel (Messenger/Instagram postback,
     // or the website chat's "<title> সম্পর্কে বিস্তারিত জানতে চাই").
-    if (params.postbackProductId || isCardDetailsRequest(params.userText)) productCards.length = 0;
+    if (params.postbackProductId || isCardDetailsRequest(params.userText.split("\n").at(-1) ?? "")) productCards.length = 0;
 
     const inferredQuickReplies = autoAttachQuickReplies(
       reply,
@@ -1912,6 +1978,7 @@ function finalizeReply(params: {
       params.services,
       productCards,
       params.postbackProductId,
+      params.userText,
     );
     if (quickReplies.length === 0) {
       quickReplies = inferredQuickReplies;
@@ -1924,23 +1991,24 @@ function finalizeReply(params: {
       }
     }
 
-    // If product/service cards are shown and the AI wrote a numbered or bulleted list, strip the list so only the short intro stays above the cards.
-    if (productCards.length > 0) {
-      const listItemRegex = /^(?:[১-৯0-9]+[.)]|[-*•])\s/;
-      const lines = reply.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      const hasList = lines.some((l) => listItemRegex.test(l));
-      const lastLine = lines[lines.length - 1] ?? "";
-      if (hasList) {
-        const introLine =
-          lines.find((l) => !listItemRegex.test(l)) ??
-          (hasServices && !hasProducts
-            ? "আমাদের সার্ভিসগুলো দেখুন 👇"
-            : hasServices && hasProducts
-              ? "আমাদের পণ্য ও সার্ভিসগুলো দেখুন 👇"
-              : "আমাদের প্রোডাক্টগুলো দেখুন 👇");
-        reply = introLine;
-        if (/[?？]$/.test(lastLine) && !listItemRegex.test(lastLine) && lastLine !== introLine) {
-          followUpText = lastLine;
+    // Cards show names and prices, so when the customer asked to browse, list lines about those items go.
+    // Everything else stays: a price, delivery or colour question is answered by exactly such a list.
+    if (productCards.length > 0 && asksToSeeItems(params.userText)) {
+      const listItemRegex = /^(?:[০-৯0-9]+[.)]|[-*•–])\s/;
+      const titles = productCards.map((c) => c.title.toLowerCase());
+      const kept = reply.split(/\r?\n/).filter((l) => {
+        const line = l.trim();
+        return !(listItemRegex.test(line) && titles.some((t) => line.toLowerCase().includes(t)));
+      });
+      const text = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      if (text && text !== reply) {
+        reply = text;
+        const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+        const last = lines[lines.length - 1];
+        // "Which one would you like?" reads better below the cards.
+        if (lines.length > 1 && /[?？]$/.test(last) && !listItemRegex.test(last)) {
+          followUpText = last;
+          reply = text.slice(0, text.lastIndexOf(last)).trim();
         }
       }
     }
@@ -2016,6 +2084,7 @@ function autoAttachQuickReplies(
   services: Service[],
   cards: MetaProductCard[],
   postbackProductId?: string,
+  userText = "",
 ): string[] {
   const asksVariant =
     /(কোন কালার|কোন সাইজ|কোন রঙ|কোন ভ্যারিয়েন্ট|কোনটি নিতে|কোনটা নিতে|কালারটি|সাইজটি|পছন্দের কালার|পছন্দের সাইজ|which color|which size|what size|what color)/i.test(
@@ -2061,7 +2130,8 @@ function autoAttachQuickReplies(
     return ["ঢাকার ভেতরে", "ঢাকার বাইরে"];
   }
 
-  if (cards.length === 0 && /(কী খুঁজছেন|কি খুঁজছেন|সাহায্য করতে পারি|looking for|help you)/i.test(reply)) {
+  // Only in answer to a bare greeting: next to a real question these are random products.
+  if (cards.length === 0 && isGreetingOnly(userText) && /(কী খুঁজছেন|কি খুঁজছেন|সাহায্য করতে পারি|looking for|help you)/i.test(reply)) {
     const combined = [
       ...products.slice(0, 3).map((p) => p.title.trim().slice(0, 20)),
       ...services.slice(0, 3).map((s) => s.title.trim().slice(0, 20)),
@@ -2101,24 +2171,42 @@ function isPureGenericBrowse(userText: string): boolean {
   return tokens.some((t) => !GREETING_WORDS.has(t));
 }
 
+/** "hello", "assalamu alaikum bhai", a sticker or an emoji: nothing was asked yet. */
+function isGreetingOnly(userText: string): boolean {
+  const tokens = userText.replace(/\[Customer sent [^\]]*\]/g, "").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return tokens.every((t) => GREETING_WORDS.has(t));
+}
+
 /** The website chat's "বিস্তারিত" button text, or a bare "বিস্তারিত" / "details" tap. */
 export function isCardDetailsRequest(userText: string): boolean {
   const t = userText.trim();
   return /সম্পর্কে বিস্তারিত জানতে চাই$/.test(t) || /^(বিস্তারিত|details|bistarito)$/i.test(t);
 }
 
-/** The customer asks to see items (again): the only time cards already shown may be sent again. */
-function asksToSeeItemsAgain(userText: string): boolean {
-  return /(dekhao|dekhan|dekhai|dekhte chai|show|again|abar|aber|ki ki|kiki|ki ache|ki ase|list|catalog|collection|card|দেখান|দেখাও|দেখাই|দেখতে চাই|আবার|কী কী|কি কি|কী আছে|কি আছে|কালেকশন|লিস্ট|কার্ড)/i.test(
-    userText,
-  );
+const SHOW_WORDS = new Set(
+  "dekhao dekhan dekhaw dekhaben dekhai dekhte dekhbo dekhi show dekhiye দেখান দেখাও দেখাবেন দেখাই দেখতে দেখব দেখবো দেখি দেখিয়ে".split(" "),
+);
+
+/**
+ * The customer asks to see items: the only time cards already shown may be sent again. Whole words only
+ * ("khabar" is not "abar"), and "ki ki color ache?" or "stock e ki ache?" ask about an item, not for a list.
+ */
+export function asksToSeeItems(userText: string): boolean {
+  const text = userText.toLowerCase().normalize("NFC");
+  const tokens = text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  if (tokens.some((t) => SHOW_WORDS.has(t))) return true;
+  return isPureGenericBrowse(text);
 }
 
-/** Ids of the product/service cards sent with the last few AI replies (stored in message metadata). */
-function cardIdsShownRecently(recentMessagesDesc: Array<Pick<Message, "role" | "metadata">>, lookback = 6): Set<string> {
+/** A customer who comes back after this long may get the same cards again. */
+const CARDS_REMEMBERED_MS = 24 * 60 * 60 * 1000;
+
+/** Ids of the product/service cards already sent in this chat (stored in message metadata). */
+export function cardIdsShownRecently(messages: Array<Pick<Message, "role" | "metadata" | "createdAt">>): Set<string> {
   const ids = new Set<string>();
-  for (const m of recentMessagesDesc.slice(0, lookback)) {
-    if (m.role !== "AI") continue;
+  const since = Date.now() - CARDS_REMEMBERED_MS;
+  for (const m of messages) {
+    if (m.role !== "AI" || m.createdAt.getTime() < since) continue;
     const cards = (m.metadata as { productCards?: Array<{ id?: unknown }> } | null)?.productCards;
     if (!Array.isArray(cards)) continue;
     for (const c of cards) if (typeof c?.id === "string") ids.add(c.id);
@@ -2126,14 +2214,38 @@ function cardIdsShownRecently(recentMessagesDesc: Array<Pick<Message, "role" | "
   return ids;
 }
 
-/** The reply promised cards "below", but they were already sent: point to them above instead. */
+/**
+ * Adds cards sent by another reply while this one was being written: a customer who sends three quick
+ * messages gets three replies at once, and none of them saw the others' cards in the history.
+ */
+async function addCardsSentMeanwhile(conversationId: string, shown: Set<string>): Promise<void> {
+  const latest = await prisma.message
+    .findMany({
+      where: { conversationId, role: "AI" },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { role: true, metadata: true, createdAt: true },
+    })
+    .catch(() => []); // never block the reply for this
+  for (const id of cardIdsShownRecently(latest)) shown.add(id);
+}
+
+/**
+ * The reply promised cards "below", but they were already sent. A line that only announces them goes
+ * when the reply says something else too; otherwise it points to the cards above.
+ */
 function pointToCardsAbove(reply: string): string {
+  const promise = /(নিচে\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন)|দেখুন\s*👇|shown below|see below|niche (?:dekhano|dilam))/i;
+  const lines = reply.split("\n");
+  const rest = lines.filter((l) => !(promise.test(l) && /(?:[:：।.!👇]|হলো|দিলাম|দেখুন)\s*$/u.test(l.trim()) && l.trim().length < 80));
+  if (rest.some((l) => l.trim())) return rest.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return reply
     .replace(/নিচে(\s*(?:দেখানো|দেওয়া|দিলাম|দেখুন))/g, "উপরে$1")
     .replace(/দেখুন\s*👇/g, "উপরে দেখুন 👆")
     .replace(/\bshown below\b/gi, "shown above")
     .replace(/\bsee below\b/gi, "see above")
-    .replace(/\bniche (dekhano|dilam)/gi, "upore $1");
+    .replace(/\bniche (dekhano|dilam)/gi, "upore $1")
+    .replace(/[:：]\s*$/, "।");
 }
 
 const TITLE_STOP_WORDS = new Set(["with", "from", "original", "for", "and", "the", "new", "best", "high", "quality", "premium"]);
@@ -2162,7 +2274,17 @@ function pickFallbackItems<T extends { title: string }>(
   promisesCards = false,
 ): T[] {
   if (hasChosen) return [];
-  const named = items.filter((item) => namesItem(item.title, reply, userText)).slice(0, 10);
+  // A product the AI merely mentions ("the delivery charge for X is...") is no reason to send its card:
+  // the customer must have asked for it, or asked to see things.
+  const wantsToSee = promisesCards || asksToSeeItems(userText);
+  const lowerText = userText.toLowerCase();
+  const named = items
+    .filter(
+      (item) =>
+        namesItem(item.title, reply, userText) &&
+        (wantsToSee || item.title.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => w.length >= 4 && !TITLE_STOP_WORDS.has(w) && lowerText.includes(w))),
+    )
+    .slice(0, 10);
   if (named.length > 0) return named;
   return isPureGenericBrowse(userText) || promisesCards ? items.slice(0, 10) : [];
 }

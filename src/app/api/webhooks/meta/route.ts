@@ -98,9 +98,10 @@ export async function POST(req: NextRequest) {
   // Meta expects a fast 200; AI generation runs after the response is sent.
   // Comments and messages are handled independently so a slow one never blocks the other.
   after(async () => {
-    for (const event of events) {
+    for (const [i, event] of events.entries()) {
       try {
-        await processMetaEvent(event);
+        const hasNewer = events.slice(i + 1).some((e) => e.senderId === event.senderId && e.accountId === event.accountId && !onlyMedia(e));
+        await processMetaEvent(event, hasNewer);
       } catch (error) {
         console.error("[meta-webhook] Failed to process event", event.messageId, error);
       }
@@ -196,7 +197,12 @@ async function processMetaComment(comment: NormalizedMetaComment): Promise<void>
   await handleMetaComment(channel, comment);
 }
 
-async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
+/** Only a photo or voice note: the AI may be set not to read those, so it can't stand in for an earlier question. */
+function onlyMedia(e: NormalizedMetaEvent): boolean {
+  return Boolean(e.imageUrls?.length || e.audioUrls?.length) && !e.text.replace(/\[Customer sent [^\]]*\]/g, "").trim();
+}
+
+async function processMetaEvent(event: NormalizedMetaEvent, hasNewerInBatch = false): Promise<void> {
   const channel = await prisma.channel.findFirst({
     where: { type: event.channelType, externalId: event.accountId, isActive: true },
   });
@@ -247,6 +253,7 @@ async function processMetaEvent(event: NormalizedMetaEvent): Promise<void> {
     stickerUrls: event.stickerUrls,
     audioUrls: event.audioUrls,
     postbackProductId: event.postbackProductId,
+    hasNewerInBatch,
     customerName: profile?.name ?? null,
     customerAvatar: profile?.avatar ?? null,
     deliver: async (text, extras) => {
