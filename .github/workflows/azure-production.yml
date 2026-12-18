@@ -1,4 +1,5 @@
-# Production: Azure App Service (Linux, Node 22). Staging stays on Vercel.
+# Production: Azure App Service (Linux, Node 22), deployed from the `production` branch.
+# `main` is staging on Vercel: merge main into production to release.
 #
 # Setup (GitHub → Settings → Secrets and variables → Actions):
 #   variable AZURE_WEBAPP_NAME        the App Service name; until it is set this workflow does nothing
@@ -13,7 +14,7 @@ name: Deploy production (Azure)
 
 on:
   push:
-    branches: [main]
+    branches: [production]
   workflow_dispatch:
 
 concurrency:
