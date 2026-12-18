@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ChevronRight, CreditCard, Loader2, Plus, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, Loader2, Plus, RotateCcw, ShieldCheck } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { cn, formatMoney, formatNumber } from "@/lib/utils";
@@ -26,45 +26,46 @@ interface BuyCreditsProps {
   orderId?: string;
 }
 
-/** Package cards. A tap opens the RFC Pay checkout, where the customer picks bKash / Nagad / Rocket and their number. */
+/** Package cards and a Pay button. Pay opens the RFC Pay checkout, where the customer picks bKash / Nagad / Rocket and their number. */
 export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyCreditsProps) {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
-  const [error, setError] = useState<{ packageId: string; message: string } | null>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState(packages[0]?.id ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const selectedPkg = packages.find((p) => p.id === selectedId) ?? null;
 
   // Back button from the payment page: the browser may restore this page as it was, still "loading".
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (e.persisted) setPendingId(null);
+      if (e.persisted) setLoading(false);
     };
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
-  const pay = async (packageId: string) => {
-    if (pendingId) return;
+  const pay = async () => {
+    if (loading || !selectedPkg) return;
     setError(null);
-    setPendingId(packageId);
+    setLoading(true);
     const theme = document.documentElement.classList.contains("light") ? "light" : "dark";
     try {
-      const res = await startCreditCheckoutAction({ packageId, orderId, theme });
+      const res = await startCreditCheckoutAction({ packageId: selectedPkg.id, orderId, theme });
       if (res.ok && res.data) {
         window.location.assign(res.data.checkoutUrl);
         return; // keep the spinner until the browser leaves
       }
-      setError({ packageId, message: res.ok ? "" : res.message });
+      setError(res.ok ? null : res.message);
     } catch {
       // Network failure or the server gave up waiting for the gateway.
-      setError({
-        packageId,
-        message: bn
+      setError(
+        bn
           ? "পেমেন্ট সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।"
           : "Couldn't reach the payment server. Please try again in a moment.",
-      });
+      );
     }
-    setPendingId(null);
+    setLoading(false);
   };
 
   const title = (
@@ -95,69 +96,78 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
         {title}
         <CardDescription>
           {bn
-            ? "একটি প্যাকেজ বেছে নিন। পরের পেজে বিকাশ, নগদ বা রকেটে পেমেন্ট করবেন, কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
-            : "Pick a package. You'll pay with bKash, Nagad or Rocket on the next page, and credits are added as soon as the payment is confirmed."}
+            ? "প্যাকেজ বেছে নিয়ে পেমেন্ট করুন। পরের পেজে বিকাশ, নগদ বা রকেটে পেমেন্ট করবেন, কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
+            : "Pick a package and tap Pay. You'll pay with bKash, Nagad or Rocket on the next page, and credits are added as soon as the payment is confirmed."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <div className={cn("grid grid-cols-2 gap-2", packages.length > 2 ? "sm:grid-cols-3" : packages.length === 1 && "grid-cols-1")}>
+      <CardContent className="space-y-4">
+        <div
+          role="radiogroup"
+          aria-label={bn ? "প্যাকেজ" : "Package"}
+          className={cn("grid grid-cols-2 gap-2", packages.length > 2 ? "sm:grid-cols-3" : packages.length === 1 && "grid-cols-1")}
+        >
           {packages.map((pkg) => {
-            const loading = pendingId === pkg.id;
-            const failed = error?.packageId === pkg.id && !loading;
+            const selected = pkg.id === selectedId;
             return (
               <button
                 key={pkg.id}
                 type="button"
-                onClick={() => pay(pkg.id)}
-                disabled={Boolean(pendingId)}
-                aria-busy={loading}
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setSelectedId(pkg.id);
+                  setError(null);
+                }}
+                disabled={loading}
                 className={cn(
-                  "group flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
-                  loading
-                    ? "border-pink-500/40 bg-pink-500/10"
-                    : "border-white/[0.08] bg-white/[0.02] hover:border-pink-500/30 hover:bg-pink-500/[0.06]",
-                  pendingId && !loading && "opacity-50",
+                  "relative flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+                  selected
+                    ? "border-pink-500/50 bg-pink-500/10 ring-1 ring-pink-500/30"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-pink-500/30 hover:bg-pink-500/[0.05]",
                 )}
               >
-                <span className="truncate text-xs font-medium text-slate-400">{pkg.name}</span>
+                {selected && <CheckCircle2 className="absolute right-2.5 top-2.5 h-4 w-4 text-pink-400" />}
+                <span className="truncate pr-5 text-xs font-medium text-slate-400">{pkg.name}</span>
                 <span className="flex items-baseline gap-1">
                   <span className="text-lg font-semibold leading-none text-white">{n(pkg.credits)}</span>
                   <span className="text-[11px] text-muted-foreground">{bn ? "ক্রেডিট" : "credits"}</span>
                 </span>
-                <span className="mt-auto flex items-center justify-between gap-1 border-t border-white/[0.06] pt-1.5">
-                  <span className="text-sm font-semibold text-pink-300">{money(pkg.amountBdt)}</span>
-                  <span className="flex items-center gap-0.5 text-[11px] font-medium text-slate-300 group-hover:text-white">
-                    {loading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : failed ? (
-                      <>
-                        <RotateCcw className="h-3 w-3" />
-                        {bn ? "আবার চেষ্টা" : "Try again"}
-                      </>
-                    ) : (
-                      <>
-                        {bn ? "কিনুন" : "Buy"}
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </>
-                    )}
-                  </span>
+                <span className="mt-auto border-t border-white/[0.06] pt-1.5 text-sm font-semibold text-pink-300">
+                  {money(pkg.amountBdt)}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {error?.message && !pendingId && (
+        {error && !loading && (
           <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>{error.message}</p>
+            <p>{error}</p>
           </div>
         )}
-        {pendingId && (
+
+        <Button type="button" className="w-full" onClick={pay} disabled={loading || !selectedPkg}>
+          {loading ? <Loader2 className="animate-spin" /> : error ? <RotateCcw /> : <ShieldCheck />}
+          {loading
+            ? bn
+              ? "পেমেন্ট পেজ খোলা হচ্ছে…"
+              : "Opening the payment page…"
+            : error
+              ? bn
+                ? "আবার চেষ্টা করুন"
+                : "Try again"
+              : selectedPkg
+                ? bn
+                  ? `${money(selectedPkg.amountBdt)} পেমেন্ট করুন`
+                  : `Pay ${money(selectedPkg.amountBdt)}`
+                : bn
+                  ? "পেমেন্ট করুন"
+                  : "Pay"}
+        </Button>
+        {loading && (
           <p className="text-center text-xs text-muted-foreground" aria-live="polite">
-            {bn
-              ? "পেমেন্ট পেজ খোলা হচ্ছে… এক মিনিট পর্যন্ত লাগতে পারে, পেজটি বন্ধ করবেন না।"
-              : "Opening the payment page… this can take up to a minute. Please keep this page open."}
+            {bn ? "এতে এক মিনিট পর্যন্ত লাগতে পারে। পেজটি বন্ধ করবেন না।" : "This can take up to a minute. Please keep this page open."}
           </p>
         )}
       </CardContent>
