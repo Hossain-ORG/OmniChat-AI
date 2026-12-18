@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Lang } from "@/lib/i18n";
 import { normalizeBdPhone } from "@/lib/utils";
 
-/** Payment methods RFC Pay accepts (src/lib/rfcpay.ts). */
+/** Payment methods RFC Pay accepts (src/lib/rfcpay.ts). The customer picks one on the RFC Pay checkout page. */
 export const CHECKOUT_METHODS = ["bkash", "nagad", "rocket"] as const;
 
 export function makeCreditPackageSchema(lang: Lang = "en") {
@@ -36,16 +36,6 @@ export function makeCreditCheckoutSchema(lang: Lang = "en") {
   const bn = lang === "bn";
   return z.object({
     packageId: z.string().min(1, bn ? "একটি প্যাকেজ সিলেক্ট করুন" : "Select a package"),
-    method: z.enum(CHECKOUT_METHODS, {
-      errorMap: () => ({ message: bn ? "পেমেন্টের মাধ্যম বেছে নিন" : "Choose a payment method" }),
-    }),
-    senderNumber: z
-      .string()
-      .trim()
-      .min(1, bn ? "যে নম্বর থেকে টাকা পাঠাবেন সেটি দিন" : "Enter the number you will pay from")
-      .refine((v) => v === "" || Boolean(normalizeBdPhone(v)), {
-        message: bn ? "সঠিক বাংলাদেশি মোবাইল নম্বর দিন" : "Enter a valid Bangladeshi phone number",
-      }),
     /** "Try again" on an order that is not paid yet. */
     orderId: z.string().max(100).optional(),
     theme: z.enum(["light", "dark"]),

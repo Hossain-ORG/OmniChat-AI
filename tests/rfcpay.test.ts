@@ -214,7 +214,7 @@ test("a gateway that is down counts as not known yet", async () => {
 });
 
 test("createPayment sends the key as a header and maps gateway errors", async () => {
-  const input = { orderId: "order1", amount: 500, method: "bkash", senderNumber: "01712345678", returnUrl: "https://app.test/r", theme: "dark", lang: "bn" } as const;
+  const input = { orderId: "order1", amount: 500, returnUrl: "https://app.test/r", theme: "dark", lang: "bn" } as const;
   const seen = await withFetch(
     () => Response.json({ paymentId: "p9", orderId: "order1", checkoutUrl: "https://gateway.test/pay/p9" }, { status: 201 }),
     async () => assert.deepEqual(await createPayment(input), { paymentId: "p9", checkoutUrl: "https://gateway.test/pay/p9" }),
@@ -243,12 +243,9 @@ test("amounts are compared as whole paisa", () => {
   for (const bad of ["", "-5", "1.234", "1,000", "NaN"]) assert.equal(toPaisa(bad), null);
 });
 
-test("checkout accepts +88 and Bangla digits, and refuses bad numbers and methods", () => {
+test("checkout needs only a package: method and number are picked on the RFC Pay page", () => {
   const schema = makeCreditCheckoutSchema("en");
-  const ok = (senderNumber: string, method = "bkash") => schema.safeParse({ packageId: "p", method, senderNumber, theme: "dark" }).success;
-  assert.equal(ok("+8801712345678"), true);
-  assert.equal(ok("০১৭১২৩৪৫৬৭৮"), true);
-  assert.equal(ok("0171234567"), false);
-  assert.equal(ok(""), false);
-  assert.equal(ok("01712345678", "card"), false);
+  assert.equal(schema.safeParse({ packageId: "p", theme: "dark" }).success, true);
+  assert.equal(schema.safeParse({ packageId: "p", orderId: "order1", theme: "light" }).success, true);
+  assert.equal(schema.safeParse({ packageId: "", theme: "dark" }).success, false);
 });

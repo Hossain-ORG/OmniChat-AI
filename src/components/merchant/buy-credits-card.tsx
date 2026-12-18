@@ -1,21 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, CreditCard, Loader2, Plus, RotateCcw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ChevronRight, CreditCard, Loader2, Plus, RotateCcw } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { cn, formatMoney, formatNumber } from "@/lib/utils";
-import { handleActionResult } from "@/lib/form-feedback";
-import { CHECKOUT_METHODS, makeCreditCheckoutSchema, type CreditCheckoutInput } from "@/lib/validations/billing";
 import { startCreditCheckoutAction } from "@/server/actions/billing";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface PublicCreditPackage {
   id: string;
@@ -23,12 +16,6 @@ export interface PublicCreditPackage {
   amountBdt: number;
   credits: number;
 }
-
-const METHOD_NAME = {
-  bkash: { bn: "বিকাশ", en: "bKash" },
-  nagad: { bn: "নগদ", en: "Nagad" },
-  rocket: { bn: "রকেট", en: "Rocket" },
-} as const;
 
 interface BuyCreditsProps {
   /** False until RFC Pay is configured on the server. */
@@ -39,51 +26,46 @@ interface BuyCreditsProps {
   orderId?: string;
 }
 
+/** Package cards. A tap opens the RFC Pay checkout, where the customer picks bKash / Nagad / Rocket and their number. */
 export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyCreditsProps) {
   const bn = lang === "bn";
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
-  const [error, setError] = useState<string | null>(null);
-  const [redirecting, setRedirecting] = useState(false);
-
-  const form = useForm<CreditCheckoutInput>({
-    resolver: zodResolver(makeCreditCheckoutSchema(lang)),
-    mode: "onChange",
-    defaultValues: { packageId: packages[0]?.id ?? "", method: "bkash", senderNumber: "", orderId, theme: "dark" },
-  });
-  const loading = form.formState.isSubmitting || redirecting;
-  const selectedPkg = packages.find((p) => p.id === form.watch("packageId")) ?? null;
+  const [error, setError] = useState<{ packageId: string; message: string } | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   // Back button from the payment page: the browser may restore this page as it was, still "loading".
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (e.persisted) setRedirecting(false);
+      if (e.persisted) setPendingId(null);
     };
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const pay = async (packageId: string) => {
+    if (pendingId) return;
     setError(null);
+    setPendingId(packageId);
     const theme = document.documentElement.classList.contains("light") ? "light" : "dark";
     try {
-      const res = await startCreditCheckoutAction({ ...values, theme });
+      const res = await startCreditCheckoutAction({ packageId, orderId, theme });
       if (res.ok && res.data) {
-        setRedirecting(true);
         window.location.assign(res.data.checkoutUrl);
-        return;
+        return; // keep the spinner until the browser leaves
       }
-      handleActionResult(res, form);
-      if (!res.ok) setError(res.message);
+      setError({ packageId, message: res.ok ? "" : res.message });
     } catch {
       // Network failure or the server gave up waiting for the gateway.
-      setError(
-        bn
+      setError({
+        packageId,
+        message: bn
           ? "পেমেন্ট সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।"
           : "Couldn't reach the payment server. Please try again in a moment.",
-      );
+      });
     }
-  });
+    setPendingId(null);
+  };
 
   const title = (
     <CardTitle className="flex items-center gap-2">
@@ -113,116 +95,71 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
         {title}
         <CardDescription>
           {bn
-            ? "প্যাকেজ ও পেমেন্টের মাধ্যম বেছে নিন। পেমেন্ট কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
-            : "Choose a package and payment method. Credits are added automatically once the payment is confirmed."}
+            ? "একটি প্যাকেজ বেছে নিন। পরের পেজে বিকাশ, নগদ বা রকেটে পেমেন্ট করবেন, কনফার্ম হলেই ক্রেডিট নিজে থেকে যোগ হবে।"
+            : "Pick a package. You'll pay with bKash, Nagad or Rocket on the next page, and credits are added as soon as the payment is confirmed."}
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form onSubmit={onSubmit} className="space-y-4" noValidate>
-            <FormField
-              control={form.control}
-              name="packageId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{bn ? "প্যাকেজ" : "Package"}</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange} disabled={loading || Boolean(orderId)}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder={bn ? "প্যাকেজ বেছে নিন" : "Choose a package"} />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {packages.map((pkg) => (
-                        <SelectItem key={pkg.id} value={pkg.id}>
-                          {pkg.name} — {money(pkg.amountBdt)} ({n(pkg.credits)} {bn ? "ক্রেডিট" : "credits"})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+      <CardContent className="space-y-3">
+        <div className={cn("grid gap-3", packages.length > 1 && "sm:grid-cols-2")}>
+          {packages.map((pkg) => {
+            const loading = pendingId === pkg.id;
+            const failed = error?.packageId === pkg.id && !loading;
+            return (
+              <button
+                key={pkg.id}
+                type="button"
+                onClick={() => pay(pkg.id)}
+                disabled={Boolean(pendingId)}
+                aria-busy={loading}
+                className={cn(
+                  "group flex flex-col gap-3 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
+                  loading
+                    ? "border-pink-500/40 bg-pink-500/10"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-pink-500/30 hover:bg-pink-500/[0.06]",
+                  pendingId && !loading && "opacity-50",
+                )}
+              >
+                <span className="text-sm font-medium text-slate-300">{pkg.name}</span>
+                <span>
+                  <span className="block text-2xl font-semibold text-white">{n(pkg.credits)}</span>
+                  <span className="text-xs text-muted-foreground">{bn ? "ক্রেডিট" : "credits"}</span>
+                </span>
+                <span className="mt-auto flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                  <span className="text-base font-semibold text-pink-300">{money(pkg.amountBdt)}</span>
+                  <span className="flex items-center gap-1 text-xs font-medium text-slate-300 group-hover:text-white">
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : failed ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {bn ? "আবার চেষ্টা" : "Try again"}
+                      </>
+                    ) : (
+                      <>
+                        {bn ? "কিনুন" : "Buy"}
+                        <ChevronRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-            <FormField
-              control={form.control}
-              name="method"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{bn ? "পেমেন্টের মাধ্যম" : "Payment method"}</FormLabel>
-                  <FormControl>
-                    <div role="group" aria-label={bn ? "পেমেন্টের মাধ্যম" : "Payment method"} className="grid grid-cols-3 gap-2">
-                      {CHECKOUT_METHODS.map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          aria-pressed={field.value === m}
-                          disabled={loading}
-                          onClick={() => field.onChange(m)}
-                          className={cn(
-                            "h-10 rounded-xl border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-                            field.value === m
-                              ? "border-pink-500/25 bg-pink-500/10 text-white"
-                              : "border-white/[0.08] bg-white/[0.02] text-slate-300 hover:bg-white/[0.05]",
-                          )}
-                        >
-                          {METHOD_NAME[m][bn ? "bn" : "en"]}
-                        </button>
-                      ))}
-                    </div>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="senderNumber"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{bn ? "যে নম্বর থেকে টাকা পাঠাবেন" : "Number you will pay from"}</FormLabel>
-                  <FormControl>
-                    <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="017XXXXXXXX" disabled={loading} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {error && !loading && (
-              <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>{error}</p>
-              </div>
-            )}
-
-            <Button type="submit" className="w-full" disabled={loading || !selectedPkg}>
-              {loading ? <Loader2 className="animate-spin" /> : error ? <RotateCcw /> : <ShieldCheck />}
-              {loading
-                ? bn
-                  ? "পেমেন্ট পেজ খোলা হচ্ছে…"
-                  : "Opening the payment page…"
-                : error
-                  ? bn
-                    ? "আবার চেষ্টা করুন"
-                    : "Try again"
-                  : selectedPkg
-                    ? bn
-                      ? `${money(selectedPkg.amountBdt)} পেমেন্ট করুন`
-                      : `Pay ${money(selectedPkg.amountBdt)}`
-                    : bn
-                      ? "পেমেন্ট করুন"
-                      : "Pay"}
-            </Button>
-            {loading && (
-              <p className="text-center text-xs text-muted-foreground" aria-live="polite">
-                {bn ? "এতে এক মিনিট পর্যন্ত লাগতে পারে। পেজটি বন্ধ করবেন না।" : "This can take up to a minute. Please keep this page open."}
-              </p>
-            )}
-          </form>
-        </Form>
+        {error?.message && !pendingId && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{error.message}</p>
+          </div>
+        )}
+        {pendingId && (
+          <p className="text-center text-xs text-muted-foreground" aria-live="polite">
+            {bn
+              ? "পেমেন্ট পেজ খোলা হচ্ছে… এক মিনিট পর্যন্ত লাগতে পারে, পেজটি বন্ধ করবেন না।"
+              : "Opening the payment page… this can take up to a minute. Please keep this page open."}
+          </p>
+        )}
       </CardContent>
     </Card>
   );
@@ -240,7 +177,7 @@ export function BuyCreditsModal({ triggerLabel, ...props }: BuyCreditsProps & { 
           {triggerLabel ?? (bn ? "ক্রেডিট কিনুন" : "Buy credits")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="sr-only">
           <DialogTitle>{bn ? "ক্রেডিট কিনুন" : "Buy credits"}</DialogTitle>
           <DialogDescription>

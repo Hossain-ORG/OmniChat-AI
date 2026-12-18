@@ -63,9 +63,10 @@ async function call(path: string, init: RequestInit, timeoutMs: number): Promise
 export async function createPayment(input: {
   orderId: string;
   amount: number;
-  method: RfcpayMethod;
+  /** Optional: when left out, the customer picks the method and number on the checkout page. */
+  method?: RfcpayMethod;
   /** 01XXXXXXXXX */
-  senderNumber: string;
+  senderNumber?: string;
   customerName?: string;
   returnUrl: string;
   theme: "light" | "dark";

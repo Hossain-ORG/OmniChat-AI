@@ -146,9 +146,7 @@ export async function startCreditCheckoutAction(input: unknown): Promise<ActionR
 
   const v = validate(makeCreditCheckoutSchema(lang), input);
   if (!v.success) return v.result;
-  const { packageId, method, orderId, theme } = v.data;
-  const phone = normalizeBdPhone(v.data.senderNumber);
-  if (!phone) return fail(bn ? "সঠিক বাংলাদেশি মোবাইল নম্বর দিন" : "Enter a valid Bangladeshi phone number");
+  const { packageId, orderId, theme } = v.data;
   if (!env.rfcpayEnabled) {
     return fail(bn ? "অনলাইন পেমেন্ট এখনো চালু করা হয়নি। সাপোর্টে যোগাযোগ করুন।" : "Online payment is not set up yet. Please contact support.");
   }
@@ -203,8 +201,7 @@ export async function startCreditCheckoutAction(input: unknown): Promise<ActionR
     payment = await createPayment({
       orderId: order.id,
       amount: order.amountBdt,
-      method,
-      senderNumber: phone.slice(3),
+      // Method and number are chosen by the customer on the RFC Pay checkout page.
       customerName: user.name.trim().slice(0, 100) || undefined,
       returnUrl: `${env.appUrl}/dashboard/topup/result`,
       theme,
@@ -217,10 +214,7 @@ export async function startCreditCheckoutAction(input: unknown): Promise<ActionR
       return fail(bn ? "পেমেন্ট সিস্টেমে সমস্যা হয়েছে। সাপোর্টে যোগাযোগ করুন।" : "The payment system has a problem. Please contact support.");
     }
     if (kind === "invalid") {
-      const message = bn ? "পেমেন্টের তথ্য ঠিক নয়। নম্বর ও মাধ্যম দেখে আবার চেষ্টা করুন।" : "The payment details were not accepted. Check the number and method, then try again.";
-      return error instanceof RfcpayError && error.fields.includes("senderNumber")
-        ? { ok: false, message, fieldErrors: { senderNumber: [bn ? "এই নম্বরটি গ্রহণ করা হয়নি" : "This number was not accepted"] } }
-        : fail(message);
+      return fail(bn ? "পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন বা সাপোর্টে যোগাযোগ করুন।" : "The payment could not be started. Please try again or contact support.");
     }
     return fail(
       bn
