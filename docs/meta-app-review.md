@@ -56,7 +56,7 @@ After the merchant logs in with Facebook Login for Business, Aialap lists the Fa
 Pages the merchant manages so they can choose which Page(s) to connect to their Aialap
 inbox. We read only the Page id, name and picture, and the Instagram professional account
 linked to the Page. Without this permission the merchant cannot pick a Page.
-Screencast: 0:20-0:50 (Connect Facebook → choose Page).
+Screencast: 0:23-1:10 (Steps 2-4: Continue with Facebook → Facebook Login → choose Page).
 ```
 
 ### pages_manage_metadata
@@ -65,7 +65,7 @@ When the merchant connects a Page, Aialap subscribes our app to the Page's webho
 (messages, messaging_postbacks, message_echoes and feed) so that new Messenger messages and
 new comments on the Page's posts are delivered to the merchant's Aialap inbox. When the
 merchant disconnects the Page we stop processing its events.
-Screencast: 0:50-1:00 (Page connected, status "Connected").
+Screencast: 1:10-1:34 (Step 5: Page and Instagram connected, "Test connection" confirms the webhook).
 ```
 
 ### pages_messaging
@@ -77,7 +77,8 @@ merchant types a reply in the Aialap inbox. All messages are responses to the cu
 (messaging_type RESPONSE) inside the 24-hour window; we do not send promotional or
 unsolicited messages. We also send a private reply to a customer who commented on the
 Page's post when the merchant enables it.
-Screencast: 1:00-2:00 (customer sends message → AI replies → merchant replies by hand).
+Screencast: 1:34-3:41 (Steps 6-10: customer messages the Page → AI replies → merchant replies by hand).
+Private reply to a commenter: 3:50-4:26 (Step 12).
 ```
 
 ### pages_read_engagement
@@ -85,7 +86,7 @@ Screencast: 1:00-2:00 (customer sends message → AI replies → merchant replie
 When a customer comments on one of the merchant's Page posts, Aialap reads that post's
 text and image so the AI understands which product the comment is asking about and can
 answer correctly. The merchant also sees the post next to the comment in the Aialap inbox.
-Screencast: 2:00-2:40 (comment on a post → shown with the post in Aialap → Comments).
+Screencast: 3:41-4:38 (Steps 11-13: comment on a Page post → reply → Aialap → Comments).
 ```
 
 ### pages_manage_engagement
@@ -93,7 +94,8 @@ Screencast: 2:00-2:40 (comment on a post → shown with the post in Aialap → C
 Aialap replies to comments on the merchant's Facebook Page posts (a public reply under the
 comment) and lets the merchant hide spam or abusive comments, from Aialap → Comments. The AI
 only replies to comments on the merchant's own Page.
-Screencast: 2:00-2:40 (AI replies to the comment publicly; merchant hides a comment).
+Screencast: 3:50-5:35 (Step 12: public reply under the comment; Step 14: merchant hides a comment;
+Step 15: an abusive comment is hidden automatically).
 ```
 
 ### business_management
@@ -102,7 +104,7 @@ Many of our merchants manage their Facebook Page through a Business portfolio. F
 Login for Business needs business_management so that Pages owned by the merchant's
 Business portfolio appear in the Page list during onboarding. We do not create, edit or
 manage any business assets, ad accounts or users.
-Screencast: 0:20-0:50 (Page list during Connect Facebook).
+Screencast: 0:42-1:10 (Steps 3-4: Page list during Connect Facebook).
 ```
 > এটা রিজেক্ট হলে আমাকে বলবেন। এই permission বাদ দিয়ে Page লিস্ট ঠিকমতো আসে কিনা পরীক্ষা করে দেখব।
 
@@ -112,7 +114,7 @@ When the merchant connects a Facebook Page, Aialap reads the Instagram professio
 linked to that Page (id, username, profile picture) to connect it as an Instagram channel,
 and reads the caption and image of the merchant's Instagram post when a customer comments
 on it, so the AI knows which product the customer is asking about.
-Screencast: 2:40-3:00 (Instagram account appears as connected channel).
+Screencast: 1:10-1:34 (Step 5: Instagram account connected) and 8:18-9:23 (Step 18).
 ```
 
 ### instagram_manage_messages
@@ -121,7 +123,7 @@ Customers send Instagram Direct messages to the merchant's Instagram professiona
 Aialap receives them through webhooks, shows them in the merchant's inbox, and replies with
 the AI or with the merchant's own reply, always as a response to the customer's message
 within the messaging window. We never send unsolicited messages.
-Screencast: 3:00-3:40 (customer DMs the Instagram account → AI replies).
+Screencast: 5:35-8:18 (Steps 16-17: customer DMs the Instagram account → AI replies → merchant replies).
 ```
 
 ### instagram_manage_comments
@@ -129,7 +131,7 @@ Screencast: 3:00-3:40 (customer DMs the Instagram account → AI replies).
 When a customer comments on the merchant's Instagram post, Aialap receives the comment,
 replies publicly under it with the AI (or the merchant replies), can send a private reply
 to the commenter, and lets the merchant hide abusive comments, all from Aialap → Comments.
-Screencast: 3:40-4:20 (comment on Instagram post → reply / hide).
+Screencast: 8:18-10:21 (Step 18: reply publicly and in DM; Step 19: abusive comment hidden).
 ```
 
 ### Business Asset User Profile Access (feature)
@@ -138,7 +140,7 @@ In the Aialap inbox the merchant sees the name and profile picture of the custom
 messaged their Page, so they know who they are talking to and can take orders (name,
 delivery address). We read only name and profile_pic for users who messaged the Page, and
 show them only to that Page's merchant.
-Screencast: 1:00-1:20 (customer name and picture shown in the inbox).
+Screencast: 2:26-2:38 (Step 8: customer name and picture shown in the Aialap Inbox).
 ```
 
 ### Data handling (যদি জিজ্ঞেস করে)
@@ -176,27 +178,20 @@ something to answer from.
 
 ---
 
-## ৫. ভিডিওর স্ক্রিপ্ট (প্রায় ৫ মিনিট)
+## ৫. ভিডিও
 
-রেকর্ড করবেন স্ক্রিন রেকর্ডার দিয়ে, 1080p-তে, কোনো এডিটিং ছাড়া একটানা। দুটো ব্রাউজার উইন্ডো পাশাপাশি রাখুন: বাঁয়ে Aialap, ডানে কাস্টমারের Facebook/Instagram (অন্য অ্যাকাউন্ট, বা ফোনের স্ক্রিন মিরর)।
+ভিডিও তৈরি: `F:\recordings\meta\aialap-app-review.mp4` (10:24, প্রতিটা ধাপে ইংরেজি ক্যাপশন)। প্রতিটা permission-এ এই একই ভিডিও আপলোড করবেন। উপরের "Screencast:" সময়গুলো এই ভিডিওর সাথে মেলানো।
 
-| সময় | কী দেখাবেন |
+| সময় | ধাপ |
 |---|---|
-| 0:00-0:20 | `https://aialap.com/login`-এ লগইন। ভাষা English। Dashboard দেখান। |
-| 0:20-0:50 | Channels → **Connect Facebook** → Facebook-এর login আর permission স্ক্রিন **পুরোটা ধীরে** দেখান → Page বাছাই। |
-| 0:50-1:00 | Page আর Instagram দুটোই "Connected" দেখাচ্ছে। |
-| 1:00-1:20 | কাস্টমার অ্যাকাউন্ট থেকে Page-এ Messenger মেসেজ: "Do you have this shirt in size L?" → Aialap Inbox-এ কাস্টমারের নাম আর ছবি সহ মেসেজ আসছে। |
-| 1:20-1:40 | AI-এর উত্তর Aialap-এ আর কাস্টমারের Messenger-এ, দুই জায়গায় দেখান। |
-| 1:40-2:00 | Merchant নিজে Inbox থেকে একটা উত্তর টাইপ করে পাঠাচ্ছে → কাস্টমারের Messenger-এ পৌঁছাচ্ছে। |
-| 2:00-2:40 | কাস্টমার Page-এর একটা পোস্টে কমেন্ট করল → Aialap-এর **Comments** পেজে পোস্ট সহ কমেন্ট → AI পাবলিক উত্তর দিল (Facebook-এ দেখান) → আরেকটা কমেন্ট Comments পেজ থেকে **Hide** করে দেখান। |
-| 2:40-3:00 | Instagram অ্যাকাউন্ট connected channel হিসেবে দেখান। |
-| 3:00-3:40 | কাস্টমার Instagram-এ DM করল → Aialap-এ এল → AI উত্তর দিল → Instagram-এ দেখান। |
-| 3:40-4:20 | Instagram পোস্টে কমেন্ট → AI উত্তর → একটা কমেন্ট Hide। |
-| 4:20-4:40 | Channels থেকে Page **Disconnect** করে দেখান (ডেটা নিয়ন্ত্রণ)। |
-
-ভিডিও বানানোর পর উপরের "Screencast:" লাইনের সময়গুলো আসল ভিডিওর সাথে মিলিয়ে নেবেন।
-
----
+| 0:04-0:23 | 1 · Log in |
+| 0:23-1:34 | 2-5 · Facebook Login → Page বাছাই → Messenger ও Instagram connected |
+| 1:34-3:41 | 6-10 · Messenger: AI উত্তর, ছবি, দাম, Inbox, merchant-এর নিজের উত্তর |
+| 3:41-4:49 | 11-14 · Facebook কমেন্ট: public reply, private reply, Hide |
+| 4:49-5:35 | 15 · Facebook-এ abusive কমেন্ট auto-hide |
+| 5:35-8:18 | 16-17 · Instagram DM |
+| 8:18-9:23 | 18 · Instagram কমেন্ট: public reply + DM |
+| 9:23-10:21 | 19 · Instagram-এ abusive কমেন্ট auto-hide |
 
 ## ৬. রিজেক্ট হলে
 - Meta কারণ লিখে দেয়। কারণটা আমাকে দেখালে লেখা বা ভিডিও ঠিক করে দেব।

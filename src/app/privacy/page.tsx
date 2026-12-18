@@ -37,8 +37,8 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
             tokens granted by you via Facebook Login.
           </li>
           <li>
-            <strong>Customer Messages &amp; Comments:</strong> Messages, post comments, sender names, and platform user IDs (PSID/IGSID) received via Meta
-            Webhooks so our AI or your team can reply.
+            <strong>Customer Messages &amp; Comments:</strong> Messages, post comments, sender names, profile pictures, and platform user IDs (PSID/IGSID)
+            received via Meta Webhooks so our AI or your team can reply.
           </li>
           <li>
             <strong>Order Details:</strong> Customer name, phone number, delivery address, and ordered items when an order is placed through chat.
@@ -77,6 +77,12 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
           only credit and payment records, which we need for accounting, and a record that the email address has already received the free welcome
           credits.
         </p>
+        <p>
+          <strong>If you messaged or commented on a business that uses {APP_NAME}:</strong> you can ask us to delete the messages, comments, name,
+          profile picture and order details we hold about you by emailing <Mail /> with your name and the Page or Instagram account you contacted. We
+          delete them within 30 days. If you remove {APP_NAME} in Facebook Settings → Apps and Websites, Facebook sends us a deletion request and we
+          delete the conversations stored under your account.
+        </p>
       </LegalSection>
       <LegalSection title="5. Contact">
         <p>
@@ -105,8 +111,8 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
             Login-এর মাধ্যমে আপনার দেওয়া পেজ অ্যাক্সেস টোকেন।
           </li>
           <li>
-            <strong>কাস্টমারের মেসেজ ও কমেন্ট:</strong> Meta Webhook-এর মাধ্যমে আসা মেসেজ, পোস্টের কমেন্ট, প্রেরকের নাম আর প্ল্যাটফর্ম ইউজার আইডি
-            (PSID/IGSID), যাতে আমাদের AI বা আপনার টিম উত্তর দিতে পারে।
+            <strong>কাস্টমারের মেসেজ ও কমেন্ট:</strong> Meta Webhook-এর মাধ্যমে আসা মেসেজ, পোস্টের কমেন্ট, প্রেরকের নাম, প্রোফাইল ছবি আর প্ল্যাটফর্ম
+            ইউজার আইডি (PSID/IGSID), যাতে আমাদের AI বা আপনার টিম উত্তর দিতে পারে।
           </li>
           <li>
             <strong>অর্ডারের তথ্য:</strong> চ্যাটে অর্ডার হলে কাস্টমারের নাম, ফোন নম্বর, ডেলিভারি ঠিকানা আর অর্ডার করা পণ্য।
@@ -143,6 +149,12 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
           ৩০ দিন পর আপনার ব্যবসার সব তথ্য (কাস্টমার, কথোপকথন, অর্ডার, বুকিং, প্রোডাক্ট, সার্ভিস ও সেটিংস) স্থায়ীভাবে মুছে ফেলা হয়। শুধু হিসাবের প্রয়োজনে ক্রেডিট ও
           পেমেন্টের রেকর্ড, আর এই ইমেইলে আগে ফ্রি ক্রেডিট দেওয়া হয়েছে কিনা সেই তথ্যটুকু রাখা হয়।
         </p>
+        <p>
+          <strong>আপনি যদি {APP_NAME} ব্যবহার করে এমন কোনো ব্যবসাকে মেসেজ বা কমেন্ট করে থাকেন:</strong> আপনার নাম আর যে পেজ বা Instagram অ্যাকাউন্টে
+          যোগাযোগ করেছিলেন তা লিখে <Mail /> ঠিকানায় ইমেইল করুন। আপনার মেসেজ, কমেন্ট, নাম, প্রোফাইল ছবি আর অর্ডারের তথ্য ৩০ দিনের মধ্যে মুছে ফেলা হবে।
+          Facebook Settings → Apps and Websites থেকে {APP_NAME} সরিয়ে দিলে Facebook আমাদের কাছে মুছে ফেলার অনুরোধ পাঠায়, আর আপনার অ্যাকাউন্টের
+          কথোপকথন মুছে ফেলা হয়।
+        </p>
       </LegalSection>
       <LegalSection title="৫. যোগাযোগ">
         <p>
@@ -162,8 +174,8 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
   return (
     <LegalShell
       initialLang={lang === "bn" ? "bn" : "en"}
-      en={{ title: "Privacy Policy", updated: "Last updated: December 9, 2026", back: `Back to ${APP_NAME}`, body: en }}
-      bn={{ title: "প্রাইভেসি পলিসি", updated: "সর্বশেষ আপডেট: ৯ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
+      en={{ title: "Privacy Policy", updated: "Last updated: December 18, 2026", back: `Back to ${APP_NAME}`, body: en }}
+      bn={{ title: "প্রাইভেসি পলিসি", updated: "সর্বশেষ আপডেট: ১৮ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
     />
   );
 }
