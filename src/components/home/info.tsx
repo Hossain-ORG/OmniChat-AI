@@ -197,7 +197,7 @@ export function Pricing({
               শুরু মাত্র
             </p>
             <p className="relative mt-2 font-bn-num text-5xl font-bold leading-none text-white sm:text-6xl">
-              {packages.length > 0 ? `৳${toBn(packages[0].amountBdt)}` : "৳৪৯"}{" "}
+              {packages.length > 0 ? `৳${toBn(Math.min(...packages.map((p) => p.amountBdt)))}` : "৳৩৯"}{" "}
               <span className="hm-grad text-3xl sm:text-4xl">থেকে</span>
             </p>
             <p className="relative mt-3 text-[15px] text-slate-400">
