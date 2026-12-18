@@ -104,7 +104,7 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
         <div
           role="radiogroup"
           aria-label={bn ? "প্যাকেজ" : "Package"}
-          className={cn("grid grid-cols-2 gap-2", packages.length > 2 ? "sm:grid-cols-3" : packages.length === 1 && "grid-cols-1")}
+          className="flex flex-wrap justify-center gap-2"
         >
           {packages.map((pkg) => {
             const selected = pkg.id === selectedId;
@@ -120,6 +120,12 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
                 }}
                 disabled={loading}
                 className={cn(
+                  // Flex, not grid, so a part-filled last row sits in the middle.
+                  packages.length === 1
+                    ? "w-full"
+                    : packages.length === 2
+                      ? "w-[calc(50%-0.25rem)]"
+                      : "w-[calc(50%-0.25rem)] sm:w-[calc((100%-1rem)/3)]",
                   "relative flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
                   selected
                     ? "border-pink-500/50 bg-pink-500/10 ring-1 ring-pink-500/30"
