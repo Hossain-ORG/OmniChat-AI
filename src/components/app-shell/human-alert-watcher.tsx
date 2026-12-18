@@ -27,6 +27,7 @@ import { NotificationMenuList, type BellItem } from "@/components/shared/notific
 import type { NotificationType } from "@/lib/notification-prefs";
 import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications } from "@/lib/notification-mute-client";
 import { playNotificationChime } from "@/lib/notification-sound";
+import { emitLiveEvent, setLiveEventsConnected } from "@/lib/live-events";
 
 interface HumanAlert {
   kind?: "human" | "topup";
@@ -308,6 +309,7 @@ export function HumanAlertWatcher({
 
   useEffect(() => {
     realtimeLiveRef.current = realtimeLive;
+    setLiveEventsConnected(realtimeLive === true);
   }, [realtimeLive]);
 
   // Polling mode (no live socket): a toast for a new bell row, already filtered to this member's modules.
@@ -642,6 +644,9 @@ export function HumanAlertWatcher({
         router.refresh();
       },
       "comment-unreplied": syncCounts,
+      // Open inbox / comments pages re-render on these (LiveRefresh).
+      "inbox-changed": (payload: { conversationId?: string }) => emitLiveEvent("inbox-changed", payload),
+      "comments-changed": () => emitLiveEvent("comments-changed", {}),
       // The support chat widget shows the reply itself; the bell just refreshes.
       "support-reply": syncCounts,
       "credits-low": (payload: { balance: number; exhausted: boolean }) => {

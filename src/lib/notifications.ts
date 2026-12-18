@@ -1,4 +1,3 @@
-import Pusher from "pusher";
 import * as webpush from "web-push";
 import type { Prisma } from "@prisma/client";
 import { env } from "@/lib/env";
@@ -7,22 +6,9 @@ import { ADMIN_ALERTS_CHANNEL, ANNOUNCEMENTS_CHANNEL, workspaceChannel } from "@
 import { isNotificationMuted, type NotificationType } from "@/lib/notification-prefs";
 import { canReceiveNotification, hasModule, type ModuleKey } from "@/lib/permissions";
 import { recordNotification } from "@/lib/notification-store";
+import { getPusher, triggerPusher } from "@/lib/pusher-server";
 
-let pusherClient: Pusher | null = null;
-/** Server-side Pusher client, or null when Pusher is not configured. */
-export function getPusher(): Pusher | null {
-  if (!env.pusherEnabled) return null;
-  if (!pusherClient) {
-    pusherClient = new Pusher({
-      appId: env.pusherAppId!,
-      key: env.pusherKey!,
-      secret: env.pusherSecret!,
-      cluster: env.pusherCluster!,
-      useTLS: true,
-    });
-  }
-  return pusherClient;
-}
+export { getPusher };
 
 let vapidConfigured = false;
 function ensureWebPush(): boolean {
@@ -32,16 +18,6 @@ function ensureWebPush(): boolean {
     vapidConfigured = true;
   }
   return true;
-}
-
-async function triggerPusher(channel: string, event: string, data: Record<string, unknown>): Promise<void> {
-  const pusher = getPusher();
-  if (!pusher) return;
-  try {
-    await pusher.trigger(channel, event, data);
-  } catch (err) {
-    console.error(`[notifications] Pusher ${event} trigger failed:`, err);
-  }
 }
 
 interface WebPushPayload {

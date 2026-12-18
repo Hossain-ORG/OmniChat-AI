@@ -15,6 +15,7 @@ import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ChannelBadge } from "@/components/shared/status-badges";
 import { UrlFilters } from "@/components/shared/url-filters";
+import { LiveRefresh } from "@/components/shared/live-refresh";
 import { Pagination } from "@/components/shared/pagination";
 import { CommentViewButton } from "@/components/merchant/comment-view-button";
 import { hiddenReasonLabel } from "@/lib/comment-moderation";
@@ -107,6 +108,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="animate-fade-up space-y-5">
+      <LiveRefresh events={["comments-changed"]} fallbackMs={15_000} />
       <PageHeader
         eyebrow={bn ? "সোশ্যাল" : "Social"}
         title={bn ? "কমেন্ট" : "Comments"}

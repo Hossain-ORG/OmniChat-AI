@@ -25,12 +25,39 @@ const QUESTION_HINTS =
   /\?|price|dam|daam|koto|kot|details?|info|inbox|ib|order|available|stock|size|color|colour|delivery|cod|kivabe|kibhabe|kothay|ase|ache|chai|lagbe|দাম|কত|বিস্তারিত|ইনবক্স|অর্ডার|আছে|লাগবে|চাই|সাইজ|কালার|ডেলিভারি|কিভাবে|কোথায়/i;
 
 /**
+ * Calling the page / product fake, fraud or a scam, in English, Banglish or Bangla. Matched as whole
+ * words (a letter or vowel sign on either side breaks the match), so "fakeer" or "চোরাই" don't count.
+ */
+const FRAUD_WORDS = [
+  "fake", "faker", "faek", "fraud", "froud", "frod", "frauder", "scam", "scammer", "scammers", "cheat", "cheater",
+  "cheaters", "chiter", "citer", "chitar", "batpar", "batpaar", "batper", "baatpar", "bitpar", "protarok", "protarak",
+  "prtarok", "protaron", "protarona", "bhua", "bhuya", "bhuwa", "bhuyaa", "vua", "vuya", "vuwa", "vhua", "vuaa",
+  "dhokabaj", "dhokabaz", "dhoka", "chor", "chorer", "batparer",
+  "ফেক", "ফ্রড", "স্ক্যাম", "স্ক্যামার", "চিটার", "বাটপার", "বাটপার", "বাটপারি", "বাটপারি", "প্রতারক", "প্রতারণা",
+  "প্রতারনা", "ভুয়া", "ভুয়া", "ভূয়া", "ভূয়া", "ভুয়া", "ধোঁকা", "ধোকা", "ধোকাবাজ", "ধোঁকাবাজ", "চোর",
+];
+const FRAUD_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{M}\\p{N}])(?:${FRAUD_WORDS.map((w) => w.normalize("NFC")).join("|")})(?![\\p{L}\\p{M}\\p{N}])`,
+  "iu",
+);
+/** "Is it original or fake?" is a buyer's question, not an accusation: the AI decides those. */
+const AUTHENTICITY_QUESTION = /original|orginal|orignal|asol|ashol|genuine|authentic|আসল|অরিজিনাল|অরজিনাল|জেনুইন/i;
+
+/** True when the comment calls the page or product fake / fraud (and is not asking "original or fake?"). */
+export function isFraudClaim(text: string): boolean {
+  const t = text.normalize("NFC");
+  return FRAUD_PATTERN.test(t) && !AUTHENTICITY_QUESTION.test(t);
+}
+
+/**
  * Cheap local classification that needs no AI call. Returns null when it cannot tell, and then the
- * caller asks the AI. Only says CASUAL for comments made purely of emojis or a few praise words.
+ * caller asks the AI. Says ABUSIVE for fake / fraud claims, and CASUAL only for comments made purely
+ * of emojis or a few praise words.
  */
 export function quickCommentCategory(text: string): CommentCategory | null {
   const t = text.trim();
   if (!t) return "CASUAL";
+  if (isFraudClaim(t)) return "ABUSIVE";
   if (QUESTION_HINTS.test(t)) return null;
   // Only emojis, punctuation and spaces.
   if (!/[\p{L}\p{N}]/u.test(t)) return "CASUAL";

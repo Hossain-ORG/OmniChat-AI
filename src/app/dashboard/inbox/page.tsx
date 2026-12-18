@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ArrowLeft, MapPin, MessagesSquare, Phone } from "lucide-react";
 import type { ChannelType, Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/auth";
-import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -11,7 +10,7 @@ import { cn, formatDateTime, formatMoney, formatNumber, formatOrderCode, initial
 import { merchantInboxFilterSchema } from "@/lib/validations/admin";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
-import { AutoRefresh } from "@/components/shared/auto-refresh";
+import { LiveRefresh } from "@/components/shared/live-refresh";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { CHANNEL_LABEL, ChannelBadge, OrderStatusBadge } from "@/components/shared/status-badges";
 import { ReplyBox } from "@/components/merchant/reply-box";
@@ -250,7 +249,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="animate-fade-up space-y-5">
-      {!env.pusherEnabled && <AutoRefresh intervalMs={5000} />}
+      <LiveRefresh events={["inbox-changed"]} fallbackMs={5000} />
       {/* On phones an open chat gets the whole screen: the header and filters come back with the back button. */}
       <div className={cn("space-y-5", hasExplicitChat && "max-lg:hidden")}>
       <PageHeader

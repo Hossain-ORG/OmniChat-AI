@@ -2547,7 +2547,8 @@ export async function classifyComment(params: { comment: string; postCaption?: s
           "- CASUAL: only praise or a reaction with nothing to answer (nice, wow, sundor, darun, MashaAllah, emojis, 'first').",
           "- ABUSIVE: insults, slurs, vulgar or sexual words, threats, or calling the page/shop fake, fraud, scam, cheater or liar (e.g. 'vua page', 'batpar', 'fraud', 'protarok', 'চিটার', 'ভুয়া', 'বাটপার').",
           "- SPAM: ads or links from other sellers or pages, money-making or betting schemes, crypto, 'follow back', or a comment that only tags other people.",
-          "A real customer complaining about a late or wrong order is NORMAL, not ABUSIVE, unless it uses insults.",
+          "Saying the product or page is fake / bhua / vua (e.g. 'fake product', 'ভুয়া প্রোডাক্ট', 'sob fake') is ABUSIVE. Only a real question like 'eta ki original naki fake?' is NORMAL.",
+          "A real customer complaining about a late or wrong order is NORMAL, not ABUSIVE, unless it uses insults or calls the shop fake / fraud.",
         ].join("\n"),
       },
       {

@@ -21,3 +21,32 @@ test("only abusive and spam comments are auto-hidden", () => {
   assert.equal(shouldAutoHide("NORMAL"), false);
   assert.equal(shouldAutoHide(null), false);
 });
+
+test("calling the page or product fake / fraud is abusive without an AI call", () => {
+  for (const c of [
+    "fake product",
+    "Fake",
+    "FAKE PRODUCT 😡",
+    "fake, bhua",
+    "bhua page",
+    "vua product dey",
+    "sob fake",
+    "fraud page",
+    "batpar",
+    "scam!!",
+    "ভুয়া প্রোডাক্ট",
+    "ভুয়া",
+    "এরা বাটপার",
+    "প্রতারক পেজ",
+    "ফেক প্রোডাক্ট দাম কত",
+    "fake product koto dam?",
+  ]) {
+    assert.equal(quickCommentCategory(c), "ABUSIVE", c);
+  }
+});
+
+test("asking original or fake, and words that only contain a fraud word, are not auto-abusive", () => {
+  for (const c of ["eta ki original naki fake?", "asol na fake?", "আসল নাকি ভুয়া?", "fakeer", "chorki", "amar order duplicate hoye geche"]) {
+    assert.notEqual(quickCommentCategory(c), "ABUSIVE", c);
+  }
+});
