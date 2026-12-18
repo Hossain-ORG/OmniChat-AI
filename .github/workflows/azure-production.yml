@@ -1,0 +1,66 @@
+# Production: Azure App Service (Linux, Node 22). Staging stays on Vercel.
+#
+# Setup (GitHub → Settings → Secrets and variables → Actions):
+#   variable AZURE_WEBAPP_NAME        the App Service name; until it is set this workflow does nothing
+#   secret   AZURE_PUBLISH_PROFILE    App Service → Download publish profile (the whole XML)
+#   secret   PROD_DATABASE_URL        Neon production, pooled (…-pooler…)
+#   secret   PROD_DIRECT_URL          Neon production, direct (same host without "-pooler"), for migrations
+#   secret   PROD_AUTH_SECRET         same AUTH_SECRET as the App Service setting
+# Every other setting (API keys, NEXT_PUBLIC_*) lives in the App Service "Environment variables":
+# the app reads them at run time. App Service startup command: node server.js
+
+name: Deploy production (Azure)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: azure-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+      AUTH_SECRET: ${{ secrets.PROD_AUTH_SECRET }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck and test
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build
+        run: npm run build
+
+      # After a successful build, before the new code goes live: the new code may need the new tables.
+      # Migrations only add; the old code keeps working on the new schema for the minute of the deploy.
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Package standalone server
+        run: |
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+          cd .next/standalone && zip -qr ../../release.zip .
+
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_PUBLISH_PROFILE }}
+          package: release.zip

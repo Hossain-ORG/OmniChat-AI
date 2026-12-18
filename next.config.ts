@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Production runs on Azure App Service as `node server.js` (.github/workflows/azure-production.yml).
+  output: "standalone",
   // Dev-only "N" badge goes bottom-right so it does not cover the landing page's back-to-top button.
   devIndicators: { position: "bottom-right" },
   // Allows a verification build (NEXT_DIST_DIR=.next-verify) without touching a running `next dev`.
