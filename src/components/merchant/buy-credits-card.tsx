@@ -100,7 +100,7 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className={cn("grid gap-3", packages.length > 1 && "sm:grid-cols-2")}>
+        <div className={cn("grid grid-cols-2 gap-2", packages.length > 2 ? "sm:grid-cols-3" : packages.length === 1 && "grid-cols-1")}>
           {packages.map((pkg) => {
             const loading = pendingId === pkg.id;
             const failed = error?.packageId === pkg.id && !loading;
@@ -112,32 +112,32 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
                 disabled={Boolean(pendingId)}
                 aria-busy={loading}
                 className={cn(
-                  "group flex flex-col gap-3 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
+                  "group flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
                   loading
                     ? "border-pink-500/40 bg-pink-500/10"
                     : "border-white/[0.08] bg-white/[0.02] hover:border-pink-500/30 hover:bg-pink-500/[0.06]",
                   pendingId && !loading && "opacity-50",
                 )}
               >
-                <span className="text-sm font-medium text-slate-300">{pkg.name}</span>
-                <span>
-                  <span className="block text-2xl font-semibold text-white">{n(pkg.credits)}</span>
-                  <span className="text-xs text-muted-foreground">{bn ? "ক্রেডিট" : "credits"}</span>
+                <span className="truncate text-xs font-medium text-slate-400">{pkg.name}</span>
+                <span className="flex items-baseline gap-1">
+                  <span className="text-lg font-semibold leading-none text-white">{n(pkg.credits)}</span>
+                  <span className="text-[11px] text-muted-foreground">{bn ? "ক্রেডিট" : "credits"}</span>
                 </span>
-                <span className="mt-auto flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
-                  <span className="text-base font-semibold text-pink-300">{money(pkg.amountBdt)}</span>
-                  <span className="flex items-center gap-1 text-xs font-medium text-slate-300 group-hover:text-white">
+                <span className="mt-auto flex items-center justify-between gap-1 border-t border-white/[0.06] pt-1.5">
+                  <span className="text-sm font-semibold text-pink-300">{money(pkg.amountBdt)}</span>
+                  <span className="flex items-center gap-0.5 text-[11px] font-medium text-slate-300 group-hover:text-white">
                     {loading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : failed ? (
                       <>
-                        <RotateCcw className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3 w-3" />
                         {bn ? "আবার চেষ্টা" : "Try again"}
                       </>
                     ) : (
                       <>
                         {bn ? "কিনুন" : "Buy"}
-                        <ChevronRight className="h-4 w-4" />
+                        <ChevronRight className="h-3.5 w-3.5" />
                       </>
                     )}
                   </span>
