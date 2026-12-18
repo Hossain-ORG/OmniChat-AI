@@ -52,6 +52,11 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
           <li>To authenticate your workspace and keep your account secure.</li>
         </LegalList>
         <p>We do not sell, rent, or trade merchant or customer data to third parties.</p>
+        <p>
+          To write a reply, the text of the incoming message or comment and the merchant&apos;s own business information (products, prices, FAQs) are
+          sent to our AI provider (Google Gemini or OpenAI), which processes it to generate that reply.
+          Files and images are stored with our media host (Cloudinary).
+        </p>
       </LegalSection>
       <LegalSection title="4. Data Retention & Deletion">
         <p>
@@ -115,6 +120,10 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
           <li>আপনার ওয়ার্কস্পেস যাচাই করতে আর অ্যাকাউন্ট নিরাপদ রাখতে।</li>
         </LegalList>
         <p>আমরা মার্চেন্ট বা কাস্টমারের কোনো তথ্য তৃতীয় পক্ষের কাছে বিক্রি, ভাড়া বা বিনিময় করি না।</p>
+        <p>
+          উত্তর লেখার জন্য আসা মেসেজ বা কমেন্টের লেখা আর মার্চেন্টের নিজের ব্যবসার তথ্য (প্রোডাক্ট, দাম, FAQ) আমাদের AI প্রোভাইডারের (Google Gemini বা
+          OpenAI) কাছে পাঠানো হয়, যারা এটা দিয়ে উত্তর তৈরি করে। ফাইল আর ছবি আমাদের মিডিয়া হোস্টে (Cloudinary) রাখা হয়।
+        </p>
       </LegalSection>
       <LegalSection title="৪. তথ্য সংরক্ষণ ও মুছে ফেলা">
         <p>
