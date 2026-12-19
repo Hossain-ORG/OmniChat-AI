@@ -103,11 +103,11 @@ export async function createSession(userId: string): Promise<void> {
     ...cookieBase,
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
-  const before = await prisma.user.findUnique({ where: { id: userId }, select: { lastLoginAt: true, uiLanguage: true } });
-  // First sign-in: keep the language they signed up in. Later: their saved language follows them to any device.
+  const before = await prisma.user.findUnique({ where: { id: userId }, select: { uiLanguage: true } });
+  // The language picked last wins: one chosen on this browser (landing page, any switch) is kept and saved
+  // to the account. A browser that never picked one gets the account's language, else Bangla (the default).
   const cookieLang = store.get(LANG_COOKIE)?.value;
-  const firstLogin = !before?.lastLoginAt;
-  const uiLanguage = firstLogin && isLang(cookieLang) ? cookieLang : isLang(before?.uiLanguage) ? before.uiLanguage : DEFAULT_LANG;
+  const uiLanguage = isLang(cookieLang) ? cookieLang : isLang(before?.uiLanguage) ? before.uiLanguage : DEFAULT_LANG;
   await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date(), uiLanguage } });
   store.set(LANG_COOKIE, uiLanguage, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 }
