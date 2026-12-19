@@ -48,6 +48,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={lang} className={fontVariables} translate="no" suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
+        {/* Meta Business domain verification for aialap.com (Business settings → Brand safety → Domains). */}
+        <meta name="facebook-domain-verification" content="0k05ufsyf4dah3drl39dbygci066xr" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-screen">
