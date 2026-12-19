@@ -16,6 +16,7 @@ import {
   KeyRound,
   LockKeyhole,
   Mail,
+  MapPin,
   MessageSquareText,
   Mic,
   Phone,
@@ -638,40 +639,40 @@ export function HomeFooter({
   const tg = contact?.telegramHandle?.replace(/^@/, "");
   const channels = [
     contact?.supportPhone && {
-      icon: <Phone className="h-[18px] w-[18px]" />,
+      icon: <Phone className="h-4 w-4" />,
       label: `ফোন: ${contact.supportPhone}`,
       href: `tel:${contact.supportPhone}`,
       tone: "text-sky-300 hover:bg-sky-500 hover:text-white",
     },
     contact?.whatsappNumber && {
-      icon: <WhatsappIcon className="h-[18px] w-[18px]" />,
+      icon: <WhatsappIcon className="h-4 w-4" />,
       label: `WhatsApp: ${contact.whatsappNumber}`,
       href: waLink(contact.whatsappNumber),
       external: true,
       tone: "text-emerald-300 hover:bg-[#25D366] hover:text-white",
     },
     tg && {
-      icon: <Send className="h-[18px] w-[18px]" />,
+      icon: <Send className="h-4 w-4" />,
       label: `Telegram: @${tg}`,
       href: `https://t.me/${tg}`,
       external: true,
       tone: "text-sky-300 hover:bg-[#229ED9] hover:text-white",
     },
     contact?.supportEmail && {
-      icon: <Mail className="h-[18px] w-[18px]" />,
+      icon: <Mail className="h-4 w-4" />,
       label: `ইমেইল: ${contact.supportEmail}`,
       href: `mailto:${contact.supportEmail}`,
       tone: "text-violet-300 hover:bg-violet-500 hover:text-white",
     },
     contact?.facebookUrl && {
-      icon: <FacebookIcon className="h-[18px] w-[18px]" />,
+      icon: <FacebookIcon className="h-4 w-4" />,
       label: "Facebook",
       href: contact.facebookUrl,
       external: true,
       tone: "text-slate-200 hover:bg-[#1877F2] hover:text-white",
     },
     contact?.youtubeUrl && {
-      icon: <YoutubeIcon className="h-[18px] w-[18px]" />,
+      icon: <YoutubeIcon className="h-4 w-4" />,
       label: "YouTube",
       href: contact.youtubeUrl,
       external: true,
@@ -686,6 +687,15 @@ export function HomeFooter({
   }[];
 
   const legalPhone = contact?.supportPhone?.trim() || contact?.whatsappNumber?.trim() || null;
+  const legalEmail = contact?.supportEmail?.trim() || "support@aialap.com";
+  const legalRows: { icon: ReactNode; text: string; href?: string; strong?: boolean }[] = [
+    { icon: <UserRound className="h-4 w-4" />, text: `Operated by ${LEGAL_OPERATOR.name}`, strong: true },
+    { icon: <MapPin className="h-4 w-4" />, text: LEGAL_OPERATOR.address },
+    ...(legalPhone
+      ? [{ icon: <Phone className="h-4 w-4" />, text: legalPhone, href: `tel:${legalPhone.replace(/[^\d+]/g, "")}` }]
+      : []),
+    { icon: <Mail className="h-4 w-4" />, text: legalEmail, href: `mailto:${legalEmail}` },
+  ];
 
   // Logged-in visitors get their dashboard/account instead of sign-up/login links.
   const cols = FOOTER_COLS.map((col) =>
@@ -721,30 +731,29 @@ export function HomeFooter({
             Messenger, Instagram আর পোস্টের কমেন্টে উত্তর দেয়, অর্ডার নেয়।
             বাংলাদেশের অনলাইন ব্যবসার জন্য তৈরি AI সেলস এজেন্ট।
           </p>
-          {channels.length > 0 ? (
-            <div className="mt-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white">
-                যোগাযোগ করুন
-              </p>
-              <ul className="mt-3.5 flex flex-wrap items-center gap-2.5">
-                {channels.map((c) => (
-                  <li key={c.href}>
-                    <a
-                      href={c.href}
-                      {...(c.external
-                        ? { target: "_blank", rel: "noopener noreferrer" }
-                        : {})}
-                      aria-label={c.label}
-                      title={c.label}
-                      className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] transition-all duration-200 hover:-translate-y-0.5 hover:border-transparent hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.tone}`}
-                    >
-                      {c.icon}
+          {/* Who runs Aialap, in plain text: Meta Business Verification checks the site for this. */}
+          <div className="mt-6">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white">
+              ব্যবসার তথ্য
+            </p>
+            <ul lang="en" className="mt-3.5 space-y-2 text-sm leading-6 text-slate-400">
+              {legalRows.map((r) => (
+                <li key={r.text} className="flex items-start gap-2.5">
+                  {/* h-6 = one line of text, so the icon centres on the first line even when the address wraps. */}
+                  <span className="flex h-6 w-4 shrink-0 items-center justify-center text-slate-500">
+                    {r.icon}
+                  </span>
+                  {r.href ? (
+                    <a href={r.href} className="transition-colors hover:text-white">
+                      {r.text}
                     </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+                  ) : (
+                    <span className={r.strong ? "text-slate-200" : undefined}>{r.text}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
@@ -779,28 +788,27 @@ export function HomeFooter({
         </div>
       </div>
 
-      {/* Who runs Aialap, in plain text: Meta Business Verification checks the site for this. */}
-      <div className="container relative border-t border-white/[0.06] py-5 text-xs leading-relaxed text-slate-500">
-        <p>
-          Aialap একটি অনলাইন সার্ভিস, পরিচালনা করেন{" "}
-          <span className="text-slate-300">{LEGAL_OPERATOR.name}</span>
-        </p>
-        <p lang="en">
-          Operated by {LEGAL_OPERATOR.name} · {LEGAL_OPERATOR.address}
-          {legalPhone ? <> · Phone: {legalPhone}</> : null}
-          {contact?.supportEmail ? <> · Email: {contact.supportEmail}</> : <> · Email: support@aialap.com</>}
-        </p>
-      </div>
-
       <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] pb-24 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:py-6">
         <p>© {toBn(new Date().getFullYear())} Aialap · সর্বস্বত্ব সংরক্ষিত</p>
-        <p className="inline-flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-          </span>
-          বাংলাদেশে তৈরি, ২৪/৭ আপনার ইনবক্সে
-        </p>
+        {channels.length > 0 ? (
+          <ul aria-label="যোগাযোগ" className="flex flex-wrap items-center gap-2">
+            {channels.map((c) => (
+              <li key={c.href}>
+                <a
+                  href={c.href}
+                  {...(c.external
+                    ? { target: "_blank", rel: "noopener noreferrer" }
+                    : {})}
+                  aria-label={c.label}
+                  title={c.label}
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] transition-all duration-200 hover:-translate-y-0.5 hover:border-transparent hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${c.tone}`}
+                >
+                  {c.icon}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     </footer>
   );
