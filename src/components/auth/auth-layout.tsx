@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
-import { LangSwitch } from "@/components/shared/lang-switch";
 import { pick, type Lang } from "@/lib/i18n";
 
 const points = (lang: Lang) =>
@@ -72,11 +71,8 @@ export function AuthLayout({
 
       <section className="app-backdrop flex items-center justify-center bg-background px-4 py-10 sm:px-8">
         <div className="w-full max-w-md animate-fade-up">
-          <div className="mb-10 flex items-center justify-between gap-4 lg:mb-8 lg:justify-end">
-            <span className="lg:hidden">
-              <Logo full />
-            </span>
-            <LangSwitch lang={lang} />
+          <div className="mb-10 lg:hidden">
+            <Logo full />
           </div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-white">{title}</h1>
           <div className="mt-2 text-[15px] text-muted-foreground">{subtitle}</div>
