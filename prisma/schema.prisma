@@ -152,6 +152,8 @@ model User {
   lastActiveAt        DateTime?
   /// Most workspaces (own + teams) this account may be in; null = MAX_WORKSPACES_PER_USER. Set by a platform admin.
   maxWorkspaces       Int?
+  /// Dashboard language ("bn" | "en"); also the language of their emails and push notifications
+  uiLanguage          String     @default("bn")
   createdAt    DateTime     @default(now())
 
   passwordResetTokens PasswordResetToken[]
@@ -209,6 +211,17 @@ model Workspace {
   aiInstructions             String?
   currency                   String       @default("BDT")
   aiEnabled                  Boolean      @default(true)
+  /// Business hours: the AI answers chats and comments only between aiHoursStart and aiHoursEnd (Bangladesh time)
+  aiHoursEnabled             Boolean      @default(false)
+  /// Minutes after midnight; end < start means the window runs past midnight
+  aiHoursStart               Int          @default(540)
+  aiHoursEnd                 Int          @default(1320)
+  /// Sent once (free) to a customer who writes outside business hours. Null → no message, the chat waits for the team.
+  offHoursMessage            String?
+  /// Most credits the AI may spend per day (Bangladesh time). Null = no limit.
+  dailyCreditLimit           Int?
+  /// Warn the owner when the balance drops below this
+  lowCreditThreshold         Int          @default(30)
 
   // Facebook / Instagram comment automation
   /// Reply publicly under the comment, addressing the commenter by name
@@ -353,6 +366,9 @@ model Membership {
   invitedById String?
   /// Notification types this member silenced (sound + system push). Moved here from Workspace.
   mutedNotifications String[] @default([])
+  /// Quiet hours (minutes after midnight, Bangladesh time): no sound and silent system notifications. Null = off.
+  quietHoursStart Int?
+  quietHoursEnd   Int?
   /// Last time this member opened the dashboard (updated at most every few minutes)
   lastActiveAt DateTime?
   createdAt   DateTime       @default(now())
@@ -675,6 +691,8 @@ model PlatformBillingSetting {
 model CreditPackage {
   id        String   @id @default(cuid())
   name      String
+  /// English name for the English site; null → name
+  nameEn    String?
   amountBdt Int
   credits   Int
   isActive  Boolean  @default(true)

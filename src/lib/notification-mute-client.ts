@@ -1,6 +1,7 @@
 "use client";
 
 import { isNotificationMuted, type NotificationType } from "@/lib/notification-prefs";
+import { inTimeWindow } from "@/lib/schedule";
 import type { ModuleKey } from "@/lib/permissions";
 
 /**
@@ -21,8 +22,20 @@ export function setAllowedModules(next: string[] | undefined): void {
   if (next) modules = next;
 }
 
+/** The member's quiet hours (minutes after midnight, Bangladesh time); null = off. */
+let quietHours: { start: number; end: number } | null = null;
+
+export function setQuietHours(next: { start: number; end: number } | null | undefined): void {
+  if (next !== undefined) quietHours = next;
+}
+
+/** Inside the member's quiet hours: no sound and no system notification for anything. */
+export function inQuietHours(): boolean {
+  return quietHours !== null && inTimeWindow(quietHours.start, quietHours.end);
+}
+
 export function isMutedOnClient(type: NotificationType): boolean {
-  return isNotificationMuted(muted, type);
+  return inQuietHours() || isNotificationMuted(muted, type);
 }
 
 let role: string | null = null;

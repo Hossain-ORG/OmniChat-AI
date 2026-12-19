@@ -7,4 +7,6 @@ export const LEGAL_OPERATOR = {
   name: "Md. Hossain Rabbi",
   address: "Sardar Para, Shalgaria, Pabna Sadar, Pabna 6600, Bangladesh",
   addressBn: "সরদার পাড়া, শালগাড়িয়া, পাবনা সদর, পাবনা ৬৬০০, বাংলাদেশ",
+  /** The business's own address (forwards to the owner), used on the legal pages and footer. */
+  email: "support@aialap.com",
 } as const;

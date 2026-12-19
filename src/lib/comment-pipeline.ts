@@ -4,7 +4,8 @@ import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { classifyComment, evaluateCreatorCommentIntent, generateCommentReplies } from "@/lib/ai-engine";
 import { quickCommentCategory, shouldAutoHide, type CommentCategory } from "@/lib/comment-moderation";
 import { enqueueCommentTask } from "@/lib/comment-queue";
-import { commitCredit, recordModerationCheck, refundCredit, reserveCredit } from "@/lib/credits";
+import { commitCredit, dailyLimitReached, recordModerationCheck, refundCredit, reserveCredit } from "@/lib/credits";
+import { inTimeWindow } from "@/lib/schedule";
 import { sendCommentHiddenNotification, sendWorkspaceCommentNotification } from "@/lib/notifications";
 import {
   fetchMetaPostContext,
@@ -156,6 +157,10 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
     }
 
     if (!workspace.aiEnabled) return void (await finish("SKIPPED", { note: "AI auto-reply is off" }));
+    // Business hours: the comment waits for the team (abusive/spam ones were already hidden above).
+    if (workspace.aiHoursEnabled && !inTimeWindow(workspace.aiHoursStart, workspace.aiHoursEnd)) {
+      return void (await finish("SKIPPED", { note: "Outside business hours" }));
+    }
 
     if (workspace.businessType === "CONTENT_CREATOR" && comment.postId) {
       const resource = await prisma.creatorPostResource.findFirst({
@@ -192,7 +197,10 @@ export async function handleMetaComment(channel: Channel, comment: NormalizedMet
 
     if (aiWritesPublic || workspace.commentInboxMessage) {
       bucket = await reserveCredit(workspace.id);
-      if (!bucket) return void (await finish("SKIPPED", { note: "Message credits are exhausted" }));
+      if (!bucket) {
+        const note = (await dailyLimitReached(workspace.id)) ? "Today's credit limit is used up" : "Message credits are exhausted";
+        return void (await finish("SKIPPED", { note }));
+      }
       try {
         const postContext = comment.postId
           ? await fetchMetaPostContext({ channelType: comment.channelType, accessToken, postId: comment.postId })

@@ -29,6 +29,7 @@ export default async function SettingsPage() {
       {/* Notification mutes are per member, so the form shows this member's own choices. */}
       <SettingsForm
         workspace={{ ...workspace, mutedNotifications: membership.mutedNotifications }}
+        quietHours={membership}
         lang={lang}
         canChangeBusinessType={role === "OWNER"}
         readOnly={!canEditModule(access, "settings")}

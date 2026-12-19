@@ -28,7 +28,7 @@ import { randomBytes } from "node:crypto";
 import { findValidResetToken, hashResetToken } from "@/lib/password-reset";
 import { findValidVerifyToken, sendVerificationEmail } from "@/lib/email-verification";
 import { env } from "@/lib/env";
-import { passwordResetEmail, sendEmail } from "@/lib/email";
+import { emailLang, passwordResetEmail, sendEmail } from "@/lib/email";
 import { joinPendingInviteForEmail } from "@/lib/team-join";
 import {
   forgotPasswordSchema,
@@ -161,10 +161,11 @@ export async function registerAction(input: unknown): Promise<ActionResult<{ red
   let user: { id: string; name: string; email: string };
   try {
     const passwordHash = await hashPassword(password);
+    const uiLanguage = await getLang();
     user = await prisma.$transaction(async (tx) => {
       // Invite sign-ups get no workspace of their own. They join the team only after confirming
       // the email (confirmEmailAction), so a leaked link can't add someone who doesn't own the inbox.
-      const created = await tx.user.create({ data: { name, email, passwordHash, emailVerified: false } });
+      const created = await tx.user.create({ data: { name, email, passwordHash, emailVerified: false, uiLanguage } });
       if (!fromInvite) await provisionWorkspace(tx, { userId: created.id, email: created.email, businessName: businessName || name });
       return { id: created.id, name: created.name, email: created.email };
     }, TEAM_TX_OPTIONS);
@@ -246,7 +247,7 @@ export async function requestPasswordResetAction(input: unknown): Promise<Action
 
   const done: ActionResult = { ok: true, message: "ইমেইল পাঠানো হয়েছে। ইনবক্স আর Spam ফোল্ডার চেক করুন।" };
 
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true } });
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, uiLanguage: true } });
   if (!user) return done;
 
   const token = randomBytes(32).toString("hex");
@@ -262,7 +263,7 @@ export async function requestPasswordResetAction(input: unknown): Promise<Action
   const link = `${env.appUrl}/reset-password?token=${token}`;
   const sent = await sendEmail({
     to: user.email,
-    ...passwordResetEmail({ name: user.name, link, minutes: RESET_TOKEN_MINUTES }),
+    ...passwordResetEmail({ name: user.name, link, minutes: RESET_TOKEN_MINUTES, lang: emailLang(user.uiLanguage) }),
     refId: tokenHash.slice(0, 16),
   });
   if (!sent) return fail("ইমেইল পাঠানো যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।");

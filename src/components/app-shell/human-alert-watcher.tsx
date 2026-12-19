@@ -25,7 +25,7 @@ import {
 import { localDigits, type Lang } from "@/lib/i18n";
 import { NotificationMenuList, type BellItem } from "@/components/shared/notification-menu-list";
 import type { NotificationType } from "@/lib/notification-prefs";
-import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications } from "@/lib/notification-mute-client";
+import { clientHasModule, clientIsOwner, clientUserId, isMutedOnClient, setAllowedModules, setClientRole, setClientUserId, setMutedNotifications, setQuietHours } from "@/lib/notification-mute-client";
 import { playNotificationChime } from "@/lib/notification-sound";
 import { emitLiveEvent, setLiveEventsConnected } from "@/lib/live-events";
 
@@ -60,6 +60,7 @@ interface HumanPollResponse {
   pusher?: { key: string; cluster: string } | null;
   vapidPublicKey?: string | null;
   mutedNotifications?: string[];
+  quietHours?: { start: number; end: number } | null;
   modules?: string[];
   role?: string;
   userId?: string;
@@ -439,6 +440,7 @@ export function HumanAlertWatcher({
         const data = (await res.json()) as HumanPollResponse;
         if (!active) return;
         setMutedNotifications(data.mutedNotifications);
+        setQuietHours(data.quietHours);
           setAllowedModules(data.modules);
           setClientRole(data.role);
           setClientUserId(data.userId);
@@ -518,6 +520,7 @@ export function HumanAlertWatcher({
         .then((data) => {
           if (!data) return;
           setMutedNotifications(data.mutedNotifications);
+          setQuietHours(data.quietHours);
           setAllowedModules(data.modules);
           setClientRole(data.role);
           setClientUserId(data.userId);
@@ -649,8 +652,20 @@ export function HumanAlertWatcher({
       "comments-changed": () => emitLiveEvent("comments-changed", {}),
       // The support chat widget shows the reply itself; the bell just refreshes.
       "support-reply": syncCounts,
-      "credits-low": (payload: { balance: number; exhausted: boolean }) => {
+      "credits-low": (payload: { balance: number | null; exhausted: boolean; dailyLimit?: number }) => {
         syncCounts();
+        if (payload.dailyLimit != null) {
+          if (!clientHasModule("settings")) return;
+          if (!isMutedOnClient("credits")) playNotificationChime();
+          toast.warning(bn ? "আজকের ক্রেডিট সীমা শেষ — AI থেমে আছে" : "Today's credit limit reached — AI paused", {
+            description: bn
+              ? `আজ ${localDigits(payload.dailyLimit, lang)} ক্রেডিটের সীমা পূর্ণ। রাত ১২টার পর AI আবার চালু হবে।`
+              : `The ${payload.dailyLimit}-credit daily limit is used up. The AI restarts at midnight.`,
+            duration: 12000,
+            action: { label: bn ? "সীমা বদলান" : "Change limit", onClick: () => router.push("/dashboard/settings?tab=ai") },
+          });
+          return;
+        }
         if (!clientHasModule("billing")) {
           router.refresh();
           return;
@@ -661,7 +676,7 @@ export function HumanAlertWatcher({
             ? "ক্রেডিট শেষ — AI রিপ্লাই বন্ধ হয়ে গেছে"
             : "Credits used up — AI replies have stopped"
           : bn
-            ? `ক্রেডিট কম: আর ${localDigits(payload.balance, lang)}টি বাকি`
+            ? `ক্রেডিট কম: আর ${localDigits(payload.balance ?? 0, lang)}টি বাকি`
             : `Low credits: ${payload.balance} left`;
         toast.warning(title, {
           description: bn

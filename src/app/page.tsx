@@ -1,3 +1,4 @@
+import { localizePackages } from "@/lib/i18n";
 import type { Metadata } from "next";
 import { getCurrentUser, homePathFor } from "@/lib/auth";
 import { getLang } from "@/lib/i18n-server";
@@ -104,12 +105,12 @@ function landingJsonLd(packages: { name: string; amountBdt: number; credits: num
 }
 
 export default async function LandingPage() {
-  const [user, packages, contactSetting, lang] = await Promise.all([
+  const [user, rawPackages, contactSetting, lang] = await Promise.all([
     getCurrentUser(),
     prisma.creditPackage.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
-      select: { id: true, name: true, amountBdt: true, credits: true },
+      select: { id: true, name: true, nameEn: true, amountBdt: true, credits: true },
     }),
     prisma.platformBillingSetting.findUnique({
       where: { id: "default" },
@@ -118,6 +119,7 @@ export default async function LandingPage() {
     getLang(),
   ]);
   const home = user ? await homePathFor(user) : null;
+  const packages = localizePackages(rawPackages, lang);
   const viewer: HomeViewer | null = user
     ? {
         name: user.name,

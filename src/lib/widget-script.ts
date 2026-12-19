@@ -777,7 +777,7 @@ export const WIDGET_SCRIPT = String.raw`(function () {
           addMessage({ role: "NOTE", content: errorText(result.status) });
         } else if (data.reply) {
           addMessage(data.reply);
-        } else if (data.status === "PAUSED_HUMAN" || data.status === "NO_CREDITS" || data.status === "AI_DISABLED") {
+        } else if (data.status === "PAUSED_HUMAN" || data.status === "NO_CREDITS" || data.status === "AI_DISABLED" || data.status === "OFF_HOURS" || data.status === "DAILY_LIMIT") {
           addMessage({ id: "note_wait_" + Date.now(), role: "NOTE", content: "ধন্যবাদ! আমাদের একজন প্রতিনিধি শীঘ্রই এখানে আপনাকে উত্তর দেবেন।" });
         } else if (data.status === "ERROR") {
           addMessage({ role: "NOTE", content: "দুঃখিত, এই মুহূর্তে উত্তর দেওয়া যাচ্ছে না। আমাদের একজন প্রতিনিধি শীঘ্রই যোগাযোগ করবেন।" });

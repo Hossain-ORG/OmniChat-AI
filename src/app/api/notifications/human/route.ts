@@ -94,6 +94,10 @@ export async function GET(req: NextRequest) {
     pusher: env.pusherEnabled ? { key: env.pusherKey!, cluster: env.pusherCluster! } : null,
     vapidPublicKey: env.vapidPublicKey ?? null,
     mutedNotifications: member.mutedNotifications,
+    quietHours:
+      member.quietHoursStart != null && member.quietHoursEnd != null
+        ? { start: member.quietHoursStart, end: member.quietHoursEnd }
+        : null,
     modules: allowedModules(access),
     role: access.role,
     userId: member.user.id,

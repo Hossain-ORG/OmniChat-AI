@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Coins, Edit3, Loader2, Phone, Plus, Save, Trash2 } from "lucide-react";
+import { Coins, Edit3, Loader2, Plus, Trash2 } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { localDigits } from "@/lib/i18n";
 import { formatMoney, formatNumber } from "@/lib/utils";
@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch-row";
 import { NumberInput } from "@/components/shared/number-input";
@@ -31,6 +31,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 export interface AdminPackageItem {
   id: string;
   name: string;
+  nameEn: string | null;
   amountBdt: number;
   credits: number;
   isActive: boolean;
@@ -59,6 +60,7 @@ export function CreditPackagesCard({
     mode: "onChange",
     defaultValues: {
       name: "",
+      nameEn: "",
       amountBdt: Number.NaN,
       credits: Number.NaN,
       isActive: true,
@@ -70,6 +72,7 @@ export function CreditPackagesCard({
     setEditing(null);
     form.reset({
       name: "",
+      nameEn: "",
       amountBdt: Number.NaN,
       credits: Number.NaN,
       isActive: true,
@@ -83,6 +86,7 @@ export function CreditPackagesCard({
     form.reset({
       id: pkg.id,
       name: pkg.name,
+      nameEn: pkg.nameEn ?? "",
       amountBdt: pkg.amountBdt,
       credits: pkg.credits,
       isActive: pkg.isActive,
@@ -149,6 +153,7 @@ export function CreditPackagesCard({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-semibold text-white">{pkg.name}</p>
+                      {pkg.nameEn && <p className="text-xs text-slate-400">EN: {pkg.nameEn}</p>}
                       <p className="mt-1 text-lg font-bold text-emerald-400 tabular-nums">{money(pkg.amountBdt)}</p>
                       <p className="text-xs text-slate-300 tabular-nums">
                         {n(pkg.credits)} {bn ? "ক্রেডিট" : "credits"}
@@ -200,6 +205,24 @@ export function CreditPackagesCard({
                       <FormControl>
                         <Input placeholder={bn ? "যেমন: স্টার্টার প্যাক" : "e.g. Starter Pack"} {...field} />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="nameEn"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{bn ? "ইংরেজি নাম (ঐচ্ছিক)" : "English name (optional)"}</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Starter Pack" {...field} value={field.value ?? ""} />
+                      </FormControl>
+                      <FormDescription>
+                        {bn
+                          ? "ইংরেজি মোডে ওয়েবসাইট আর ড্যাশবোর্ডে এই নাম দেখাবে। খালি রাখলে উপরের নামই দেখাবে।"
+                          : "Shown on the site and dashboard in English. Empty: the name above is used."}
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

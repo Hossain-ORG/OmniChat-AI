@@ -11,7 +11,9 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "A customer needs your reply.",
     tag: data.tag || "aialap-human-alert",
-    renotify: true,
+    // Quiet hours: show it, but without sound or vibration, and don't re-alert for the same tag.
+    renotify: !data.silent,
+    silent: Boolean(data.silent),
     requireInteraction: false,
     data: { url: data.url || "/dashboard/inbox" },
   };

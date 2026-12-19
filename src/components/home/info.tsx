@@ -748,7 +748,7 @@ export function HomeFooter({
   }[];
 
   const legalPhone = contact?.supportPhone?.trim() || contact?.whatsappNumber?.trim() || null;
-  const legalEmail = contact?.supportEmail?.trim() || "support@aialap.com";
+  const legalEmail = LEGAL_OPERATOR.email;
   const legalRows: { icon: ReactNode; text: string; href?: string; strong?: boolean }[] = [
     { icon: <UserRound className="h-4 w-4" />, text: `${tr(lang, "Operated by", "পরিচালনায়:")} ${LEGAL_OPERATOR.name}`, strong: true },
     { icon: <MapPin className="h-4 w-4" />, text: LEGAL_OPERATOR.address },

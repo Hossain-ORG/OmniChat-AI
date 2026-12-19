@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Bell, Bot, Briefcase, CalendarCheck, Image as ImageIcon, Loader2, MessageSquareText, Mic, MousePointerClick, PackageCheck, Reply, Send, ShieldAlert, Smile, Store, ThumbsUp, Truck } from "lucide-react";
+import { Bell, Bot, Briefcase, CalendarCheck, Clock, Gauge, Image as ImageIcon, MessageSquareText, Mic, MousePointerClick, PackageCheck, Reply, Send, ShieldAlert, Smile, Store, ThumbsUp, Truck } from "lucide-react";
 import { NOTIFICATION_LABELS, NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import type { Workspace } from "@prisma/client";
@@ -19,7 +19,6 @@ import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
 import { Switch } from "@/components/ui/switch";
 import { SwitchRow } from "@/components/ui/switch-row";
 import { NOTIFICATION_ICONS } from "@/components/shared/notification-icons";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -35,6 +34,11 @@ import { offerEndToDateInput } from "@/lib/delivery";
 import { CARD_BUTTON_TEXT_MAX, DEFAULT_PRODUCT_CARD_BUTTON, DEFAULT_SERVICE_CARD_BUTTON } from "@/lib/card-buttons";
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { SaveBar } from "@/components/shared/save-bar";
+import { QuietHoursFields, type QuietHoursValues } from "@/components/shared/quiet-hours-fields";
+import { TimeRangeField } from "@/components/shared/time-range-field";
+import { quietHoursFormValues } from "@/lib/quiet-hours";
+import { formatClock, minutesToTime, timeToMinutes } from "@/lib/schedule";
 
 type TabKey = "profile" | "delivery" | "support" | "comments" | "notifications";
 
@@ -76,16 +80,30 @@ const FIELD_TAB: Record<string, TabKey> = {
   serviceCardButton: "support",
   serviceCardButtonText: "support",
   mutedNotifications: "notifications",
+  aiHoursEnabled: "support",
+  aiHoursStart: "support",
+  aiHoursEnd: "support",
+  offHoursMessage: "support",
+  dailyCreditLimit: "support",
+  lowCreditThreshold: "support",
+  quietHoursEnabled: "notifications",
+  quietHoursStart: "notifications",
+  quietHoursEnd: "notifications",
 };
+
+const TAB_KEYS: readonly TabKey[] = ["profile", "delivery", "support", "comments", "notifications"];
 
 export function SettingsForm({
   workspace,
   lang,
+  quietHours,
   canChangeBusinessType = true,
   readOnly = false,
 }: {
   workspace: Workspace;
   lang: Lang;
+  /** This member's own quiet hours (per member, like the notification mutes). */
+  quietHours: { quietHoursStart: number | null; quietHoursEnd: number | null };
   /** View-only settings access: every field is disabled and there is no Save button. */
   readOnly?: boolean;
   /** Only the OWNER may change the business type; moderators with settings access see it read-only. */
@@ -93,7 +111,12 @@ export function SettingsForm({
 }) {
   const bn = lang === "bn";
   const router = useRouter();
-  const [tab, setTab] = useState<TabKey>("profile");
+  // ?tab=support opens that tab (links from notifications).
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<TabKey>(() => {
+    const t = searchParams.get("tab");
+    return t && (TAB_KEYS as readonly string[]).includes(t) ? (t as TabKey) : "profile";
+  });
 
   const initialPolicy = workspace.paymentPolicy ?? "";
   const [codEnabled, setCodEnabled] = useState(() => !initialPolicy || /cash|cod|ক্যাশ/i.test(initialPolicy));
@@ -144,6 +167,13 @@ export function SettingsForm({
       productCardButtonText: workspace.productCardButtonText ?? "",
       serviceCardButton: workspace.serviceCardButton ?? true,
       serviceCardButtonText: workspace.serviceCardButtonText ?? "",
+      aiHoursEnabled: workspace.aiHoursEnabled ?? false,
+      aiHoursStart: minutesToTime(workspace.aiHoursStart ?? 540),
+      aiHoursEnd: minutesToTime(workspace.aiHoursEnd ?? 1320),
+      offHoursMessage: workspace.offHoursMessage ?? "",
+      dailyCreditLimit: workspace.dailyCreditLimit ?? 0,
+      lowCreditThreshold: workspace.lowCreditThreshold ?? 30,
+      ...quietHoursFormValues(quietHours),
       mutedNotifications: (workspace.mutedNotifications ?? []).filter((t): t is SettingsInput["mutedNotifications"][number] =>
         (NOTIFICATION_TYPES as readonly string[]).includes(t),
       ),
@@ -839,6 +869,10 @@ export function SettingsForm({
                   )}
                 />
 
+                <Separator />
+                <BusinessHoursFields form={form} bn={bn} />
+                <CreditControlFields form={form} bn={bn} />
+
                 {(hasProducts || hasServices) && (
                   <>
                     <Separator />
@@ -1148,6 +1182,7 @@ export function SettingsForm({
                     </div>
                   )}
                 />
+                <QuietHoursFields form={form as unknown as UseFormReturn<QuietHoursValues>} bn={bn} className="mt-5" />
               </CardContent>
             </Card>
           </TabsContent>
@@ -1155,12 +1190,12 @@ export function SettingsForm({
         </Tabs>
 
         {!readOnly && (
-          <div className="flex justify-end gap-2">
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-              {bn ? "সেভ করুন" : "Save settings"}
-            </Button>
-          </div>
+          <SaveBar
+            dirty={form.formState.isDirty}
+            saving={form.formState.isSubmitting}
+            bn={bn}
+            onDiscard={() => form.reset()}
+          />
         )}
       </form>
 
@@ -1238,6 +1273,141 @@ function CardButtonFields({
           )}
         />
       )}
+    </div>
+  );
+}
+
+/** Business hours: the AI answers only inside the window; outside it, an optional free closed-hours message. */
+function BusinessHoursFields({ form, bn }: { form: UseFormReturn<SettingsInput>; bn: boolean }) {
+  const start = form.watch("aiHoursStart");
+  const end = form.watch("aiHoursEnd");
+  const startMin = timeToMinutes(start);
+  const endMin = timeToMinutes(end);
+  const lang = bn ? "bn" : "en";
+  return (
+    <FormField
+      control={form.control}
+      name="aiHoursEnabled"
+      render={({ field }) => (
+        <SwitchRow
+          icon={<Clock />}
+          checked={field.value}
+          onCheckedChange={field.onChange}
+          title={bn ? "ব্যবসার সময় (AI শুধু এই সময়ে উত্তর দেবে)" : "Business hours (the AI replies only then)"}
+          description={
+            bn
+              ? "বাংলাদেশ সময় ধরে। সময়ের বাইরে AI চ্যাট বা কমেন্টের উত্তর দেবে না, আপনাকে নোটিফিকেশন দেবে, আর চাইলে কাস্টমার একটা ফ্রি মেসেজ পাবে। খারাপ কমেন্ট হাইড তখনো চলবে।"
+              : "Bangladesh time. Outside these hours the AI answers no chats or comments, you get notified, and customers can get a free message. Hiding abusive comments keeps working."
+          }
+        >
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <TimeRangeField
+                bn={bn}
+                start={start}
+                end={end}
+                onStartChange={(v) => form.setValue("aiHoursStart", v, { shouldDirty: true, shouldValidate: true })}
+                onEndChange={(v) => form.setValue("aiHoursEnd", v, { shouldDirty: true, shouldValidate: true })}
+              />
+              {startMin !== null && endMin !== null && startMin !== endMin && (
+                <p className="text-xs text-slate-400">
+                  {bn
+                    ? `AI চালু থাকবে ${formatClock(startMin, lang)} থেকে ${formatClock(endMin, lang)} পর্যন্ত${endMin < startMin ? " (রাত পেরিয়ে)" : ""}।`
+                    : `The AI works from ${formatClock(startMin, lang)} to ${formatClock(endMin, lang)}${endMin < startMin ? " (overnight)" : ""}.`}
+                </p>
+              )}
+              <FormField control={form.control} name="aiHoursEnd" render={() => <FormItem><FormMessage /></FormItem>} />
+            </div>
+            <FormField
+              control={form.control}
+              name="offHoursMessage"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{bn ? "বন্ধের সময় কাস্টমার যে মেসেজ পাবে" : "Message customers get when you're closed"}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={3}
+                      maxLength={SHORT_TEXT_MAX}
+                      placeholder={
+                        bn
+                          ? "যেমন: ধন্যবাদ! আমরা এখন বন্ধ, সকাল ১০টায় খুলেই উত্তর দেব। 🙏"
+                          : "e.g. Thanks! We're closed now and will reply when we open at 10 AM. 🙏"
+                      }
+                      {...field}
+                      value={field.value ?? ""}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {bn
+                      ? "একই কাস্টমার ১২ ঘণ্টায় একবারই পাবে, ক্রেডিট লাগে না। খালি রাখলে কোনো মেসেজ যাবে না।"
+                      : "Each customer gets it at most once every 12 hours, free. Leave empty to send nothing."}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </SwitchRow>
+      )}
+    />
+  );
+}
+
+/** Daily credit limit and the low-credit warning level. */
+function CreditControlFields({ form, bn }: { form: UseFormReturn<SettingsInput>; bn: boolean }) {
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+      <div className="mb-4 flex items-start gap-3.5">
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-slate-400">
+          <Gauge className="h-[18px] w-[18px]" />
+        </span>
+        <div>
+          <p className="text-sm font-semibold leading-snug text-white">{bn ? "ক্রেডিট খরচের নিয়ন্ত্রণ" : "Credit spending controls"}</p>
+          <p className="mt-1 text-[0.8rem] leading-relaxed text-slate-400">
+            {bn
+              ? "হঠাৎ অনেক মেসেজ এলেও যেন সব ক্রেডিট একদিনে শেষ না হয়।"
+              : "So a sudden rush of messages can't use up all your credits in one day."}
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          control={form.control}
+          name="dailyCreditLimit"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{bn ? "দিনে সর্বোচ্চ ক্রেডিট খরচ" : "Most credits per day"}</FormLabel>
+              <FormControl>
+                <NumberInput placeholder={bn ? "০ = কোনো সীমা নেই" : "0 = no limit"} {...field} />
+              </FormControl>
+              <FormDescription>
+                {bn
+                  ? "০ রাখলে সীমা নেই। সীমা পূর্ণ হলে রাত ১২টা পর্যন্ত AI থামবে, চ্যাট আপনার জন্য অপেক্ষা করবে।"
+                  : "0 = no limit. When reached, the AI pauses until midnight and chats wait for your team."}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="lowCreditThreshold"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{bn ? "কম ক্রেডিটের সতর্কবার্তা" : "Low-credit warning at"}</FormLabel>
+              <FormControl>
+                <NumberInput placeholder="30" {...field} />
+              </FormControl>
+              <FormDescription>
+                {bn
+                  ? "ব্যালান্স এর নিচে নামলে নোটিফিকেশন পাবেন। ০ রাখলে শুধু পুরো শেষ হলে জানাবে।"
+                  : "You're notified when the balance drops below this. 0 = only when it runs out."}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
     </div>
   );
 }

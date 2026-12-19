@@ -293,6 +293,14 @@ function SandboxChatBody({
                 ? bn
                   ? "ক্রেডিট শেষ হয়ে গেছে। টেস্ট ক্রেডিট যোগ করুন।"
                   : "You’re out of credits. Add test credits."
+                : data.status === "OFF_HOURS"
+                  ? bn
+                    ? "এখন ব্যবসার সময়ের বাইরে, তাই AI উত্তর দেয়নি (Settings → ব্যবসার সময়)।"
+                    : "It's outside business hours, so the AI didn't reply (Settings → Business hours)."
+                  : data.status === "DAILY_LIMIT"
+                    ? bn
+                      ? "আজকের ক্রেডিট সীমা শেষ, রাত ১২টার পর AI আবার উত্তর দেবে।"
+                      : "Today's credit limit is used up; the AI replies again after midnight."
                 : data.status === "AI_DISABLED"
                   ? bn
                     ? "Settings থেকে AI auto-reply বন্ধ করা আছে।"

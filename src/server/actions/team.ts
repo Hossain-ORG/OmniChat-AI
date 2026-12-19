@@ -28,7 +28,7 @@ import {
   normalizeEmail,
   TEAM_TX_OPTIONS,
 } from "@/lib/team";
-import { sendEmail, teamInviteEmail } from "@/lib/email";
+import { emailLang, sendEmail, teamInviteEmail } from "@/lib/email";
 import { sendTeamJoinedNotification } from "@/lib/notifications";
 import { logActivity } from "@/lib/activity";
 import { WORKSPACE_LIMIT_BN, WORKSPACE_LIMIT_EN } from "@/lib/account-lifecycle";
@@ -54,7 +54,10 @@ const inviteIdSchema = z.object({ inviteId: idSchema });
 const transferSchema = z.object({ membershipId: idSchema, confirmName: z.string().trim().min(1).max(120) });
 
 async function sendInviteEmail(params: { to: string; inviterName: string; workspaceName: string; token: string }) {
+  // Someone who already has an account gets it in their language; a new person in the default (Bangla).
+  const invitee = await prisma.user.findUnique({ where: { email: params.to }, select: { uiLanguage: true } });
   const mail = teamInviteEmail({
+    lang: emailLang(invitee?.uiLanguage),
     inviterName: params.inviterName,
     workspaceName: params.workspaceName,
     link: inviteLink(params.token),

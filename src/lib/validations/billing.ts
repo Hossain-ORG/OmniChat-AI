@@ -14,6 +14,8 @@ export function makeCreditPackageSchema(lang: Lang = "en") {
       .trim()
       .min(2, bn ? "প্যাকেজের নাম কমপক্ষে ২ অক্ষরের হতে হবে" : "Package name must be at least 2 characters")
       .max(60, bn ? "সর্বোচ্চ ৬০ অক্ষর" : "Max 60 characters"),
+    /** English name for the English site; empty → the main name */
+    nameEn: z.string().trim().max(60, bn ? "সর্বোচ্চ ৬০ অক্ষর" : "Max 60 characters"),
     amountBdt: z.coerce
       .number()
       .int(bn ? "পূর্ণ সংখ্যা দিন" : "Must be a whole number")

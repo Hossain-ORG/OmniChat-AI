@@ -1,3 +1,4 @@
+import { quietHoursFormValues } from "@/lib/quiet-hours";
 import { BellRing, KeyRound, Trash2, UserRound } from "lucide-react";
 import { isSuperAdmin, requireWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -82,7 +83,12 @@ export default async function AccountPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <MyNotificationsForm lang={lang} types={notificationTypes} muted={membership.mutedNotifications} />
+            <MyNotificationsForm
+              lang={lang}
+              types={notificationTypes}
+              muted={membership.mutedNotifications}
+              quiet={quietHoursFormValues(membership)}
+            />
           </CardContent>
         </Card>
         {access.role !== "OWNER" && (

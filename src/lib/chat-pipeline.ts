@@ -4,7 +4,8 @@ import type { ChannelType, Prisma } from "@prisma/client";
 import { prisma, isUniqueViolation } from "@/lib/prisma";
 import { runAiEngine, transcribeAudioUrls } from "@/lib/ai-engine";
 import type { MetaProductCard } from "@/lib/meta";
-import { calculateReplyCreditCost, commitCredit, refundCredit, reserveCredit } from "@/lib/credits";
+import { calculateReplyCreditCost, commitCredit, dailyLimitReached, refundCredit, reserveCredit } from "@/lib/credits";
+import { inTimeWindow } from "@/lib/schedule";
 import { sendHumanAttentionNotifications } from "@/lib/notifications";
 
 export type InboundStatus =
@@ -13,6 +14,8 @@ export type InboundStatus =
   | "AI_DISABLED" // merchant switched AI off for the workspace
   | "SUSPENDED" // workspace suspended by a platform admin
   | "NO_CREDITS" // credit balance is 0 – no AI reply
+  | "DAILY_LIMIT" // the owner's daily credit limit is used up – no AI reply until midnight
+  | "OFF_HOURS" // outside business hours – no AI reply (the closed-hours message may go out, free)
   | "SUPERSEDED" // the customer wrote again right after: the newest message gets the one reply
   | "DUPLICATE" // webhook retry for a message we already stored
   | "ERROR"; // AI generation or delivery failed (credit refunded)
@@ -62,6 +65,52 @@ export interface InboundResult {
   humanTakeover: boolean;
   createdOrderIds: string[];
   error?: string;
+}
+
+/** The closed-hours message goes to the same chat at most this often. */
+const OFF_HOURS_REPEAT_MS = 12 * 60 * 60 * 1000;
+
+/** Sends the owner's closed-hours message (no credits) unless this chat got it recently. */
+async function sendOffHoursMessage(
+  input: InboundMessageInput,
+  conversationId: string,
+  message: string | null,
+): Promise<InboundResult["reply"] | null> {
+  const text = message?.trim();
+  if (!text) return null;
+  const recent = await prisma.message.findFirst({
+    where: {
+      conversationId,
+      role: "AI",
+      createdAt: { gt: new Date(Date.now() - OFF_HOURS_REPEAT_MS) },
+      metadata: { path: ["offHours"], equals: true },
+    },
+    select: { id: true },
+  });
+  if (recent) return null;
+  let externalId: string | null = null;
+  try {
+    if (input.deliver) {
+      const delivered = await input.deliver(text, { followUpText: null, productCards: [], imageUrls: [], quickReplies: [] });
+      externalId = delivered?.externalId ?? null;
+    }
+  } catch (err) {
+    console.error("[chat] closed-hours message failed to send:", err);
+    return null;
+  }
+  const saved = await prisma.message.create({
+    data: {
+      workspaceId: input.workspaceId,
+      conversationId,
+      role: "AI",
+      content: text,
+      externalId,
+      deliveryStatus: "SENT",
+      metadata: { offHours: true } as Prisma.InputJsonValue,
+    },
+  });
+  await prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: saved.createdAt } });
+  return { id: saved.id, content: saved.content, createdAt: saved.createdAt, productCards: [], imageUrls: [], quickReplies: [] };
 }
 
 /** People split one question over several messages ("👍", then "dam koto?"): wait this long for the rest. */
@@ -166,6 +215,10 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       productCardButtonText: true,
       serviceCardButton: true,
       serviceCardButtonText: true,
+      aiHoursEnabled: true,
+      aiHoursStart: true,
+      aiHoursEnd: true,
+      offHoursMessage: true,
     },
   });
   const isTemporarilyPaused = Boolean(conversation.aiPausedUntil && conversation.aiPausedUntil > new Date());
@@ -184,6 +237,23 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
       });
     }
     return { ...base, status: "PAUSED_HUMAN", humanTakeover: true };
+  }
+
+  // Business hours: outside them the AI stays quiet; the team is told, and the customer may get the
+  // owner's closed-hours message (free, at most once per chat every OFF_HOURS_REPEAT_MS).
+  if (workspace.aiHoursEnabled && !inTimeWindow(workspace.aiHoursStart, workspace.aiHoursEnd)) {
+    const reply = await sendOffHoursMessage(input, conversation.id, workspace.offHoursMessage);
+    if (!input.isSandbox) {
+      await sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: text,
+        eventKey: `${conversation.id}:${customerMessage.id}`,
+        isHandoff: false,
+      });
+    }
+    return { ...base, status: "OFF_HOURS", humanTakeover: false, ...(reply ? { reply } : {}) };
   }
 
   // Cost controls: the merchant can stop the AI reading photos / voice notes (the dearer replies).
@@ -247,6 +317,27 @@ export async function handleInboundMessage(input: InboundMessageInput): Promise<
   }
   const creditCost = calculateReplyCreditCost({ hasImage, hasVoice });
   const bucket = await reserveCredit(input.workspaceId, creditCost);
+  if (!bucket && (await dailyLimitReached(input.workspaceId, creditCost))) {
+    await prisma.message.create({
+      data: {
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        role: "SYSTEM",
+        content: "AI auto-reply skipped: today's credit limit (Settings) is used up. The AI starts again at midnight.",
+      },
+    });
+    if (!input.isSandbox) {
+      await sendHumanAttentionNotifications({
+        workspaceId: input.workspaceId,
+        conversationId: conversation.id,
+        customerName: conversation.customerName ?? input.customerName ?? `Visitor ${input.externalUserId.slice(-5)}`,
+        preview: text,
+        eventKey: `${conversation.id}:${customerMessage.id}`,
+        isHandoff: false,
+      });
+    }
+    return { ...base, status: "DAILY_LIMIT", humanTakeover: false };
+  }
   if (!bucket) {
     await prisma.message.create({
       data: {

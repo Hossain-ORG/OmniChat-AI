@@ -7,6 +7,7 @@ import { isNotificationMuted, type NotificationType } from "@/lib/notification-p
 import { canReceiveNotification, hasModule, type ModuleKey } from "@/lib/permissions";
 import { recordNotification } from "@/lib/notification-store";
 import { getPusher, triggerPusher } from "@/lib/pusher-server";
+import { dhakaDateKey, inTimeWindow } from "@/lib/schedule";
 
 export { getPusher };
 
@@ -21,8 +22,12 @@ function ensureWebPush(): boolean {
 }
 
 interface WebPushPayload {
+  /** Bangla text (the default language). */
   title: string;
   body: string;
+  /** English text for members who use the dashboard in English; falls back to the Bangla. */
+  titleEn?: string;
+  bodyEn?: string;
   tag: string;
   url: string;
 }
@@ -48,7 +53,16 @@ async function sendWebPush(
     // Each member decides for themselves: skip members without the module, or who silenced this type.
     const members = await prisma.membership.findMany({
       where: { OR: all.map((s) => ({ userId: s.userId, workspaceId: s.workspaceId })) },
-      select: { userId: true, workspaceId: true, role: true, permissions: true, mutedNotifications: true },
+      select: {
+        userId: true,
+        workspaceId: true,
+        role: true,
+        permissions: true,
+        mutedNotifications: true,
+        quietHoursStart: true,
+        quietHoursEnd: true,
+        user: { select: { uiLanguage: true } },
+      },
     });
     const byKey = new Map(members.map((m) => [`${m.userId}:${m.workspaceId}`, m]));
     const subs = all.filter((s) => {
@@ -61,10 +75,20 @@ async function sendWebPush(
       );
     });
     if (subs.length === 0) return;
-    const json = JSON.stringify(payload);
 
     await Promise.all(
       subs.map(async (sub) => {
+        const m = byKey.get(`${sub.userId}:${sub.workspaceId}`)!;
+        const en = m.user.uiLanguage === "en";
+        // Quiet hours: the notification still arrives, but without sound or vibration.
+        const quiet = m.quietHoursStart != null && m.quietHoursEnd != null && inTimeWindow(m.quietHoursStart, m.quietHoursEnd);
+        const json = JSON.stringify({
+          title: en ? (payload.titleEn ?? payload.title) : payload.title,
+          body: en ? (payload.bodyEn ?? payload.body) : payload.body,
+          tag: payload.tag,
+          url: payload.url,
+          silent: quiet,
+        });
         try {
           await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, json);
         } catch (err) {
@@ -126,7 +150,14 @@ export async function sendHumanAttentionNotifications(input: HumanAttentionNotif
     }),
     sendWebPush(
       { workspaceId: input.workspaceId },
-      { title, body, tag: `human-${input.conversationId}`, url: `/dashboard/inbox?c=${input.conversationId}` },
+      {
+        title,
+        body,
+        titleEn: input.isHandoff ? `AI handoff: ${input.customerName}` : `New message (human): ${input.customerName}`,
+        bodyEn: input.preview.trim().slice(0, 140) || "New customer message",
+        tag: `human-${input.conversationId}`,
+        url: `/dashboard/inbox?c=${input.conversationId}`,
+      },
       "human",
     ),
   ]);
@@ -242,6 +273,8 @@ export async function sendAiOrderCreatedNotification(input: {
       {
         title: `নতুন অর্ডার: ${input.orderCode}`,
         body: `${input.customerName} এর অর্ডার AI নিয়েছে। কনফার্ম করতে দেখুন।`,
+        titleEn: `New order: ${input.orderCode}`,
+        bodyEn: `The AI took ${input.customerName}'s order. Open it to confirm.`,
         tag: `order-${input.orderCode}`,
         url: `/dashboard/orders?q=${encodeURIComponent(input.orderCode)}`,
       },
@@ -281,6 +314,7 @@ export async function sendAiBookingCreatedNotification(input: {
       {
         title: `নতুন বুকিং: ${input.bookingCode}`,
         body: `${input.customerName} — ${input.serviceTitle}`,
+        titleEn: `New booking: ${input.bookingCode}`,
         tag: `booking-${input.bookingCode}`,
         url: `/dashboard/bookings?q=${encodeURIComponent(input.bookingCode)}`,
       },
@@ -338,6 +372,10 @@ export async function sendWorkspaceTopupReviewedNotification(input: {
           (approved
             ? `${input.packageName} প্যাকেজটি আপনার ব্যালেন্সে যোগ হয়েছে।`
             : `${input.packageName} রিকোয়েস্টটি রিজেক্ট করা হয়েছে।`),
+        titleEn: approved ? `Top-up approved (+${input.credits} credits)` : "Top-up request rejected",
+        bodyEn:
+          note ||
+          (approved ? `The ${input.packageName} package was added to your balance.` : `The ${input.packageName} request was rejected.`),
         tag: `topup-${input.requestId}`,
         url: "/dashboard/topup",
       },
@@ -383,9 +421,52 @@ export async function sendLowCreditNotification(input: { workspaceId: string; ba
         body: exhausted
           ? "কাস্টমাররা এখন AI উত্তর পাচ্ছেন না। এখনই টপ-আপ করুন।"
           : "ক্রেডিট শেষ হলে কাস্টমাররা AI উত্তর পাবেন না। আগেই টপ-আপ করে রাখুন।",
+        titleEn: exhausted ? "Credits used up — AI replies stopped" : `Low credits: ${input.balance} left`,
+        bodyEn: exhausted ? "Customers get no AI reply now. Top up to restart." : "Without credits, customers get no AI reply. Top up in time.",
         tag: `credits-low-${input.workspaceId}`,
         url: "/dashboard/topup",
       },
+      "credits",
+    ),
+  ]);
+}
+
+/**
+ * The AI hit the owner's daily credit limit: tells them once per day (bell, live toast, push).
+ * The AI starts again at midnight, or as soon as the limit is raised in Settings.
+ */
+export async function sendDailyLimitNotification(input: { workspaceId: string; limit: number }): Promise<void> {
+  const day = dhakaDateKey();
+  const dedupeKey = `daily-limit:${input.workspaceId}:${day}`;
+  // Once a day: a later reply that is also blocked must not ring again.
+  const already = await prisma.notification.findFirst({ where: { dedupeKey }, select: { id: true } });
+  if (already) return;
+  const titleBn = "আজকের ক্রেডিট সীমা শেষ — AI থেমে আছে";
+  const titleEn = "Today's credit limit reached — AI paused";
+  const bodyBn = `আজ ${input.limit} ক্রেডিটের সীমা পূর্ণ হয়েছে। রাত ১২টার পর AI আবার চালু হবে, বা Settings থেকে সীমা বাড়ান।`;
+  const bodyEn = `The ${input.limit}-credit daily limit is used up. The AI restarts at midnight, or raise the limit in Settings.`;
+  await recordNotification({
+    audience: "WORKSPACE",
+    workspaceId: input.workspaceId,
+    type: "credits",
+    module: "settings",
+    titleBn,
+    titleEn,
+    bodyBn,
+    bodyEn,
+    href: "/dashboard/settings?tab=ai",
+    dedupeKey,
+  });
+  await Promise.allSettled([
+    triggerPusher(workspaceChannel(input.workspaceId), "credits-low", {
+      balance: null,
+      exhausted: false,
+      dailyLimit: input.limit,
+      createdAt: new Date().toISOString(),
+    }),
+    sendWebPush(
+      { workspaceId: input.workspaceId },
+      { title: titleBn, body: bodyBn, titleEn, bodyEn, tag: `daily-limit-${input.workspaceId}`, url: "/dashboard/settings?tab=ai" },
       "credits",
     ),
   ]);
@@ -433,6 +514,8 @@ export async function sendCommentHiddenNotification(input: {
       {
         title: input.reason === "SPAM" ? `স্প্যাম কমেন্ট হাইড করা হয়েছে: ${who}` : `খারাপ কমেন্ট হাইড করা হয়েছে: ${who}`,
         body: preview || "কমেন্টটি অটো-হাইড করা হয়েছে",
+        titleEn: input.reason === "SPAM" ? `Spam comment hidden: ${input.authorName || "Someone"}` : `Abusive comment hidden: ${input.authorName || "Someone"}`,
+        bodyEn: preview || "The comment was hidden automatically",
         tag: `comment-hidden-${input.commentId}`,
         url: "/dashboard/comments?hidden=1",
       },
@@ -473,6 +556,8 @@ export async function sendSupportReplyPushNotification(params: {
       {
         title: "সুপার অ্যাডমিন থেকে নতুন মেসেজ",
         body: preview || "সাপোর্ট চ্যাটে নতুন উত্তর এসেছে",
+        titleEn: "New message from support",
+        bodyEn: preview || "Support replied in the support chat",
         tag: `support-${params.workspaceId}`,
         url: "/dashboard",
       },
@@ -516,6 +601,8 @@ export async function sendAnnouncementNotification(input: {
       {
         title: `নতুন অ্যানাউন্সমেন্ট: ${input.title}`,
         body: preview || "অ্যাডমিন থেকে নতুন আপডেট এসেছে",
+        titleEn: `New announcement: ${input.title}`,
+        bodyEn: preview || "A new update from the Aialap team",
         tag: `announcement-${input.id}`,
         url: "/dashboard/announcements",
       },
@@ -548,6 +635,8 @@ export async function sendTeamJoinedNotification(input: { workspaceId: string; m
       {
         title: "নতুন টিম মেম্বার",
         body: `${input.memberName} আপনার ইনভাইট গ্রহণ করে মডারেটর হিসেবে যোগ দিয়েছেন।`,
+        titleEn: "New team member",
+        bodyEn: `${input.memberName} accepted your invite and joined as a moderator.`,
         tag: `team-joined-${input.workspaceId}`,
         url: "/dashboard/team",
       },
@@ -589,6 +678,8 @@ export async function sendChatAssignedNotification(input: {
       {
         title: "নতুন চ্যাট আপনাকে দেওয়া হয়েছে",
         body: `${input.byName} আপনাকে ${input.customerName}-এর চ্যাটটি দিয়েছেন।`,
+        titleEn: "A chat was assigned to you",
+        bodyEn: `${input.byName} gave you ${input.customerName}'s chat.`,
         tag: `assigned-${input.conversationId}`,
         url: `/dashboard/inbox?c=${input.conversationId}`,
       },

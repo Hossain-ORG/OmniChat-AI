@@ -1,3 +1,4 @@
+import { localizePackages } from "@/lib/i18n";
 import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { BuyCreditsModal } from "@/components/merchant/buy-credits-card";
@@ -33,7 +34,7 @@ export default async function PaymentResultPage({
     prisma.creditPackage.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
-      select: { id: true, name: true, amountBdt: true, credits: true },
+      select: { id: true, name: true, nameEn: true, amountBdt: true, credits: true },
     }),
   ]);
 
@@ -57,7 +58,7 @@ export default async function PaymentResultPage({
             canEditModule(access, "billing") ? (
               <BuyCreditsModal
                 enabled={env.rfcpayEnabled}
-                packages={samePkg ? [samePkg] : activePackages}
+                packages={localizePackages(samePkg ? [samePkg] : activePackages, lang)}
                 orderId={samePkg ? order.id : undefined}
                 triggerLabel={bn ? "আবার চেষ্টা করুন" : "Try again"}
                 lang={lang}

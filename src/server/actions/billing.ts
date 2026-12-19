@@ -89,15 +89,16 @@ export async function upsertCreditPackageAction(input: unknown): Promise<ActionR
   const v = validate(makeCreditPackageSchema(lang), input);
   if (!v.success) return v.result;
   const { id, name, amountBdt, credits, isActive, sortOrder } = v.data;
+  const nameEn = v.data.nameEn || null;
 
   if (id) {
     await prisma.creditPackage.update({
       where: { id },
-      data: { name, amountBdt, credits, isActive, sortOrder },
+      data: { name, nameEn, amountBdt, credits, isActive, sortOrder },
     });
   } else {
     await prisma.creditPackage.create({
-      data: { name, amountBdt, credits, isActive, sortOrder },
+      data: { name, nameEn, amountBdt, credits, isActive, sortOrder },
     });
   }
 

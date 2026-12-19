@@ -421,3 +421,8 @@ export function localDigits(value: string | number, lang: Lang): string {
 export function pick<T>(lang: Lang, en: T, bn: T): T {
   return lang === "en" ? en : bn;
 }
+
+/** Credit packages with `name` in the reader's language (the English name when set and reading English). */
+export function localizePackages<T extends { name: string; nameEn?: string | null }>(packages: T[], lang: Lang): T[] {
+  return lang === "en" ? packages.map((p) => (p.nameEn ? { ...p, name: p.nameEn } : p)) : packages;
+}

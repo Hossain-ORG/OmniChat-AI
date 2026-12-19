@@ -1,5 +1,7 @@
 "use server";
 
+import { quietHoursData } from "@/lib/quiet-hours";
+import { timeToMinutes } from "@/lib/schedule";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireModuleAction } from "@/lib/auth";
@@ -38,6 +40,7 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       "orderChangeHandoffMessage",
       "productCardButtonText",
       "serviceCardButtonText",
+      "offHoursMessage",
     ] as const);
 
     if (cleaned.supportPhone) {
@@ -45,7 +48,17 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
     }
 
     // Notification mutes belong to the member, not the workspace. The business type is OWNER only.
-    const { mutedNotifications, businessType, ...workspaceData } = cleaned;
+    const {
+      mutedNotifications,
+      businessType,
+      quietHoursEnabled,
+      quietHoursStart,
+      quietHoursEnd,
+      aiHoursStart,
+      aiHoursEnd,
+      dailyCreditLimit,
+      ...workspaceData
+    } = cleaned;
     await prisma.$transaction([
       prisma.workspace.update({
         where: { id: workspace.id },
@@ -53,9 +66,15 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
           ...workspaceData,
           ...(isOwnerRole(role) ? { businessType } : {}),
           deliveryDiscountEndsAt: offerEndFromDateInput(v.data.deliveryDiscountEndsAt),
+          aiHoursStart: timeToMinutes(aiHoursStart) ?? 540,
+          aiHoursEnd: timeToMinutes(aiHoursEnd) ?? 1320,
+          dailyCreditLimit: dailyCreditLimit > 0 ? dailyCreditLimit : null,
         },
       }),
-      prisma.membership.update({ where: { id: membership.id }, data: { mutedNotifications } }),
+      prisma.membership.update({
+        where: { id: membership.id },
+        data: { mutedNotifications, ...quietHoursData({ quietHoursEnabled, quietHoursStart, quietHoursEnd }) },
+      }),
     ]);
 
     if (workspace.logoUrl && workspace.logoUrl !== cleaned.logoUrl) {

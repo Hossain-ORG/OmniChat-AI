@@ -1,6 +1,7 @@
 import type { CreditBucket, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { LOW_CREDIT_THRESHOLD, sendLowCreditNotification } from "@/lib/notifications";
+import { LOW_CREDIT_THRESHOLD, sendDailyLimitNotification, sendLowCreditNotification } from "@/lib/notifications";
+import { dhakaDayStart } from "@/lib/schedule";
 
 import { CREDIT_COSTS, MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 
@@ -38,8 +39,10 @@ export async function reserveCredit(workspaceId: string, cost: number = CREDIT_C
   return prisma.$transaction(async (tx) => {
     const ws = await tx.workspace.findUnique({
       where: { id: workspaceId },
-      select: { freeCredits: true, paidCredits: true },
+      select: { freeCredits: true, paidCredits: true, dailyCreditLimit: true },
     });
+    // The owner's daily cap: stop for today without flagging the balance as empty.
+    if (ws?.dailyCreditLimit != null && (await usedToday(tx, workspaceId)) + cost > ws.dailyCreditLimit) return null;
     if (!ws || ws.freeCredits + ws.paidCredits < cost) {
       await tx.workspace.update({ where: { id: workspaceId }, data: { needsCreditTopUp: true } });
       return null;
@@ -90,6 +93,34 @@ export async function reserveCredit(workspaceId: string, cost: number = CREDIT_C
 
     return { free: freeTake, paid: paidTake, txIds };
   });
+}
+
+/** Credits the AI spent since midnight (Bangladesh time), pending reservations included. */
+async function usedToday(db: Prisma.TransactionClient | typeof prisma, workspaceId: string): Promise<number> {
+  const sum = await db.creditTransaction.aggregate({
+    where: { workspaceId, type: "USAGE", createdAt: { gte: dhakaDayStart() } },
+    _sum: { amount: true },
+  });
+  return -(sum._sum.amount ?? 0);
+}
+
+/**
+ * After reserveCredit() said no: was it the daily cap rather than an empty balance?
+ * Tells the owner once a day when it was.
+ */
+export async function dailyLimitReached(workspaceId: string, cost: number = CREDIT_COSTS.TEXT): Promise<boolean> {
+  const ws = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { dailyCreditLimit: true, freeCredits: true, paidCredits: true },
+  });
+  if (!ws || ws.dailyCreditLimit == null) return false;
+  if (ws.freeCredits + ws.paidCredits < cost) return false;
+  const used = await usedToday(prisma, workspaceId);
+  if (used + cost <= ws.dailyCreditLimit) return false;
+  await sendDailyLimitNotification({ workspaceId, limit: ws.dailyCreditLimit }).catch((err) =>
+    console.error("[credits] daily-limit notification failed:", err),
+  );
+  return true;
 }
 
 /** Deletes still-pending ledger rows and gives their credits back, in one transaction. */
@@ -143,7 +174,7 @@ export async function commitCredit(
 
   const ws = await prisma.workspace.findUnique({
     where: { id: workspaceId },
-    select: { freeCredits: true, paidCredits: true },
+    select: { freeCredits: true, paidCredits: true, lowCreditThreshold: true },
   });
   if (!ws) return;
   const after = ws.freeCredits + ws.paidCredits;
@@ -153,16 +184,16 @@ export async function commitCredit(
 
   // Warn once per threshold crossing (below 15, then empty) — not on every reply after that.
   const before = after + reservation.free + reservation.paid;
-  if (lowCreditCrossed(before, after)) {
+  if (lowCreditCrossed(before, after, ws.lowCreditThreshold)) {
     await sendLowCreditNotification({ workspaceId, balance: after }).catch((err) =>
       console.error("[credits] low-credit notification failed:", err),
     );
   }
 }
 
-/** True when a charge took the balance below the warning threshold, or to zero. */
-export function lowCreditCrossed(before: number, after: number): boolean {
-  return (before >= LOW_CREDIT_THRESHOLD && after < LOW_CREDIT_THRESHOLD) || (before > 0 && after <= 0);
+/** True when a charge took the balance below the warning threshold (the owner's, or the default), or to zero. */
+export function lowCreditCrossed(before: number, after: number, threshold: number = LOW_CREDIT_THRESHOLD): boolean {
+  return (threshold > 0 && before >= threshold && after < threshold) || (before > 0 && after <= 0);
 }
 
 export async function addPaidCredits(workspaceId: string, amount: number, note: string): Promise<void> {

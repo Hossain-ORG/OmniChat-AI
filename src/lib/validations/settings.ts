@@ -4,6 +4,20 @@ import type { Lang } from "@/lib/i18n";
 import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
 import { CARD_BUTTON_TEXT_MAX } from "@/lib/card-buttons";
+import { timeToMinutes } from "@/lib/schedule";
+
+/** "HH:MM" from an <input type="time">. */
+export function timeField(lang: Lang = "en") {
+  return z
+    .string()
+    .trim()
+    .refine((v) => timeToMinutes(v) !== null, lang === "bn" ? "সঠিক সময় দিন" : "Enter a valid time");
+}
+
+/** Quiet hours, shared by Settings and My account. */
+export function quietHoursFields(lang: Lang = "en") {
+  return { quietHoursEnabled: z.boolean(), quietHoursStart: timeField(lang), quietHoursEnd: timeField(lang) };
+}
 
 export const LANGUAGES = ["AUTO", "BANGLA", "BANGLISH", "ENGLISH"] as const;
 export const BUSINESS_TYPES = ["PRODUCT_STORE", "SERVICE_BUSINESS", "BOTH", "CONTENT_CREATOR"] as const;
@@ -97,8 +111,30 @@ export function getSettingsSchema(lang: Lang = "en") {
       .string()
       .trim()
       .max(CARD_BUTTON_TEXT_MAX, bn ? "বাটনের লেখা সর্বোচ্চ ২০ অক্ষর (Messenger-এর সীমা)" : "Button text can be at most 20 characters (Messenger's limit)"),
+    aiHoursEnabled: z.boolean(),
+    aiHoursStart: timeField(lang),
+    aiHoursEnd: timeField(lang),
+    offHoursMessage: shortText(bn ? "বন্ধের সময়ের মেসেজ" : "Closed-hours message"),
+    /** 0 = no daily limit */
+    dailyCreditLimit: wholeNumber(bn ? "দৈনিক ক্রেডিট সীমা" : "Daily credit limit", 1_000_000),
+    lowCreditThreshold: wholeNumber(bn ? "সতর্কবার্তার সীমা" : "Warning level", 1_000_000),
     mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
+    ...quietHoursFields(lang),
   }).superRefine((v, ctx) => {
+    if (v.aiHoursEnabled && v.aiHoursStart === v.aiHoursEnd) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["aiHoursEnd"],
+        message: bn ? "শুরু আর শেষের সময় আলাদা দিন" : "Start and end must be different times",
+      });
+    }
+    if (v.quietHoursEnabled && v.quietHoursStart === v.quietHoursEnd) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["quietHoursEnd"],
+        message: bn ? "শুরু আর শেষের সময় আলাদা দিন" : "Start and end must be different times",
+      });
+    }
     if (v.deliveryDiscountType === "PERCENT" && v.deliveryDiscount > 100) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

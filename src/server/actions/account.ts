@@ -1,5 +1,7 @@
 "use server";
 
+import { quietHoursData } from "@/lib/quiet-hours";
+import { quietHoursFields } from "@/lib/validations/settings";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
@@ -76,6 +78,7 @@ export async function changePasswordAction(input: unknown): Promise<ActionResult
 
 const myNotificationsSchema = z.object({
   mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
+  ...quietHoursFields(),
 });
 
 /** The signed-in member's own sound / push choices for the active business (any member, any module). */
@@ -86,7 +89,7 @@ export async function updateMyNotificationsAction(input: unknown): Promise<Actio
   if (!v.success) return v.result;
   await prisma.membership.update({
     where: { id: membership.id },
-    data: { mutedNotifications: [...new Set(v.data.mutedNotifications)] },
+    data: { mutedNotifications: [...new Set(v.data.mutedNotifications)], ...quietHoursData(v.data) },
   });
   revalidatePath("/dashboard/account");
   return { ok: true, message: bn ? "নোটিফিকেশন সেটিংস সেভ হয়েছে" : "Notification settings saved" };

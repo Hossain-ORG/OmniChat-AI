@@ -1,3 +1,4 @@
+import { localizePackages } from "@/lib/i18n";
 import { canEditModule } from "@/lib/permissions";
 import { CheckCircle2, Clock, Coins, Gift, TrendingDown, Wallet, XCircle } from "lucide-react";
 import { requireModule } from "@/lib/auth";
@@ -51,7 +52,7 @@ export default async function TopupPage({
     prisma.creditPackage.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
-      select: { id: true, name: true, amountBdt: true, credits: true },
+      select: { id: true, name: true, nameEn: true, amountBdt: true, credits: true },
     }),
     prisma.creditTopupRequest.findMany({
       where: { workspaceId: workspace.id },
@@ -78,7 +79,7 @@ export default async function TopupPage({
           canEdit ? (
             <BuyCreditsModal
               enabled={env.rfcpayEnabled}
-              packages={activePackages}
+              packages={localizePackages(activePackages, lang)}
               lang={lang}
             />
           ) : undefined

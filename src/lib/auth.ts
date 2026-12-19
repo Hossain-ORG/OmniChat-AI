@@ -8,7 +8,7 @@ import bcrypt from "bcryptjs";
 import type { MembershipRole, User, Workspace } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { LANG_COOKIE } from "@/lib/i18n";
+import { DEFAULT_LANG, LANG_COOKIE, isLang } from "@/lib/i18n";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { canEditModule, hasModule, isOwnerRole, type MemberAccess, type ModuleKey } from "@/lib/permissions";
 
@@ -103,7 +103,13 @@ export async function createSession(userId: string): Promise<void> {
     ...cookieBase,
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
-  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+  const before = await prisma.user.findUnique({ where: { id: userId }, select: { lastLoginAt: true, uiLanguage: true } });
+  // First sign-in: keep the language they signed up in. Later: their saved language follows them to any device.
+  const cookieLang = store.get(LANG_COOKIE)?.value;
+  const firstLogin = !before?.lastLoginAt;
+  const uiLanguage = firstLogin && isLang(cookieLang) ? cookieLang : isLang(before?.uiLanguage) ? before.uiLanguage : DEFAULT_LANG;
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date(), uiLanguage } });
+  store.set(LANG_COOKIE, uiLanguage, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 }
 
 export async function destroySession(): Promise<void> {
@@ -321,6 +327,8 @@ export interface WorkspaceContext {
     role: MembershipRole;
     permissions: string[];
     mutedNotifications: string[];
+    quietHoursStart: number | null;
+    quietHoursEnd: number | null;
   };
   /** Role + module keys, for hasModule() / canAccessPath(). */
   access: MemberAccess;
@@ -354,6 +362,8 @@ export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
     role: active.role,
     permissions: active.permissions,
     mutedNotifications: active.mutedNotifications,
+    quietHoursStart: active.quietHoursStart,
+    quietHoursEnd: active.quietHoursEnd,
   };
   return {
     user,
@@ -417,6 +427,8 @@ export interface ApiMemberContext {
   workspaceId: string;
   access: MemberAccess;
   mutedNotifications: string[];
+  quietHoursStart: number | null;
+  quietHoursEnd: number | null;
   /** When this member joined the business (older broadcast notifications are hidden). */
   joinedAt: Date;
 }
@@ -429,7 +441,15 @@ export async function getApiMember(): Promise<ApiMemberContext | null> {
   const preferredId = store.get(WORKSPACE_COOKIE)?.value;
   const memberships = await prisma.membership.findMany({
     where: { userId: user.id, ...LIVE_MEMBERSHIP },
-    select: { workspaceId: true, role: true, permissions: true, mutedNotifications: true, createdAt: true },
+    select: {
+      workspaceId: true,
+      role: true,
+      permissions: true,
+      mutedNotifications: true,
+      quietHoursStart: true,
+      quietHoursEnd: true,
+      createdAt: true,
+    },
     orderBy: { createdAt: "asc" },
   });
   if (memberships.length === 0) return null;
@@ -439,6 +459,8 @@ export async function getApiMember(): Promise<ApiMemberContext | null> {
     workspaceId: m.workspaceId,
     access: { role: m.role, permissions: m.permissions },
     mutedNotifications: m.mutedNotifications,
+    quietHoursStart: m.quietHoursStart,
+    quietHoursEnd: m.quietHoursEnd,
     joinedAt: m.createdAt,
   };
 }

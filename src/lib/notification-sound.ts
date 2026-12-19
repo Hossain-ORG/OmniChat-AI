@@ -1,8 +1,10 @@
 "use client";
 
+import { inQuietHours } from "@/lib/notification-mute-client";
+
 /** Short two-tone chime for a new notification (Web Audio; silently does nothing before the first user interaction). */
 export function playNotificationChime() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || inQuietHours()) return;
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return;
   try {

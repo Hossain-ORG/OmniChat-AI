@@ -1,3 +1,4 @@
+import { getLang } from "@/lib/i18n-server";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { provisionWorkspace } from "@/lib/workspaces";
@@ -43,9 +44,10 @@ export async function signInWithGoogleProfile(
 
   const name = profile.name?.trim() || email.split("@")[0];
   const firstName = profile.given_name?.trim() || name.split(" ")[0];
+  const uiLanguage = await getLang();
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
-      data: { email, name, googleId: profile.sub, image: profile.picture ?? null, emailVerified: true },
+      data: { email, name, googleId: profile.sub, image: profile.picture ?? null, emailVerified: true, uiLanguage },
     });
     // Signing up from a team invite for this email: no own workspace and no free credits.
     if (opts.inviteEmail?.trim().toLowerCase() !== email) {
