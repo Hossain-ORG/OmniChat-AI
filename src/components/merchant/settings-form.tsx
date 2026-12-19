@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Bell, Bot, Briefcase, Loader2, MessageSquareText, Store, Truck } from "lucide-react";
+import { Bell, Bot, Briefcase, CalendarCheck, Image as ImageIcon, Loader2, MessageSquareText, Mic, MousePointerClick, PackageCheck, Reply, Send, ShieldAlert, Smile, Store, ThumbsUp, Truck } from "lucide-react";
 import { NOTIFICATION_LABELS, NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import type { Workspace } from "@prisma/client";
@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
 import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch-row";
+import { NOTIFICATION_ICONS } from "@/components/shared/notification-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -813,57 +815,27 @@ export function SettingsForm({
                   control={form.control}
                   name="aiEnabled"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "AI অটো-রিপ্লাই চালু রাখুন" : "AI auto-reply"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<Bot />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "AI অটো-রিপ্লাই চালু রাখুন" : "AI auto-reply"} description={bn
                             ? "বন্ধ করলে সব মেসেজের উত্তর আপনাকে ইনবক্স থেকে ম্যানুয়ালি দিতে হবে।"
-                            : "Turn off to answer every channel manually from the inbox."}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : "Turn off to answer every channel manually from the inbox."} />
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="aiReadImages"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "কাস্টমারের ছবি দেখে উত্তর" : "Read customer photos"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<ImageIcon />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "কাস্টমারের ছবি দেখে উত্তর" : "Read customer photos"} description={bn
                             ? `চালু থাকলে ছবিসহ প্রতিটি উত্তরে ${localDigits(CREDIT_COSTS.IMAGE, "bn")} ক্রেডিট কাটে। বন্ধ রাখলে শুধু ছবি পাঠালে AI উত্তর দেবে না, আপনাকে নোটিফিকেশন দেবে (খরচ বাঁচবে)।`
-                            : `Each reply that reads a photo costs ${CREDIT_COSTS.IMAGE} credits. Off: photo-only messages wait for your team and you get notified (saves credits).`}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : `Each reply that reads a photo costs ${CREDIT_COSTS.IMAGE} credits. Off: photo-only messages wait for your team and you get notified (saves credits).`} />
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="aiReadVoice"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "ভয়েস মেসেজ শুনে উত্তর" : "Listen to voice messages"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<Mic />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "ভয়েস মেসেজ শুনে উত্তর" : "Listen to voice messages"} description={bn
                             ? `চালু থাকলে ভয়েসসহ প্রতিটি উত্তরে ${localDigits(CREDIT_COSTS.VOICE, "bn")} ক্রেডিট কাটে। বন্ধ রাখলে ভয়েস মেসেজের উত্তর আপনাকে দিতে হবে, আপনাকে নোটিফিকেশন দেবে (খরচ বাঁচবে)।`
-                            : `Each reply that transcribes a voice note costs ${CREDIT_COSTS.VOICE} credits. Off: voice messages wait for your team and you get notified (saves credits).`}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : `Each reply that transcribes a voice note costs ${CREDIT_COSTS.VOICE} credits. Off: voice messages wait for your team and you get notified (saves credits).`} />
                   )}
                 />
 
@@ -901,19 +873,9 @@ export function SettingsForm({
                         control={form.control}
                         name="aiCanEditOrders"
                         render={({ field }) => (
-                          <FormItem className="flex items-center justify-between gap-4">
-                            <div className="space-y-1">
-                              <FormLabel>{bn ? "AI অর্ডার পরিবর্তন করতে পারবে" : "AI can change orders"}</FormLabel>
-                              <FormDescription>
-                                {bn
+                          <SwitchRow icon={<PackageCheck />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "AI অর্ডার পরিবর্তন করতে পারবে" : "AI can change orders"} description={bn
                                   ? "চালু থাকলে কাস্টমারের অনুরোধে AI পেন্ডিং অর্ডার বদলাবে, বন্ধ থাকলে আপনাকে জানাবে। কনফার্ম অর্ডার কখনো বদলায় না।"
-                                  : "On: the AI edits pending orders on request. Off: it tells your team. Confirmed orders never change."}
-                              </FormDescription>
-                            </div>
-                            <FormControl>
-                              <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                          </FormItem>
+                                  : "On: the AI edits pending orders on request. Off: it tells your team. Confirmed orders never change."} />
                         )}
                       />
                     )}
@@ -922,19 +884,9 @@ export function SettingsForm({
                         control={form.control}
                         name="aiCanEditBookings"
                         render={({ field }) => (
-                          <FormItem className="flex items-center justify-between gap-4">
-                            <div className="space-y-1">
-                              <FormLabel>{bn ? "AI বুকিং পরিবর্তন করতে পারবে" : "AI can change bookings"}</FormLabel>
-                              <FormDescription>
-                                {bn
+                          <SwitchRow icon={<CalendarCheck />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "AI বুকিং পরিবর্তন করতে পারবে" : "AI can change bookings"} description={bn
                                   ? "চালু থাকলে কাস্টমারের অনুরোধে AI পেন্ডিং বুকিং বদলাবে, বন্ধ থাকলে আপনাকে জানাবে। কনফার্ম বুকিং কখনো বদলায় না।"
-                                  : "On: the AI edits pending bookings on request. Off: it tells your team. Confirmed bookings never change."}
-                              </FormDescription>
-                            </div>
-                            <FormControl>
-                              <Switch checked={field.value} onCheckedChange={field.onChange} />
-                            </FormControl>
-                          </FormItem>
+                                  : "On: the AI edits pending bookings on request. Off: it tells your team. Confirmed bookings never change."} />
                         )}
                       />
                     )}
@@ -1030,19 +982,9 @@ export function SettingsForm({
                   control={form.control}
                   name="commentPublicReply"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "কমেন্টের নিচে পাবলিক রিপ্লাই" : "Reply under the comment"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<Reply />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "কমেন্টের নিচে পাবলিক রিপ্লাই" : "Reply under the comment"} description={bn
                             ? "কমেন্টকারীর নাম ধরে ছোট একটি রিপ্লাই (@username on Instagram)।"
-                            : "A short public reply addressing the commenter by name (@username on Instagram)."}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : "A short public reply addressing the commenter by name (@username on Instagram)."} />
                   )}
                 />
                 {!isCreator && form.watch("commentPublicReply") && (
@@ -1120,11 +1062,7 @@ export function SettingsForm({
                   control={form.control}
                   name="commentInboxMessage"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "ইনবক্সে বিস্তারিত পাঠান" : "Send details to their inbox"}</FormLabel>
-                        <FormDescription>
-                          {isCreator
+                    <SwitchRow icon={<Send />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "ইনবক্সে বিস্তারিত পাঠান" : "Send details to their inbox"} description={isCreator
                             ? bn
                               ? "কমেন্টকারীর ইনবক্সে প্রাইভেট মেসেজ ও রিসোর্স পাঠাবে।"
                               : "Sends a private Messenger / Instagram message and resource to the commenter's inbox."
@@ -1138,13 +1076,7 @@ export function SettingsForm({
                                   : "A private Messenger / Instagram message with price/fee, availability and details. The chat then takes orders or bookings in your Inbox."
                                 : bn
                                   ? "দাম, স্টক ও ডেলিভারি তথ্যসহ প্রাইভেট মেসেজ পাঠাবে। এরপর ইনবক্স থেকেই অর্ডার নেবে।"
-                                  : "A private Messenger / Instagram message with price, stock and delivery info. The chat then continues in your Inbox."}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                                  : "A private Messenger / Instagram message with price, stock and delivery info. The chat then continues in your Inbox."} />
                   )}
                 />
                 <Separator />
@@ -1152,57 +1084,27 @@ export function SettingsForm({
                   control={form.control}
                   name="commentReplyCasual"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "সাধারণ কমেন্টেও রিপ্লাই দিন" : "Reply to casual comments"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<Smile />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "সাধারণ কমেন্টেও রিপ্লাই দিন" : "Reply to casual comments"} description={bn
                             ? `“Nice”, “Wow”, “সুন্দর” বা শুধু ইমোজির মতো কমেন্ট। বন্ধ রাখলে এসব কমেন্টে কোনো রিপ্লাই বা ইনবক্স মেসেজ যাবে না, ক্রেডিটও কাটবে না। (যেসব কমেন্ট নিজে থেকে বোঝা যায় না, সেগুলো চিনতে ছোট AI চেক লাগে: প্রতি ${localDigits(MODERATION_CHECKS_PER_CREDIT, "bn")}টি চেকে ১ ক্রেডিট।)`
-                            : `Comments like “Nice”, “Wow” or just emojis. Off: they get no reply or inbox message and cost no credits. (Unclear comments need a tiny AI check: 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.)`}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : `Comments like “Nice”, “Wow” or just emojis. Off: they get no reply or inbox message and cost no credits. (Unclear comments need a tiny AI check: 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.)`} />
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="commentLike"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "কমেন্টে লাইক দিন" : "Like comments"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<ThumbsUp />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "কমেন্টে লাইক দিন" : "Like comments"} description={bn
                             ? "পেজ থেকে কমেন্টে লাইক দেবে (খারাপ বা স্প্যাম কমেন্টে নয়)। শুধু Facebook-এ, Instagram এটা সাপোর্ট করে না। ক্রেডিট লাগে না।"
-                            : "The Page likes each comment (never abusive or spam ones). Facebook only: Instagram does not allow it. Free."}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : "The Page likes each comment (never abusive or spam ones). Facebook only: Instagram does not allow it. Free."} />
                   )}
                 />
                 <FormField
                   control={form.control}
                   name="commentAutoHide"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <FormLabel>{bn ? "খারাপ ও স্প্যাম কমেন্ট অটো-হাইড" : "Auto-hide abusive & spam comments"}</FormLabel>
-                        <FormDescription>
-                          {bn
+                    <SwitchRow icon={<ShieldAlert />} checked={field.value} onCheckedChange={field.onChange} title={bn ? "খারাপ ও স্প্যাম কমেন্ট অটো-হাইড" : "Auto-hide abusive & spam comments"} description={bn
                             ? `গালাগালি, পেজকে ভুয়া/ফ্রড/বাটপার বলা, অন্য সেলারের বিজ্ঞাপন বা লিংক অটো-হাইড হবে। আপনাকে নোটিফিকেশন দেবে, কমেন্ট পেজে “হাইড করা” দেখাবে, চাইলে আনহাইড করতে পারবেন। কমেন্টকারী নিজে দেখতে পাবে, অন্যরা না। খারাপ কমেন্ট চিনতে ছোট একটি AI চেক লাগে: প্রতি ${localDigits(MODERATION_CHECKS_PER_CREDIT, "bn")}টি চেকে মাত্র ১ ক্রেডিট।`
-                            : `Insults, calling your page fake/fraud, other sellers’ ads or links are hidden automatically. You get notified, the Comments page marks them “Hidden”, and you can unhide any. The commenter still sees it, others don’t. Spotting them takes a tiny AI check: just 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.`}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                            : `Insults, calling your page fake/fraud, other sellers’ ads or links are hidden automatically. You get notified, the Comments page marks them “Hidden”, and you can unhide any. The commenter still sees it, others don’t. Spotting them takes a tiny AI check: just 1 credit per ${MODERATION_CHECKS_PER_CREDIT} checks.`} />
                   )}
                 />
               </CardContent>
@@ -1225,24 +1127,22 @@ export function SettingsForm({
                   control={form.control}
                   name="mutedNotifications"
                   render={({ field }) => (
-                    <div className="space-y-4">
+                    <div className="space-y-2.5">
                       {NOTIFICATION_TYPES.filter((t) => !(isCreator && t === "orders") && (t !== "team" || canChangeBusinessType)).map((type) => {
                         const label = NOTIFICATION_LABELS[type];
                         const muted = field.value.includes(type);
+                        const Icon = NOTIFICATION_ICONS[type];
                         return (
-                          <div key={type} className="flex items-center justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="text-sm font-medium leading-none">{bn ? label.bn : label.en}</p>
-                              <p className="text-[0.8rem] text-muted-foreground">{bn ? label.bnHint : label.enHint}</p>
-                            </div>
-                            <Switch
-                              checked={!muted}
-                              aria-label={bn ? label.bn : label.en}
-                              onCheckedChange={(on) =>
-                                field.onChange(on ? field.value.filter((t) => t !== type) : [...field.value, type])
-                              }
-                            />
-                          </div>
+                          <SwitchRow
+                            key={type}
+                            icon={<Icon />}
+                            title={bn ? label.bn : label.en}
+                            description={bn ? label.bnHint : label.enHint}
+                            checked={!muted}
+                            onCheckedChange={(on) =>
+                              field.onChange(on ? field.value.filter((t) => t !== type) : [...field.value, type])
+                            }
+                          />
                         );
                       })}
                     </div>
@@ -1313,19 +1213,9 @@ function CardButtonFields({
         control={form.control}
         name={switchName}
         render={({ field }) => (
-          <FormItem className="flex items-center justify-between gap-4">
-            <div className="space-y-1">
-              <FormLabel>{title}</FormLabel>
-              <FormDescription>
-                {bn
+          <SwitchRow icon={<MousePointerClick />} checked={field.value} onCheckedChange={field.onChange} title={title} description={bn
                   ? "AI যে পণ্য/সার্ভিসের কার্ড পাঠায় তাতে “বিস্তারিত” সবসময় থাকে। বন্ধ করলে এই বাটন দেখাবে না; কাস্টমার তখনো মেসেজ লিখে অর্ডার/বুকিং করতে পারবে।"
-                  : "Cards the AI sends always have “Details”. Off: this button is hidden; customers can still order or book by writing a message."}
-              </FormDescription>
-            </div>
-            <FormControl>
-              <Switch checked={field.value} onCheckedChange={field.onChange} />
-            </FormControl>
-          </FormItem>
+                  : "Cards the AI sends always have “Details”. Off: this button is hidden; customers can still order or book by writing a message."} />
         )}
       />
       {on && (

@@ -30,56 +30,45 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FaqList } from "./faq-list";
-import { Glow, HomeLogo, PrimaryCta, SectionHead, toBn, Words } from "./ui";
+import { Glow, HomeLogo, PrimaryCta, SectionHead, num, tr, type Lang, Words } from "./ui";
 import type { HomeViewer } from "./user-menu";
 
 /* ------------------------------------------------------------------ */
 /* Compare                                                             */
 /* ------------------------------------------------------------------ */
 
-const ROWS = [
-  [
-    "কমেন্টে কেউ উত্তর না দিলে গ্রাহক চলে যায়",
-    "প্রতিটা কমেন্টে নাম ধরে উত্তর, সাথে ইনবক্সে পুরো তথ্য",
-  ],
-  [
-    "নির্দিষ্ট বাটনে চাপ না দিলে কিছুই বোঝে না",
-    "সাধারণ কথাবার্তার মতো প্রশ্ন বোঝে, বানান ভুল হলেও",
-  ],
-  [
-    "Banglish দেখলে বোঝে না",
-    "বাংলা, Banglish, English: তিনটাই বোঝে, তিনটাতেই উত্তর দেয়",
-  ],
-  [
-    "দাম জিজ্ঞেস করলে শুধু “ইনবক্স চেক করুন”",
-    "ক্যাটালগ থেকে আসল দাম, স্টক আর সাইজ বলে",
-  ],
-  [
-    "অর্ডারের জন্য গ্রাহককে ফর্মে পাঠায়",
-    "চ্যাটেই নাম-ফোন-ঠিকানা নিয়ে ডেলিভারি চার্জসহ অর্ডার কনফার্ম করে",
-  ],
-  [
-    "প্রতিবার নতুন করে শুরু, আগের কিছু জানে না",
-    "আগের কথোপকথন আর অর্ডার দেখে উত্তর দেয়",
-  ],
-  [
-    "অভিযোগ এলেও একই রেডিমেড উত্তর",
-    "টিমকে ডাকে, কারণ লিখে রাখে, নিজে থেমে যায়",
-  ],
-  [
-    "ব্যবহার না করলেও মাসে মাসে সাবস্ক্রিপশন",
-    "সাবস্ক্রিপশন নেই, খরচ শুধু পাঠানো উত্তরে",
-  ],
-];
+const rows = (lang: Lang): [string, string][] =>
+  lang === "en"
+    ? [
+        ["Customers leave when nobody answers a comment", "Every comment gets a reply by name, with full details in the inbox"],
+        ["Understands nothing unless a fixed button is pressed", "Understands questions asked like normal conversation, even with typos"],
+        ["Can’t read Banglish", "Understands Bangla, Banglish and English, and replies in all three"],
+        ["Answers price questions with just “check your inbox”", "Quotes the real price, stock and size from your catalog"],
+        ["Sends customers to a form to order", "Takes name, phone and address in the chat and confirms the order with delivery charge"],
+        ["Starts fresh every time and remembers nothing", "Answers with earlier conversations and orders in mind"],
+        ["Same canned reply even to complaints", "Calls the team, notes the reason and pauses itself"],
+        ["Monthly subscription even when unused", "No subscription: you pay only for replies sent"],
+      ]
+    : [
+        ["কমেন্টে কেউ উত্তর না দিলে গ্রাহক চলে যায়", "প্রতিটা কমেন্টে নাম ধরে উত্তর, সাথে ইনবক্সে পুরো তথ্য"],
+        ["নির্দিষ্ট বাটনে চাপ না দিলে কিছুই বোঝে না", "সাধারণ কথাবার্তার মতো প্রশ্ন বোঝে, বানান ভুল হলেও"],
+        ["Banglish দেখলে বোঝে না", "বাংলা, Banglish, English: তিনটাই বোঝে, তিনটাতেই উত্তর দেয়"],
+        ["দাম জিজ্ঞেস করলে শুধু “ইনবক্স চেক করুন”", "ক্যাটালগ থেকে আসল দাম, স্টক আর সাইজ বলে"],
+        ["অর্ডারের জন্য গ্রাহককে ফর্মে পাঠায়", "চ্যাটেই নাম-ফোন-ঠিকানা নিয়ে ডেলিভারি চার্জসহ অর্ডার কনফার্ম করে"],
+        ["প্রতিবার নতুন করে শুরু, আগের কিছু জানে না", "আগের কথোপকথন আর অর্ডার দেখে উত্তর দেয়"],
+        ["অভিযোগ এলেও একই রেডিমেড উত্তর", "টিমকে ডাকে, কারণ লিখে রাখে, নিজে থেমে যায়"],
+        ["ব্যবহার না করলেও মাসে মাসে সাবস্ক্রিপশন", "সাবস্ক্রিপশন নেই, খরচ শুধু পাঠানো উত্তরে"],
+      ];
 
-export function Compare() {
+export function Compare({ lang }: { lang: Lang }) {
+  const ROWS = rows(lang);
   return (
     <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
-          kicker="পার্থক্যটা কোথায়"
-          title="সাধারণ বট আটকে যায়,"
-          accent="Aialap অর্ডার শেষ করে"
+          kicker={tr(lang, "What’s different", "পার্থক্যটা কোথায়")}
+          title={tr(lang, "Ordinary bots get stuck,", "সাধারণ বট আটকে যায়,")}
+          accent={tr(lang, "Aialap closes the order", "Aialap অর্ডার শেষ করে")}
           align="center"
         />
         <div
@@ -87,7 +76,7 @@ export function Compare() {
           className="hm-card mx-auto mt-14 max-w-5xl overflow-hidden rounded-3xl"
         >
           <div className="grid grid-cols-2 border-b border-white/[0.07] text-sm font-semibold">
-            <p className="px-5 py-4 text-slate-500 sm:px-7">সাধারণ বট</p>
+            <p className="px-5 py-4 text-slate-500 sm:px-7">{tr(lang, "Ordinary bot", "সাধারণ বট")}</p>
             <p className="flex items-center gap-2 border-l border-white/[0.07] bg-[#0A7CFF]/[0.07] px-5 py-4 text-white sm:px-7">
               <span className="hm-grad-bg h-2 w-2 rounded-full" /> Aialap
             </p>
@@ -127,53 +116,58 @@ export function Pricing({
   freeCredits,
   packages,
   home,
+  lang,
 }: {
   freeCredits: number;
   packages: LandingCreditPackage[];
   home: string | null;
+  lang: Lang;
 }) {
+  const t = (en: string, bn: string) => tr(lang, en, bn);
+  const credits = (n: number) => `${num(lang, n)} ${t("credits", "ক্রেডিট")}`;
   const ledger = [
     {
       icon: <MessageSquareText className="h-4 w-4 text-[#0A7CFF]" />,
-      label: "টেক্সট ও কমেন্ট রিপ্লাই",
-      amount: `−${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট`,
+      label: t("Text and comment replies", "টেক্সট ও কমেন্ট রিপ্লাই"),
+      amount: `−${credits(CREDIT_COSTS.TEXT)}`,
     },
     {
       icon: <ImageIcon className="h-4 w-4 text-[#9b1cff]" />,
-      label: "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর",
-      amount: `−${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট`,
+      label: t("Finding products from a photo and replying", "ছবি দেখে প্রোডাক্ট খোঁজা ও উত্তর"),
+      amount: `−${credits(CREDIT_COSTS.IMAGE)}`,
     },
     {
       icon: <Mic className="h-4 w-4 text-[#FF4F8B]" />,
-      label: "ভয়েস মেসেজ শুনে উত্তর",
-      amount: `−${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট`,
+      label: t("Listening to voice messages and replying", "ভয়েস মেসেজ শুনে উত্তর"),
+      amount: `−${credits(CREDIT_COSTS.VOICE)}`,
     },
     {
       icon: <UserRound className="h-4 w-4 text-emerald-300" />,
-      label: "ম্যানুয়াল উত্তর",
-      amount: "ফ্রি",
+      label: t("Manual replies", "ম্যানুয়াল উত্তর"),
+      amount: t("Free", "ফ্রি"),
+      free: true,
     },
   ];
   const facts = [
     {
       icon: Gift,
-      title: `${toBn(freeCredits)} ফ্রি ক্রেডিট দিয়ে শুরু`,
-      body: "অ্যাকাউন্ট খুললেই পাবেন, কোনো কার্ড লাগে না। নিজের পেজে চালিয়ে দেখুন।",
+      title: t(`Start with ${num(lang, freeCredits)} free credits`, `${num(lang, freeCredits)} ফ্রি ক্রেডিট দিয়ে শুরু`),
+      body: t("Yours as soon as you sign up, no card needed. Try it on your own page.", "অ্যাকাউন্ট খুললেই পাবেন, কোনো কার্ড লাগে না। নিজের পেজে চালিয়ে দেখুন।"),
     },
     {
       icon: RotateCcw,
-      title: "উত্তর না গেলে খরচ নেই",
-      body: "কোনো কারণে উত্তর গ্রাহকের কাছে না পৌঁছালে ক্রেডিট নিজে থেকেই ফেরত আসে।",
+      title: t("No reply delivered, no charge", "উত্তর না গেলে খরচ নেই"),
+      body: t("If a reply fails to reach the customer for any reason, the credits come back automatically.", "কোনো কারণে উত্তর গ্রাহকের কাছে না পৌঁছালে ক্রেডিট নিজে থেকেই ফেরত আসে।"),
     },
     {
       icon: UserRound,
-      title: "নিজের হাতে উত্তর একদম ফ্রি",
-      body: "চ্যাট নিজের হাতে নিয়ে যত খুশি উত্তর দিন (টেক্সট, ছবি বা ইমোজি)—কোনো ক্রেডিট কাটে না।",
+      title: t("Replying yourself is free", "নিজের হাতে উত্তর একদম ফ্রি"),
+      body: t("Take over a chat and send as many replies as you like (text, photos or emoji). No credits are taken.", "চ্যাট নিজের হাতে নিয়ে যত খুশি উত্তর দিন (টেক্সট, ছবি বা ইমোজি), কোনো ক্রেডিট কাটে না।"),
     },
     {
       icon: BellRing,
-      title: "বিকাশ, নগদ ও রকেটে টপ-আপ",
-      body: "প্যাকেজ বেছে পেমেন্ট করুন, কনফার্ম হলেই পেইড ক্রেডিট নিজে থেকে যোগ হয়ে যায়।",
+      title: t("Top up with bKash, Nagad or Rocket", "বিকাশ, নগদ ও রকেটে টপ-আপ"),
+      body: t("Pick a package and pay. Paid credits are added automatically once the payment is confirmed.", "প্যাকেজ বেছে পেমেন্ট করুন, কনফার্ম হলেই পেইড ক্রেডিট নিজে থেকে যোগ হয়ে যায়।"),
     },
   ];
   return (
@@ -181,10 +175,13 @@ export function Pricing({
       <Glow className="left-0 top-1/4 h-[500px] w-[500px] bg-[#7B3CFF]/15" />
       <div className="container relative">
         <SectionHead
-          kicker="খরচ ও প্যাকেজ"
-          title="মাসিক সাবস্ক্রিপশন নেই,"
-          accent="খরচ শুধু AI উত্তরে"
-          description={`টেক্সটে ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট, ছবিতে ${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট, আর ভয়েস মেসেজে ${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট। আপনার টিমের সব ম্যানুয়াল উত্তর সম্পূর্ণ ফ্রি।`}
+          kicker={t("Pricing and packages", "খরচ ও প্যাকেজ")}
+          title={t("No monthly subscription,", "মাসিক সাবস্ক্রিপশন নেই,")}
+          accent={t("you pay only for AI replies", "খরচ শুধু AI উত্তরে")}
+          description={t(
+            `${credits(CREDIT_COSTS.TEXT)} for text, ${credits(CREDIT_COSTS.IMAGE)} for a photo and ${credits(CREDIT_COSTS.VOICE)} for a voice message. Every manual reply from your team is completely free.`,
+            `টেক্সটে ${credits(CREDIT_COSTS.TEXT)}, ছবিতে ${credits(CREDIT_COSTS.IMAGE)}, আর ভয়েস মেসেজে ${credits(CREDIT_COSTS.VOICE)}। আপনার টিমের সব ম্যানুয়াল উত্তর সম্পূর্ণ ফ্রি।`,
+          )}
         />
         <div className="mt-14 grid gap-5 lg:grid-cols-[1fr_1.15fr]">
           <div
@@ -196,14 +193,19 @@ export function Pricing({
               className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#0A7CFF]/25 blur-3xl"
             />
             <p className="relative text-sm font-medium text-slate-400">
-              শুরু মাত্র
+              {t("Starting at just", "শুরু মাত্র")}
             </p>
             <p className="relative mt-2 font-bn-num text-5xl font-bold leading-none text-white sm:text-6xl">
-              {packages.length > 0 ? `৳${toBn(Math.min(...packages.map((p) => p.amountBdt)))}` : "৳৩৯"}{" "}
-              <span className="hm-grad text-3xl sm:text-4xl">থেকে</span>
+              {`৳${num(lang, packages.length > 0 ? Math.min(...packages.map((p) => p.amountBdt)) : 39)}`}
+              {lang === "bn" ? (
+                <>
+                  {" "}
+                  <span className="hm-grad text-3xl sm:text-4xl">থেকে</span>
+                </>
+              ) : null}
             </p>
             <p className="relative mt-3 text-[15px] text-slate-400">
-              মাসিক ফি ৳০ · চুক্তি নেই · যখন খুশি রিচার্জ
+              {t("৳0 monthly fee · no contract · top up any time", "মাসিক ফি ৳০ · চুক্তি নেই · যখন খুশি রিচার্জ")}
             </p>
             <ul className="relative mt-7 space-y-2">
               {ledger.map((r) => (
@@ -216,7 +218,7 @@ export function Pricing({
                   <span
                     className={cn(
                       "font-bn-num font-semibold",
-                      r.amount === "ফ্রি"
+                      "free" in r
                         ? "text-emerald-300"
                         : "text-rose-300",
                     )}
@@ -231,8 +233,8 @@ export function Pricing({
               className="relative mt-8 w-full"
             >
               {home
-                ? "ড্যাশবোর্ড খুলুন"
-                : `${toBn(freeCredits)} ফ্রি ক্রেডিট নিন`}
+                ? t("Open dashboard", "ড্যাশবোর্ড খুলুন")
+                : t(`Get ${num(lang, freeCredits)} free credits`, `${num(lang, freeCredits)} ফ্রি ক্রেডিট নিন`)}
             </PrimaryCta>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -262,7 +264,7 @@ export function Pricing({
             className="mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5"
           >
             {packages.map((pkg, idx) => {
-              const popular = pkg.name.includes("জনপ্রিয়") || idx === 2;
+              const popular = pkg.name.includes("জনপ্রিয়") || idx === 2;
               return (
                 <div
                   key={pkg.id}
@@ -278,11 +280,10 @@ export function Pricing({
                       {pkg.name}
                     </p>
                     <p className="mt-2 font-bn-num text-3xl font-bold text-white">
-                      ৳{toBn(pkg.amountBdt)}
+                      ৳{num(lang, pkg.amountBdt)}
                     </p>
                     <p className="mt-1 inline-flex items-center gap-1.5 font-bn-num text-sm font-semibold text-emerald-300">
-                      <Coins className="h-3.5 w-3.5" /> {toBn(pkg.credits)}{" "}
-                      ক্রেডিট
+                      <Coins className="h-3.5 w-3.5" /> {credits(pkg.credits)}
                     </p>
                   </div>
                   <Link
@@ -294,7 +295,7 @@ export function Pricing({
                         : "border border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]",
                     )}
                   >
-                    {home ? "প্যাকেজ কিনুন" : "শুরু করুন"}
+                    {home ? t("Buy package", "প্যাকেজ কিনুন") : t("Get started", "শুরু করুন")}
                   </Link>
                 </div>
               );
@@ -310,38 +311,37 @@ export function Pricing({
 /* Setup                                                               */
 /* ------------------------------------------------------------------ */
 
-const SETUP = [
-  {
-    title: "অ্যাকাউন্ট খুলুন",
-    body: "Google দিয়ে এক ক্লিকে, অথবা ইমেইল-পাসওয়ার্ডে। দোকান নিজে থেকেই তৈরি হয়ে যায়।",
-  },
-  {
-    title: "প্রোডাক্ট তুলুন",
-    body: "একটা একটা করে অথবা Excel/CSV ফাইল আপলোড করে শত শত প্রোডাক্ট একসাথে তুলুন।",
-  },
-  {
-    title: "নিয়ম লিখে দিন",
-    body: "ডেলিভারি চার্জ, পেমেন্ট আর রিটার্ন পলিসি, উত্তরের ভাষা আর বিশেষ নির্দেশনা।",
-  },
-  {
-    title: "পেজ জুড়ুন",
-    body: "Facebook পেজ আর Instagram কানেক্ট করুন, সেটিংসে কমেন্ট রিপ্লাই চালু করুন।",
-  },
-  {
-    title: "টেস্ট করে লাইভ",
-    body: "আরেকটা অ্যাকাউন্ট থেকে পোস্টে কমেন্ট বা পেজে মেসেজ করে দেখুন, তারপর নিশ্চিন্ত।",
-  },
-];
+const setupSteps = (lang: Lang) =>
+  lang === "en"
+    ? [
+        { title: "Create an account", body: "One click with Google, or with email and password. Your shop is set up for you." },
+        { title: "Add products", body: "One at a time, or hundreds at once by uploading an Excel/CSV file." },
+        { title: "Write your rules", body: "Delivery charges, payment and return policy, reply language and special instructions." },
+        { title: "Connect your page", body: "Connect your Facebook page and Instagram, then turn on comment replies in settings." },
+        { title: "Test, then go live", body: "Comment on a post or message the page from another account, then relax." },
+      ]
+    : [
+        { title: "অ্যাকাউন্ট খুলুন", body: "Google দিয়ে এক ক্লিকে, অথবা ইমেইল-পাসওয়ার্ডে। দোকান নিজে থেকেই তৈরি হয়ে যায়।" },
+        { title: "প্রোডাক্ট তুলুন", body: "একটা একটা করে অথবা Excel/CSV ফাইল আপলোড করে শত শত প্রোডাক্ট একসাথে তুলুন।" },
+        { title: "নিয়ম লিখে দিন", body: "ডেলিভারি চার্জ, পেমেন্ট আর রিটার্ন পলিসি, উত্তরের ভাষা আর বিশেষ নির্দেশনা।" },
+        { title: "পেজ জুড়ুন", body: "Facebook পেজ আর Instagram কানেক্ট করুন, সেটিংসে কমেন্ট রিপ্লাই চালু করুন।" },
+        { title: "টেস্ট করে লাইভ", body: "আরেকটা অ্যাকাউন্ট থেকে পোস্টে কমেন্ট বা পেজে মেসেজ করে দেখুন, তারপর নিশ্চিন্ত।" },
+      ];
 
-export function Setup() {
+export function Setup({ lang }: { lang: Lang }) {
+  const SETUP = setupSteps(lang);
   return (
     <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
-          kicker="সেটআপ"
-          title="সাইন আপ থেকে প্রথম অর্ডার,"
-          accent="এক বসাতেই"
-          description="কোনো ডেভেলপার লাগবে না। প্রতিটা ধাপ ড্যাশবোর্ডে একটা ফর্ম পূরণের মতোই সহজ।"
+          kicker={tr(lang, "Setup", "সেটআপ")}
+          title={tr(lang, "From sign-up to first order,", "সাইন আপ থেকে প্রথম অর্ডার,")}
+          accent={tr(lang, "in one sitting", "এক বসাতেই")}
+          description={tr(
+            lang,
+            "No developer needed. Every step is as easy as filling in a form on the dashboard.",
+            "কোনো ডেভেলপার লাগবে না। প্রতিটা ধাপ ড্যাশবোর্ডে একটা ফর্ম পূরণের মতোই সহজ।",
+          )}
         />
         <div className="relative mt-14">
           <div
@@ -357,7 +357,7 @@ export function Setup() {
             {SETUP.map((s, i) => (
               <li key={s.title} data-reveal className="relative">
                 <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-[#0b0c10] font-bn-num text-lg font-bold text-white shadow-[0_0_0_6px_#050608]">
-                  {toBn(i + 1)}
+                  {num(lang, i + 1)}
                 </span>
                 <p className="mt-5 font-display text-lg font-bold text-white">
                   {s.title}
@@ -378,43 +378,33 @@ export function Setup() {
 /* Security                                                            */
 /* ------------------------------------------------------------------ */
 
-const TRUST = [
-  {
-    icon: ShieldCheck,
-    title: "প্রতিটা দোকান আলাদা",
-    body: "প্রতিটা ব্যবসার প্রোডাক্ট, চ্যাট আর অর্ডার আলাদা ওয়ার্কস্পেসে। অন্য কোনো দোকান কখনো দেখতে পায় না।",
-  },
-  {
-    icon: FileCheck2,
-    title: "যাচাই করা মেসেজ",
-    body: "Meta থেকে আসা প্রতিটা মেসেজ আর কমেন্টের সিগনেচার মিলিয়ে তবেই নেওয়া হয়।",
-  },
-  {
-    icon: KeyRound,
-    title: "পাসওয়ার্ড কখনো চাই না",
-    body: "Facebook বা Instagram-এর পাসওয়ার্ড লাগে না। শুধু পেজ কানেক্ট করার টোকেন, যা যেকোনো সময় বাতিল করা যায়।",
-  },
-  {
-    icon: LockKeyhole,
-    title: "নিরাপদ লগইন",
-    body: "Google সাইন-ইন, অথবা হ্যাশ করে রাখা পাসওয়ার্ড, সাথে সাইন করা সেশন।",
-  },
-  {
-    icon: ReceiptText,
-    title: "স্বচ্ছ হিসাব",
-    body: "প্রতিটা ক্রেডিট কোথায় খরচ হলো, কবে যোগ হলো, পুরো লেজার আপনার চোখের সামনে।",
-  },
-];
+const trust = (lang: Lang) =>
+  lang === "en"
+    ? [
+        { icon: ShieldCheck, title: "Every shop is separate", body: "Each business’s products, chats and orders live in their own workspace. No other shop can ever see them." },
+        { icon: FileCheck2, title: "Verified messages", body: "Every message and comment from Meta is accepted only after its signature checks out." },
+        { icon: KeyRound, title: "We never ask for passwords", body: "No Facebook or Instagram password needed. Only a page connection token, which you can revoke any time." },
+        { icon: LockKeyhole, title: "Secure sign-in", body: "Google sign-in or hashed passwords, with signed sessions." },
+        { icon: ReceiptText, title: "Transparent accounts", body: "Where every credit went and when it was added: the full ledger, right in front of you." },
+      ]
+    : [
+        { icon: ShieldCheck, title: "প্রতিটা দোকান আলাদা", body: "প্রতিটা ব্যবসার প্রোডাক্ট, চ্যাট আর অর্ডার আলাদা ওয়ার্কস্পেসে। অন্য কোনো দোকান কখনো দেখতে পায় না।" },
+        { icon: FileCheck2, title: "যাচাই করা মেসেজ", body: "Meta থেকে আসা প্রতিটা মেসেজ আর কমেন্টের সিগনেচার মিলিয়ে তবেই নেওয়া হয়।" },
+        { icon: KeyRound, title: "পাসওয়ার্ড কখনো চাই না", body: "Facebook বা Instagram-এর পাসওয়ার্ড লাগে না। শুধু পেজ কানেক্ট করার টোকেন, যা যেকোনো সময় বাতিল করা যায়।" },
+        { icon: LockKeyhole, title: "নিরাপদ লগইন", body: "Google সাইন-ইন, অথবা হ্যাশ করে রাখা পাসওয়ার্ড, সাথে সাইন করা সেশন।" },
+        { icon: ReceiptText, title: "স্বচ্ছ হিসাব", body: "প্রতিটা ক্রেডিট কোথায় খরচ হলো, কবে যোগ হলো, পুরো লেজার আপনার চোখের সামনে।" },
+      ];
 
-export function Security() {
+export function Security({ lang }: { lang: Lang }) {
+  const TRUST = trust(lang);
   return (
     <section className="relative py-16 sm:py-20">
       <div className="container">
         <SectionHead
-          kicker="নিরাপত্তা"
-          title="আপনার দোকানের তথ্য"
-          accent="থাকে তালাবদ্ধ"
-          description="কোথায় কী থাকে, কে দেখতে পায়: কোনো লুকোছাপা ছাড়া।"
+          kicker={tr(lang, "Security", "নিরাপত্তা")}
+          title={tr(lang, "Your shop’s data", "আপনার দোকানের তথ্য")}
+          accent={tr(lang, "stays locked", "থাকে তালাবদ্ধ")}
+          description={tr(lang, "What is stored where, and who can see it, with nothing hidden.", "কোথায় কী থাকে, কে দেখতে পায়: কোনো লুকোছাপা ছাড়া।")}
         />
         <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {TRUST.map((t) => (
@@ -445,7 +435,8 @@ export function Security() {
 /* ------------------------------------------------------------------ */
 
 /** Landing FAQ; also feeds the FAQPage JSON-LD on the landing page. */
-export function faqItems(freeCredits: number): { q: string; a: string }[] {
+export function faqItems(freeCredits: number, lang: Lang = "bn"): { q: string; a: string }[] {
+  if (lang === "en") return faqItemsEn(freeCredits);
   return [
     {
       q: "কমেন্টের উত্তর কীভাবে দেয়?",
@@ -472,12 +463,12 @@ export function faqItems(freeCredits: number): { q: string; a: string }[] {
       a: "কখনোই না। Messenger আর Instagram কানেক্ট হয় পেজের অ্যাক্সেস টোকেন দিয়ে। কানেকশন বাদ দিতে চাইলে ড্যাশবোর্ড থেকেই চ্যানেলটা মুছে দিন।",
     },
     {
-      q: "গ্রাহক ভয়েস মেসেজ বা ছবি পাঠালে কি AI বুঝতে পারে?",
-      a: "হ্যাঁ! গ্রাহক বাংলা বা Banglish-এ ভয়েস মেসেজ পাঠালে AI তা শুনে বুঝে উত্তর দেয়, আর প্রোডাক্টের ছবি পাঠালে ক্যাটালগ থেকে মিলিয়ে দাম ও স্টক জানিয়ে দেয়।",
+      q: "গ্রাহক ভয়েস মেসেজ বা ছবি পাঠালে কি AI বুঝতে পারে?",
+      a: "হ্যাঁ! গ্রাহক বাংলা বা Banglish-এ ভয়েস মেসেজ পাঠালে AI তা শুনে বুঝে উত্তর দেয়, আর প্রোডাক্টের ছবি পাঠালে ক্যাটালগ থেকে মিলিয়ে দাম ও স্টক জানিয়ে দেয়।",
     },
     {
       q: "খরচের হিসাবটা কীভাবে হয়?",
-      a: `টেক্সট ও কমেন্ট রিপ্লাইয়ে ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট, ছবি প্রসেসিংসহ রিপ্লাইয়ে ${toBn(CREDIT_COSTS.IMAGE)} ক্রেডিট এবং ভয়েস মেসেজে ${toBn(CREDIT_COSTS.VOICE)} ক্রেডিট কাটে। শুরুতে ${toBn(freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের ম্যানুয়াল উত্তরে কোনো খরচ নেই।`,
+      a: `টেক্সট ও কমেন্ট রিপ্লাইয়ে ${num("bn", CREDIT_COSTS.TEXT)} ক্রেডিট, ছবি প্রসেসিংসহ রিপ্লাইয়ে ${num("bn", CREDIT_COSTS.IMAGE)} ক্রেডিট এবং ভয়েস মেসেজে ${num("bn", CREDIT_COSTS.VOICE)} ক্রেডিট কাটে। শুরুতে ${num("bn", freeCredits)} ক্রেডিট ফ্রি। উত্তর না পৌঁছালে ক্রেডিট ফেরত আসে, টিমের ম্যানুয়াল উত্তরে কোনো খরচ নেই।`,
     },
     {
       q: "ক্রেডিট শেষ হয়ে গেলে কী হয়?",
@@ -494,17 +485,70 @@ export function faqItems(freeCredits: number): { q: string; a: string }[] {
   ];
 }
 
-export function Faq({ freeCredits }: { freeCredits: number }) {
-  const items = faqItems(freeCredits);
+function faqItemsEn(freeCredits: number): { q: string; a: string }[] {
+  return [
+    {
+      q: "How does it reply to comments?",
+      a: "When someone comments on your Facebook page or Instagram post, the AI posts a short reply under it using their name, and sends the full price, stock and delivery details to their Messenger or Instagram inbox. If the customer replies there, the chat continues in your Inbox.",
+    },
+    {
+      q: "Can I write my own comment reply?",
+      a: "Yes. Save a fixed public reply in settings, such as “{name}, check your inbox ✅”. The customer’s name replaces {name}. Leave it empty and the AI writes a fresh reply for each comment. Public replies and inbox messages can each be turned off.",
+    },
+    {
+      q: "Will it reply to every comment?",
+      a: "No. The AI skips spam, abuse, other sellers’ links and comments that only tag a friend, and no credits are taken for them. It doesn’t reply to your page’s own comments either.",
+    },
+    {
+      q: "What if the AI says something wrong?",
+      a: "The AI answers only from your catalog and settings and never makes up prices or stock. When it doesn’t know, it calls your team. You can also take over any chat from the inbox in one click.",
+    },
+    {
+      q: "Which languages does it reply in?",
+      a: "Bangla, Banglish and English. With ‘Auto’ in settings it replies in whatever language the customer writes; you can also pick one fixed language.",
+    },
+    {
+      q: "Do I have to give my Facebook password?",
+      a: "Never. Messenger and Instagram connect with the page’s access token. To remove the connection, delete the channel from the dashboard.",
+    },
+    {
+      q: "Can the AI understand voice messages and photos?",
+      a: "Yes! When a customer sends a voice message in Bangla or Banglish, the AI listens and replies. When they send a product photo, it matches it to your catalog and tells them the price and stock.",
+    },
+    {
+      q: "How is the cost calculated?",
+      a: `Text and comment replies take ${CREDIT_COSTS.TEXT} credits, replies that process a photo take ${CREDIT_COSTS.IMAGE} credits and voice messages take ${CREDIT_COSTS.VOICE} credits. You start with ${freeCredits} free credits. Credits come back if a reply isn’t delivered, and your team’s manual replies cost nothing.`,
+    },
+    {
+      q: "What happens when credits run out?",
+      a: "The dashboard warns you when credits run low. When they run out, the AI stops replying, but customer messages keep arriving in the inbox and you can answer them yourself. Top up and the AI is back on.",
+    },
+    {
+      q: "Where do I find the orders?",
+      a: "On the dashboard’s Orders page, with the customer’s name, phone, address, products, delivery charge and total. Confirm or cancel from there; cancelling returns the stock automatically.",
+    },
+    {
+      q: "Can I reply myself sometimes?",
+      a: "Of course. Turn on ‘Human takeover’ in any chat and the AI pauses there while you reply from the inbox. Turn it off when you are done and the AI takes over again.",
+    },
+  ];
+}
+
+export function Faq({ freeCredits, lang }: { freeCredits: number; lang: Lang }) {
+  const items = faqItems(freeCredits, lang);
   return (
     <section id="faq" className="relative scroll-mt-28 py-16 sm:py-20">
       <div className="container grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <SectionHead
-            kicker="প্রশ্ন-উত্তর"
-            title="প্রশ্ন"
-            accent="আছে?"
-            description="এখানে না পেলে অ্যাকাউন্ট খুলে ড্যাশবোর্ড ঘুরে দেখুন। ফ্রি ক্রেডিটেই সব ফিচার চালিয়ে দেখা যায়।"
+            kicker={tr(lang, "FAQ", "প্রশ্ন-উত্তর")}
+            title={tr(lang, "Got", "প্রশ্ন")}
+            accent={tr(lang, "questions?", "আছে?")}
+            description={tr(
+              lang,
+              "Not answered here? Create an account and look around the dashboard. Every feature can be tried with the free credits.",
+              "এখানে না পেলে অ্যাকাউন্ট খুলে ড্যাশবোর্ড ঘুরে দেখুন। ফ্রি ক্রেডিটেই সব ফিচার চালিয়ে দেখা যায়।",
+            )}
           />
         </div>
         <FaqList items={items} />
@@ -520,9 +564,11 @@ export function Faq({ freeCredits }: { freeCredits: number }) {
 export function FinalCta({
   freeCredits,
   home,
+  lang,
 }: {
   freeCredits: number;
   home: string | null;
+  lang: Lang;
 }) {
   return (
     <section className="px-3 py-12 sm:px-5 sm:py-16">
@@ -554,29 +600,32 @@ export function FinalCta({
             data-words
             className="mx-auto max-w-3xl font-display text-4xl font-extrabold leading-[1.15] tracking-tight text-white sm:text-6xl"
           >
-            <Words text="ইনবক্স আর কমেন্ট সামলাক AI," />{" "}
-            <Words text="আপনি সামলান ব্যবসা।" className="hm-grad" />
+            <Words text={tr(lang, "Let AI handle the inbox and comments,", "ইনবক্স আর কমেন্ট সামলাক AI,")} />{" "}
+            <Words text={tr(lang, "you run the business.", "আপনি সামলান ব্যবসা।")} className="hm-grad" />
           </h2>
           <p
             data-reveal
             className="mx-auto mt-6 max-w-xl text-base text-slate-300 sm:text-lg"
           >
-            {toBn(freeCredits)} ফ্রি ক্রেডিটে আজই নিজের পেজে চালিয়ে দেখুন।
-            প্রথম অর্ডারটা হয়তো আজ রাতেই আসবে।
+            {tr(
+              lang,
+              `Try it on your own page today with ${num(lang, freeCredits)} free credits. Your first order might come in tonight.`,
+              `${num(lang, freeCredits)} ফ্রি ক্রেডিটে আজই নিজের পেজে চালিয়ে দেখুন। প্রথম অর্ডারটা হয়তো আজ রাতেই আসবে।`,
+            )}
           </p>
           <div
             data-reveal
             className="mt-10 flex flex-wrap items-center justify-center gap-3"
           >
             <PrimaryCta href={home ?? "/register"}>
-              {home ? "ড্যাশবোর্ড খুলুন" : "ফ্রি অ্যাকাউন্ট খুলুন"}
+              {home ? tr(lang, "Open dashboard", "ড্যাশবোর্ড খুলুন") : tr(lang, "Create a free account", "ফ্রি অ্যাকাউন্ট খুলুন")}
             </PrimaryCta>
             {!home ? (
               <Link
                 href="/login"
                 className="inline-flex h-12 items-center rounded-full border border-white/15 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
               >
-                আগে থেকেই অ্যাকাউন্ট আছে
+                {tr(lang, "I already have an account", "আগে থেকেই অ্যাকাউন্ট আছে")}
               </Link>
             ) : null}
           </div>
@@ -591,28 +640,38 @@ type FooterCol = {
   links: { label: string; href: string; page?: boolean }[];
 };
 
-const FOOTER_COLS: FooterCol[] = [
+const footerCols = (lang: Lang, viewer: HomeViewer | null): FooterCol[] => [
   {
-    title: "প্রোডাক্ট",
+    title: tr(lang, "Product", "প্রোডাক্ট"),
     links: [
-      { label: "কীভাবে কাজ করে", href: "#how" },
-      { label: "ফিচার", href: "#features" },
-      { label: "খরচ", href: "#pricing" },
+      { label: tr(lang, "How it works", "কীভাবে কাজ করে"), href: "#how" },
+      { label: tr(lang, "Features", "ফিচার"), href: "#features" },
+      { label: tr(lang, "Pricing", "খরচ"), href: "#pricing" },
     ],
   },
+  // Logged-in visitors get their dashboard/account instead of sign-up/login links.
+  viewer
+    ? {
+        title: tr(lang, "Your account", "আপনার অ্যাকাউন্ট"),
+        links: [
+          { label: tr(lang, "Dashboard", "ড্যাশবোর্ড"), href: viewer.dashboardHref, page: true },
+          ...(viewer.accountHref ? [{ label: tr(lang, "Account", "অ্যাকাউন্ট"), href: viewer.accountHref, page: true }] : []),
+          { label: tr(lang, "FAQ", "প্রশ্ন-উত্তর"), href: "#faq" },
+        ],
+      }
+    : {
+        title: tr(lang, "Get started", "শুরু করুন"),
+        links: [
+          { label: tr(lang, "Create a free account", "ফ্রি অ্যাকাউন্ট খুলুন"), href: "/register", page: true },
+          { label: tr(lang, "Log in", "লগইন"), href: "/login", page: true },
+          { label: tr(lang, "FAQ", "প্রশ্ন-উত্তর"), href: "#faq" },
+        ],
+      },
   {
-    title: "শুরু করুন",
+    title: tr(lang, "Policies", "নীতিমালা"),
     links: [
-      { label: "ফ্রি অ্যাকাউন্ট খুলুন", href: "/register", page: true },
-      { label: "লগইন", href: "/login", page: true },
-      { label: "প্রশ্ন-উত্তর", href: "#faq" },
-    ],
-  },
-  {
-    title: "নীতিমালা",
-    links: [
-      { label: "প্রাইভেসি পলিসি", href: "/privacy", page: true },
-      { label: "শর্তাবলি", href: "/terms", page: true },
+      { label: tr(lang, "Privacy policy", "প্রাইভেসি পলিসি"), href: `/privacy${lang === "bn" ? "?lang=bn" : ""}`, page: true },
+      { label: tr(lang, "Terms", "শর্তাবলি"), href: `/terms${lang === "bn" ? "?lang=bn" : ""}`, page: true },
     ],
   },
 ];
@@ -631,16 +690,18 @@ export type FooterContact = {
 export function HomeFooter({
   viewer,
   contact,
+  lang,
 }: {
   viewer: HomeViewer | null;
   contact: FooterContact;
+  lang: Lang;
 }) {
   // Support channels + socials, shown together as one row of round brand-coloured icon buttons.
   const tg = contact?.telegramHandle?.replace(/^@/, "");
   const channels = [
     contact?.supportPhone && {
       icon: <Phone className="h-4 w-4" />,
-      label: `ফোন: ${contact.supportPhone}`,
+      label: `${tr(lang, "Phone", "ফোন")}: ${contact.supportPhone}`,
       href: `tel:${contact.supportPhone}`,
       tone: "text-sky-300 hover:bg-sky-500 hover:text-white",
     },
@@ -660,7 +721,7 @@ export function HomeFooter({
     },
     contact?.supportEmail && {
       icon: <Mail className="h-4 w-4" />,
-      label: `ইমেইল: ${contact.supportEmail}`,
+      label: `${tr(lang, "Email", "ইমেইল")}: ${contact.supportEmail}`,
       href: `mailto:${contact.supportEmail}`,
       tone: "text-violet-300 hover:bg-violet-500 hover:text-white",
     },
@@ -689,7 +750,7 @@ export function HomeFooter({
   const legalPhone = contact?.supportPhone?.trim() || contact?.whatsappNumber?.trim() || null;
   const legalEmail = contact?.supportEmail?.trim() || "support@aialap.com";
   const legalRows: { icon: ReactNode; text: string; href?: string; strong?: boolean }[] = [
-    { icon: <UserRound className="h-4 w-4" />, text: `Operated by ${LEGAL_OPERATOR.name}`, strong: true },
+    { icon: <UserRound className="h-4 w-4" />, text: `${tr(lang, "Operated by", "পরিচালনায়:")} ${LEGAL_OPERATOR.name}`, strong: true },
     { icon: <MapPin className="h-4 w-4" />, text: LEGAL_OPERATOR.address },
     ...(legalPhone
       ? [{ icon: <Phone className="h-4 w-4" />, text: legalPhone, href: `tel:${legalPhone.replace(/[^\d+]/g, "")}` }]
@@ -697,21 +758,7 @@ export function HomeFooter({
     { icon: <Mail className="h-4 w-4" />, text: legalEmail, href: `mailto:${legalEmail}` },
   ];
 
-  // Logged-in visitors get their dashboard/account instead of sign-up/login links.
-  const cols = FOOTER_COLS.map((col) =>
-    col.title === "শুরু করুন" && viewer
-      ? {
-          title: "আপনার অ্যাকাউন্ট",
-          links: [
-            { label: "ড্যাশবোর্ড", href: viewer.dashboardHref, page: true },
-            ...(viewer.accountHref
-              ? [{ label: "অ্যাকাউন্ট", href: viewer.accountHref, page: true }]
-              : []),
-            { label: "প্রশ্ন-উত্তর", href: "#faq" },
-          ],
-        }
-      : col,
-  );
+  const cols = footerCols(lang, viewer);
   return (
     <footer className="relative overflow-hidden border-t border-white/[0.06]">
       {/* Brand-gradient hairline + soft glow */}
@@ -726,15 +773,18 @@ export function HomeFooter({
 
       <div className="container relative grid gap-12 py-14 lg:grid-cols-[1.3fr_2fr]">
         <div className="max-w-sm">
-          <HomeLogo />
+          <HomeLogo lang={lang} />
           <p className="mt-5 text-sm leading-relaxed text-slate-400">
-            Messenger, Instagram আর পোস্টের কমেন্টে উত্তর দেয়, অর্ডার নেয়।
-            বাংলাদেশের অনলাইন ব্যবসার জন্য তৈরি AI সেলস এজেন্ট।
+            {tr(
+              lang,
+              "Replies on Messenger, Instagram and post comments, and takes orders. The AI sales agent built for online businesses in Bangladesh.",
+              "Messenger, Instagram আর পোস্টের কমেন্টে উত্তর দেয়, অর্ডার নেয়। বাংলাদেশের অনলাইন ব্যবসার জন্য তৈরি AI সেলস এজেন্ট।",
+            )}
           </p>
           {/* Who runs Aialap, in plain text: Meta Business Verification checks the site for this. */}
           <div className="mt-6">
             <p className="text-xs font-semibold uppercase tracking-wider text-white">
-              ব্যবসার তথ্য
+              {tr(lang, "Business information", "ব্যবসার তথ্য")}
             </p>
             <ul lang="en" className="mt-3.5 space-y-2 text-sm leading-6 text-slate-400">
               {legalRows.map((r) => (
@@ -789,9 +839,9 @@ export function HomeFooter({
       </div>
 
       <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] pb-24 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:py-6">
-        <p>© {toBn(new Date().getFullYear())} Aialap · সর্বস্বত্ব সংরক্ষিত</p>
+        <p>© {num(lang, new Date().getFullYear())} Aialap · {tr(lang, "All rights reserved", "সর্বস্বত্ব সংরক্ষিত")}</p>
         {channels.length > 0 ? (
-          <ul aria-label="যোগাযোগ" className="flex flex-wrap items-center gap-2">
+          <ul aria-label={tr(lang, "Contact", "যোগাযোগ")} className="flex flex-wrap items-center gap-2">
             {channels.map((c) => (
               <li key={c.href}>
                 <a

@@ -61,16 +61,16 @@ function getSamplePrompts(businessType: BusinessType, bn: boolean): string[] {
 function getWelcomeText(businessType: BusinessType, workspaceName: string, bn: boolean): string {
   if (businessType === "CONTENT_CREATOR") {
     return bn
-      ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। ফলোয়ার সেজে পেজ বা রিসোর্স সম্পর্কে প্রশ্ন করে উত্তর পরীক্ষা করুন — কোনো ভুল পেলে নিচে "শেখান" চাপুন।`
+      ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। ফলোয়ার সেজে পেজ বা রিসোর্স সম্পর্কে প্রশ্ন করে উত্তর পরীক্ষা করুন — কোনো ভুল পেলে নিচে "শেখান" চাপুন।`
       : `Welcome! I'm ${workspaceName}'s AI assistant. Ask questions as a follower to test replies — click "Teach AI" on any reply to refine it.`;
   }
   if (businessType === "SERVICE_BUSINESS") {
     return bn
-      ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে সার্ভিসের ফি জিজ্ঞেস করুন অথবা নাম ও ফোন দিয়ে টেস্ট বুকিং করে দেখুন।`
+      ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে সার্ভিসের ফি জিজ্ঞেস করুন অথবা নাম ও ফোন দিয়ে টেস্ট বুকিং করে দেখুন।`
       : `Welcome! I'm ${workspaceName}'s AI assistant. Ask about services or provide your name and phone to test booking.`;
   }
   return bn
-    ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে প্রশ্ন করুন অথবা নাম, ফোন ও ঠিকানা দিয়ে একটি টেস্ট অর্ডার/বুকিং করে দেখুন।`
+    ? `স্বাগতম! আমি ${workspaceName}-এর AI অ্যাসিস্ট্যান্ট। কাস্টমার সেজে প্রশ্ন করুন অথবা নাম, ফোন ও ঠিকানা দিয়ে একটি টেস্ট অর্ডার/বুকিং করে দেখুন।`
     : `Welcome! I'm ${workspaceName}'s AI assistant. Ask about products or provide your name, phone, and address to test booking an order.`;
 }
 
@@ -262,7 +262,7 @@ function SandboxChatBody({
       if (!res.ok) {
         setMessages((prev) => [
           ...prev,
-          { id: `err_${Date.now()}`, role: "SYSTEM", content: data.error ?? "AI-এর সাথে সংযোগ করা যায়নি" },
+          { id: `err_${Date.now()}`, role: "SYSTEM", content: data.error ?? (bn ? "AI-এর সাথে সংযোগ করা যায়নি" : "Couldn’t reach the AI") },
         ]);
       } else if (data.reply?.content) {
         setMessages((prev) => [
@@ -278,7 +278,7 @@ function SandboxChatBody({
         if (Array.isArray(data.orderIds) && data.orderIds.length > 0) {
           setMessages((prev) => [
             ...prev,
-            { id: `ord_${Date.now()}`, role: "SYSTEM", content: "টেস্ট অর্ডার কনফার্ম হয়েছে! Orders পেজে দেখতে পাবেন।" },
+            { id: `ord_${Date.now()}`, role: "SYSTEM", content: bn ? "টেস্ট অর্ডার কনফার্ম হয়েছে! Orders পেজে দেখতে পাবেন।" : "Test order confirmed! You’ll find it on the Orders page." },
           ]);
           router.refresh();
         }
@@ -290,11 +290,17 @@ function SandboxChatBody({
             role: "SYSTEM",
             content:
               data.status === "NO_CREDITS"
-                ? "ক্রেডিট শেষ হয়ে গেছে। টেস্ট ক্রেডিট যোগ করুন।"
+                ? bn
+                  ? "ক্রেডিট শেষ হয়ে গেছে। টেস্ট ক্রেডিট যোগ করুন।"
+                  : "You’re out of credits. Add test credits."
                 : data.status === "AI_DISABLED"
-                  ? "Settings থেকে AI auto-reply বন্ধ করা আছে।"
+                  ? bn
+                    ? "Settings থেকে AI auto-reply বন্ধ করা আছে।"
+                    : "AI auto-reply is turned off in Settings."
                   : data.status === "ERROR"
-                    ? "AI উত্তর তৈরি করতে পারেনি (সার্ভার লগ বা API key/model চেক করুন)।"
+                    ? bn
+                      ? "AI উত্তর তৈরি করতে পারেনি (সার্ভার লগ বা API key/model চেক করুন)।"
+                      : "The AI couldn’t write a reply (check the server log or the API key/model)."
                     : `Status: ${data.status ?? "No reply"}`,
           },
         ]);
@@ -302,7 +308,7 @@ function SandboxChatBody({
     } catch {
       setMessages((prev) => [
         ...prev,
-        { id: `net_${Date.now()}`, role: "SYSTEM", content: "নেটওয়ার্ক এরর। আবার চেষ্টা করুন।" },
+        { id: `net_${Date.now()}`, role: "SYSTEM", content: bn ? "নেটওয়ার্ক এরর। আবার চেষ্টা করুন।" : "Network error. Please try again." },
       ]);
     } finally {
       setSending(false);
@@ -433,7 +439,7 @@ function SandboxChatBody({
         <div className="space-y-2.5 border-b border-indigo-500/25 bg-indigo-500/[0.07] p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-white">{bn ? "ভুল উত্তর ঠিক করুন / AI-কে শেখান" : "Fix reply / Teach AI"}</p>
-            <button type="button" onClick={() => setTrainTarget(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+            <button type="button" onClick={() => setTrainTarget(null)} className="text-slate-400 hover:text-white" aria-label={bn ? "বন্ধ করুন" : "Close"}>
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -476,7 +482,7 @@ function SandboxChatBody({
         <div className="scrollbar-thin max-h-[58vh] space-y-2.5 overflow-y-auto border-b border-indigo-500/25 bg-indigo-500/[0.07] p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-white">{bn ? "AI-কে যা শেখানো হয়েছে" : "What the AI has been taught"}</p>
-            <button type="button" onClick={() => setRulesOpen(false)} className="text-slate-400 hover:text-white" aria-label="Close">
+            <button type="button" onClick={() => setRulesOpen(false)} className="text-slate-400 hover:text-white" aria-label={bn ? "বন্ধ করুন" : "Close"}>
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -664,7 +670,7 @@ function SandboxChatBody({
                       className="inline-flex items-center gap-1 px-1 text-[11px] text-indigo-300/90 hover:text-indigo-200 hover:underline"
                     >
                       <PencilLine className="h-3 w-3" />
-                      {bn ? "ভুল হয়েছে / AI-কে শেখান" : "Fix / Teach AI"}
+                      {bn ? "ভুল হয়েছে / AI-কে শেখান" : "Fix / Teach AI"}
                     </button>
                   )}
                 </div>
@@ -711,12 +717,12 @@ function SandboxChatBody({
             onChange={(e) => setInput(e.target.value)}
             placeholder={
               businessType === "CONTENT_CREATOR"
-                ? bn ? "ফলোয়ার সেজে মেসেজ লিখুন…" : "Type a test message as a follower…"
+                ? bn ? "ফলোয়ার সেজে মেসেজ লিখুন…" : "Type a test message as a follower…"
                 : bn ? "কাস্টমার সেজে মেসেজ লিখুন…" : "Type a test message as a customer…"
             }
             disabled={sending}
           />
-          <Button type="submit" size="icon" disabled={sending || !input.trim()} aria-label="Send test message">
+          <Button type="submit" size="icon" disabled={sending || !input.trim()} aria-label={bn ? "টেস্ট মেসেজ পাঠান" : "Send test message"}>
             <Send className="h-4 w-4" />
           </Button>
         </form>

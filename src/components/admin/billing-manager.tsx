@@ -23,7 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch-row";
 import { NumberInput } from "@/components/shared/number-input";
 import { toast } from "@/lib/toast";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -236,12 +236,7 @@ export function CreditPackagesCard({
                   control={form.control}
                   name="isActive"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5">
-                      <FormLabel className="cursor-pointer">{bn ? "মার্চেন্টদের জন্য সক্রিয়" : "Active for merchants"}</FormLabel>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                    <SwitchRow checked={field.value} onCheckedChange={field.onChange} title={bn ? "মার্চেন্টদের জন্য সক্রিয়" : "Active for merchants"} />
                   )}
                 />
               </div>

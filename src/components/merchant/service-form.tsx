@@ -11,7 +11,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch-row";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/shared/number-input";
 import { ImageUploader } from "@/components/shared/image-uploader";
@@ -418,17 +418,7 @@ export function ServiceForm({
                   control={form.control}
                   name="isActive"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between gap-4 space-y-0">
-                      <div className="space-y-0.5">
-                        <FormLabel className="cursor-pointer">{bn ? "AI-এর কাছে দৃশ্যমান" : "Visible to the AI"}</FormLabel>
-                        <FormDescription>
-                          {bn ? "বন্ধ থাকলে AI কাস্টমারকে এই সার্ভিস দেখাবে না।" : "Hidden services are never offered to customers."}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                    <SwitchRow checked={field.value} onCheckedChange={field.onChange} title={bn ? "AI-এর কাছে দৃশ্যমান" : "Visible to the AI"} description={bn ? "বন্ধ থাকলে AI কাস্টমারকে এই সার্ভিস দেখাবে না।" : "Hidden services are never offered to customers."} />
                   )}
                 />
               </CardContent>

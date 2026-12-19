@@ -6,7 +6,8 @@ import { toast } from "@/lib/toast";
 import type { Lang } from "@/lib/i18n";
 import { NOTIFICATION_LABELS, NOTIFICATION_TYPES, type NotificationType } from "@/lib/notification-prefs";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch-row";
+import { NOTIFICATION_ICONS } from "@/components/shared/notification-icons";
 import { updateMyNotificationsAction } from "@/server/actions/account";
 
 /** Sound + system notification on/off for the signed-in member, per type they can receive. */
@@ -35,22 +36,20 @@ export function MyNotificationsForm({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {types.map((type) => {
         const label = NOTIFICATION_LABELS[type];
         const isMuted = muted.includes(type);
+        const Icon = NOTIFICATION_ICONS[type];
         return (
-          <div key={type} className="flex items-center justify-between gap-4">
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium leading-none">{bn ? label.bn : label.en}</p>
-              <p className="text-[0.8rem] text-muted-foreground">{bn ? label.bnHint : label.enHint}</p>
-            </div>
-            <Switch
-              checked={!isMuted}
-              aria-label={bn ? label.bn : label.en}
-              onCheckedChange={(on) => setMuted((prev) => (on ? prev.filter((t) => t !== type) : [...prev, type]))}
-            />
-          </div>
+          <SwitchRow
+            key={type}
+            icon={<Icon />}
+            title={bn ? label.bn : label.en}
+            description={bn ? label.bnHint : label.enHint}
+            checked={!isMuted}
+            onCheckedChange={(on) => setMuted((prev) => (on ? prev.filter((t) => t !== type) : [...prev, type]))}
+          />
         );
       })}
       <div className="flex justify-end">

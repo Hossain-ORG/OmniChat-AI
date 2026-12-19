@@ -403,7 +403,7 @@ export function ReplyBox({ conversationId, lang = "en" }: { conversationId: stri
                   type="submit"
                   className="h-[44px] shrink-0 gap-2 rounded-xl px-4 font-semibold sm:px-5"
                   disabled={busy}
-                  aria-label="Send reply"
+                  aria-label={bn ? "উত্তর পাঠান" : "Send reply"}
                 >
                   {form.formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   <span className="hidden sm:inline">{bn ? "পাঠান" : "Send"}</span>

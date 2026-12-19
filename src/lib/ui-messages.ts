@@ -150,6 +150,25 @@ const PAIRS: ReadonlyArray<readonly [en: string, bn: string]> = [
   ["Credit amount must be a positive integer", "ক্রেডিটের পরিমাণ ১ বা তার বেশি পূর্ণ সংখ্যা হতে হবে"],
 
   // Sign-up / auth (these schemas are written in Bangla; English for readers who chose English)
+  ["You don't have permission to do that.", "আপনার এই কাজের অনুমতি নেই।"],
+  ["Upload failed", "আপলোড হয়নি"],
+  ["Enter a valid http(s) link", "সঠিক http(s) লিংক দিন"],
+  ["This team is full. Contact the person who invited you.", "এই টিমে আর জায়গা নেই। যিনি ইনভাইট করেছেন তাঁর সাথে যোগাযোগ করুন।"],
+  ["This invite no longer works. Ask for a new link.", "ইনভাইটটি আর কাজ করছে না। নতুন লিংক চেয়ে নিন।"],
+  ["The account for this email is being deleted.", "এই ইমেইলের অ্যাকাউন্টটি ডিলিট হওয়ার প্রক্রিয়ায় আছে।"],
+  [
+    "Log in with your previous password or Google. From there you can restore the account or start fresh.",
+    "আগের পাসওয়ার্ড বা Google দিয়ে লগইন করুন। সেখান থেকে অ্যাকাউন্ট ফিরিয়ে আনতে বা নতুন করে শুরু করতে পারবেন।",
+  ],
+  ["An account with this email already exists. Log in or reset your password.", "এই ইমেইলে একটি অ্যাকাউন্ট আগেই আছে। লগইন করুন বা পাসওয়ার্ড রিসেট করুন।"],
+  ["Account created! You join the team as soon as you confirm your email.", "অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল কনফার্ম করলেই টিমে যোগ হবেন।"],
+  [
+    "Account created, but the email couldn't be sent. Press Send again. You join the team once you confirm.",
+    "অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু ইমেইল পাঠানো যায়নি। আবার পাঠান চাপুন। কনফার্ম করলেই টিমে যোগ হবেন।",
+  ],
+  ["Account created! We sent a link to confirm your email.", "অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল কনফার্ম করার লিংক পাঠানো হয়েছে।"],
+  ["Account created, but the email couldn't be sent. Press Send again.", "অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু ইমেইল পাঠানো যায়নি। আবার পাঠান চাপুন।"],
+  ["Email confirmed, you've joined the team! 🎉", "ইমেইল কনফার্ম হয়েছে, আপনি টিমে যোগ দিয়েছেন! 🎉"],
   ["Email is too long", "ইমেইল অনেক লম্বা"],
   ["Password must be at least 8 characters", "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে"],
   ["Password is too long", "পাসওয়ার্ড অনেক লম্বা"],
@@ -234,6 +253,7 @@ const toAsciiDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String("০�
 /** Bangla messages with a number inside → English. */
 const BN_PATTERNS: ReadonlyArray<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^স্বাগতম, (.+)!$/, (m) => `Welcome, ${m[1]}!`],
+  [/^এই ইনভাইট (.+)-এর জন্য$/, (m) => `This invite is for ${m[1]}`],
   [/^অনেকবার চেষ্টা করা হয়েছে। (\S+) মিনিট পর আবার চেষ্টা করুন।$/, (m) => `Too many attempts. Please try again in ${toAsciiDigits(m[1])} minutes.`],
   [
     /^এই নেটওয়ার্ক থেকে অনেকগুলো অ্যাকাউন্ট খোলা হয়েছে। (\S+) মিনিট পর আবার চেষ্টা করুন।$/,

@@ -12,8 +12,10 @@ import { handleActionResult } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/validations/auth";
 import { resetPasswordAction } from "@/server/actions/auth";
+import { pick, type Lang } from "@/lib/i18n";
 
-export function ResetPasswordForm({ token }: { token: string }) {
+export function ResetPasswordForm({ token, lang }: { token: string; lang: Lang }) {
+  const t = (en: string, bn: string) => pick(lang, en, bn);
   const [done, setDone] = useState(false);
   const form = useForm<ResetPasswordInput>({
     resolver: zodResolver(resetPasswordSchema),
@@ -34,12 +36,17 @@ export function ResetPasswordForm({ token }: { token: string }) {
             <CheckCircle2 className="h-5 w-5" />
           </span>
           <div>
-            <p className="font-semibold text-white">পাসওয়ার্ড বদলানো হয়েছে</p>
-            <p className="mt-1">নিরাপত্তার জন্য সব ডিভাইস থেকে লগআউট করা হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।</p>
+            <p className="font-semibold text-white">{t("Password changed", "পাসওয়ার্ড বদলানো হয়েছে")}</p>
+            <p className="mt-1">
+              {t(
+                "For your security you were logged out on every device. Log in with your new password now.",
+                "নিরাপত্তার জন্য সব ডিভাইস থেকে লগআউট করা হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।",
+              )}
+            </p>
           </div>
         </div>
         <Button asChild className="h-11 w-full text-[15px]">
-          <Link href="/login">লগইন করুন</Link>
+          <Link href="/login">{t("Log in", "লগইন করুন")}</Link>
         </Button>
       </div>
     );
@@ -53,11 +60,11 @@ export function ResetPasswordForm({ token }: { token: string }) {
           name="password"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>নতুন পাসওয়ার্ড</FormLabel>
+              <FormLabel>{t("New password", "নতুন পাসওয়ার্ড")}</FormLabel>
               <FormControl>
-                <PasswordInput autoComplete="new-password" autoFocus placeholder="নতুন পাসওয়ার্ড লিখুন" className="h-11" {...field} />
+                <PasswordInput autoComplete="new-password" autoFocus placeholder={t("Enter a new password", "নতুন পাসওয়ার্ড লিখুন")} className="h-11" {...field} />
               </FormControl>
-              <FormDescription>কমপক্ষে ৮ অক্ষর, অন্তত একটি অক্ষর আর একটি সংখ্যা।</FormDescription>
+              <FormDescription>{t("At least 8 characters, with at least one letter and one number.", "কমপক্ষে ৮ অক্ষর, অন্তত একটি অক্ষর আর একটি সংখ্যা।")}</FormDescription>
               <FormMessage />
             </FormItem>
           )}
@@ -67,9 +74,9 @@ export function ResetPasswordForm({ token }: { token: string }) {
           name="confirmPassword"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>পাসওয়ার্ড আবার লিখুন</FormLabel>
+              <FormLabel>{t("Confirm password", "পাসওয়ার্ড আবার লিখুন")}</FormLabel>
               <FormControl>
-                <PasswordInput autoComplete="new-password" placeholder="একই পাসওয়ার্ড আবার লিখুন" className="h-11" {...field} />
+                <PasswordInput autoComplete="new-password" placeholder={t("Type the same password again", "একই পাসওয়ার্ড আবার লিখুন")} className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -77,7 +84,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         />
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-          পাসওয়ার্ড সেভ করুন
+          {t("Save password", "পাসওয়ার্ড সেভ করুন")}
         </Button>
       </form>
     </Form>

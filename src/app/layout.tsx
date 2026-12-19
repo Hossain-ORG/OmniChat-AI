@@ -5,6 +5,7 @@ import { TopLoader } from "@/components/shared/top-loader";
 import { fontVariables } from "./fonts";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import { env } from "@/lib/env";
+import { getLang } from "@/lib/i18n-server";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_OG_IMAGE, SITE_OPEN_GRAPH, SITE_TITLE } from "@/lib/seo";
 import "./globals.css";
 import "./theme-light.css";
@@ -39,9 +40,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#1f5bff" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const lang = await getLang();
   return (
-    <html lang="bn" className={fontVariables} suppressHydrationWarning>
+    <html lang={lang} className={fontVariables} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

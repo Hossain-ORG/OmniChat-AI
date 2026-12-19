@@ -416,3 +416,8 @@ export function localDigits(value: string | number, lang: Lang): string {
   const s = String(value);
   return lang === "bn" ? s.replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)]) : s;
 }
+
+/** Inline copy in the reader's language: `pick(lang, "English", "বাংলা")`. */
+export function pick<T>(lang: Lang, en: T, bn: T): T {
+  return lang === "en" ? en : bn;
+}

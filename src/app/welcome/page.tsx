@@ -9,7 +9,9 @@ import { env } from "@/lib/env";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { WelcomePanel } from "@/components/lifecycle/welcome-panel";
 
-export const metadata: Metadata = { title: "স্বাগতম", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getLang()) === "en" ? "Welcome" : "স্বাগতম", robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 /** A signed-in account that is in no workspace: start a business, join a waiting invite, wait, or delete the account. */
@@ -31,6 +33,7 @@ export default async function WelcomePage() {
   const firstName = user.name.split(" ")[0];
   return (
     <AuthLayout
+      lang={lang}
       title={bn ? `স্বাগতম, ${firstName}!` : `Welcome, ${firstName}!`}
       subtitle={
         bn

@@ -1,10 +1,10 @@
-import { Anek_Bangla, Archivo, Hind_Siliguri } from "next/font/google";
+import { Anek_Bangla, Hind_Siliguri, Nunito } from "next/font/google";
 import localFont from "next/font/local";
 
-/** English UI text. */
-export const archivo = Archivo({
+/** English UI text: Nunito, a rounded sans that sits well next to Hind Siliguri. */
+export const nunito = Nunito({
   subsets: ["latin"],
-  variable: "--font-archivo",
+  variable: "--font-nunito",
   display: "swap",
 });
 
@@ -37,4 +37,4 @@ export const anekDigits = localFont({
   declarations: [{ prop: "unicode-range", value: "U+09E6-09EF" }],
 });
 
-export const fontVariables = [archivo.variable, hindSiliguri.variable, anekBangla.variable, anekDigits.variable].join(" ");
+export const fontVariables = [nunito.variable, hindSiliguri.variable, anekBangla.variable, anekDigits.variable].join(" ");

@@ -46,6 +46,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { SwitchRow } from "@/components/ui/switch-row";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NumberInput } from "@/components/shared/number-input";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -992,12 +993,7 @@ export function AiKeysManager({
                   control={form.control}
                   name="enabled"
                   render={({ field }) => (
-                    <FormItem className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-2.5">
-                      <FormLabel className="cursor-pointer">{bn ? "চালু রাখুন" : "Turned on"}</FormLabel>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
+                    <SwitchRow checked={field.value} onCheckedChange={field.onChange} title={bn ? "চালু রাখুন" : "Turned on"} />
                   )}
                 />
 

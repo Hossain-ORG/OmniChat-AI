@@ -451,7 +451,7 @@ export function CreatorResourcesManager({
                   </Button>
                   {!readOnly && (
                     <>
-                  <Button type="button" variant="ghost" size="icon" onClick={() => openEdit(r)} aria-label="Edit">
+                  <Button type="button" variant="ghost" size="icon" onClick={() => openEdit(r)} aria-label={bn ? "এডিট" : "Edit"}>
                     <Pencil className="h-4 w-4" />
                   </Button>
                   <Button
@@ -460,7 +460,7 @@ export function CreatorResourcesManager({
                     size="icon"
                     className="text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
                     onClick={() => setConfirmDelete(r)}
-                    aria-label="Delete"
+                    aria-label={bn ? "ডিলিট" : "Delete"}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>

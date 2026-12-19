@@ -16,7 +16,9 @@ import { GoogleIcon } from "@/components/shared/brand-icons";
 import { AcceptInviteButton } from "@/components/team/accept-invite-button";
 import { logoutAction } from "@/server/actions/auth";
 
-export const metadata: Metadata = { title: "টিম ইনভাইট", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getLang()) === "en" ? "Team invite" : "টিম ইনভাইট", robots: { index: false, follow: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
@@ -36,6 +38,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     if (isMember) redirect("/dashboard");
     return (
       <AuthLayout
+        lang={lang}
         title={bn ? "ইনভাইট আগেই গ্রহণ করা হয়েছে" : "Invite already accepted"}
         subtitle={bn ? `${invite.workspace.name}-এর টিমে এই ইনভাইট দিয়ে আগেই যোগ দেওয়া হয়েছে।` : `This invite was already used to join ${invite.workspace.name}.`}
       >
@@ -63,7 +66,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       valid: "",
     }[state];
     return (
-      <AuthLayout title={bn ? "ইনভাইট কাজ করছে না" : "Invite not available"} subtitle={reason}>
+      <AuthLayout lang={lang} title={bn ? "ইনভাইট কাজ করছে না" : "Invite not available"} subtitle={reason}>
         <div className="flex items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <p>{bn ? "যিনি ইনভাইট পাঠিয়েছেন তাঁকে নতুন লিংক পাঠাতে বলুন।" : "Ask the person who invited you for a new link."}</p>
@@ -114,6 +117,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     const blocked = matches && !alreadyMember && !(await canAddWorkspace(user.id));
     return (
       <AuthLayout
+        lang={lang}
         title={bn ? "টিমে যোগ দিন" : "Join the team"}
         subtitle={bn ? `${invite.workspace.name} আপনাকে মডারেটর হিসেবে ইনভাইট করেছে।` : `${invite.workspace.name} invited you as a moderator.`}
       >
@@ -154,6 +158,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const base = `/invite/${encodeURIComponent(token)}/continue`;
   return (
     <AuthLayout
+      lang={lang}
       title={bn ? "টিমে যোগ দিন" : "Join the team"}
       subtitle={bn ? "যোগ দিতে ইনভাইটের ইমেইল দিয়ে লগইন করুন বা অ্যাকাউন্ট খুলুন।" : "Sign in or create an account with the invited email to join."}
     >

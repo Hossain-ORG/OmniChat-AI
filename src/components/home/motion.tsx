@@ -2,6 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap";
+import type { Lang } from "./ui";
 
 const BN = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
 const bn = (s: string) => s.replace(/\d/g, (d) => BN[Number(d)]);
@@ -14,7 +15,7 @@ const bn = (s: string) => s.replace(/\d/g, (d) => BN[Number(d)]);
  *  - `data-drift`      parallax drift while scrolling (px over the viewport)
  *  - `data-line`       horizontal line drawn by scroll position
  */
-export function HomeMotion({ children }: { children: ReactNode }) {
+export function HomeMotion({ children, lang }: { children: ReactNode; lang: Lang }) {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -42,7 +43,7 @@ export function HomeMotion({ children }: { children: ReactNode }) {
         gsap.utils.toArray<HTMLElement>("[data-count]", scope).forEach((el) => {
           const target = Number(el.dataset.count ?? 0);
           const state = { v: 0 };
-          const render = () => (el.textContent = `${el.dataset.prefix ?? ""}${bn(String(Math.round(state.v)))}${el.dataset.suffix ?? ""}`);
+          const render = () => (el.textContent = `${el.dataset.prefix ?? ""}${lang === "en" ? Math.round(state.v) : bn(String(Math.round(state.v)))}${el.dataset.suffix ?? ""}`);
           render();
           gsap.to(state, { v: target, duration: 2, ease: "power2.out", onUpdate: render, scrollTrigger: { trigger: el, start: "top 92%", once: true } });
         });
@@ -64,7 +65,8 @@ export function HomeMotion({ children }: { children: ReactNode }) {
         mm.revert();
       };
     },
-    { scope: root },
+    // Language switch swaps every heading and counter, so start the choreography again.
+    { scope: root, dependencies: [lang], revertOnUpdate: true },
   );
 
   return <div ref={root}>{children}</div>;

@@ -7,24 +7,45 @@ import { FacebookIcon, InstagramIcon } from "@/components/shared/brand-icons";
 import { CREDIT_COSTS } from "@/lib/credit-costs";
 import { cn } from "@/lib/utils";
 import { gsap, MOTION_OK, useGSAP } from "./gsap";
-import { Glow, SectionHead, toBn } from "./ui";
+import { Glow, SectionHead, num, tr, type Lang } from "./ui";
 
-const STEPS = [
-  { icon: MessageCircle, title: "কেউ পোস্টে কমেন্ট করল", body: "“dam koto?”, “details plz”, “L size ase?”: Facebook বা Instagram-এর যেকোনো পোস্টে।" },
-  { icon: AtSign, title: "কমেন্টে নাম ধরে উত্তর", body: "ছোট্ট, ভদ্র পাবলিক রিপ্লাই, গ্রাহকের নাম দিয়ে শুরু। Instagram-এ @username দিয়ে।" },
-  { icon: Send, title: "ইনবক্সে পুরো তথ্য", body: "Messenger বা Instagram DM-এ দাম, স্টক, সাইজ-রং আর ডেলিভারি চার্জ, আপনার ক্যাটালগ থেকে।" },
-  { icon: BadgeCheck, title: "চ্যাটেই অর্ডার", body: "গ্রাহক ইনবক্সে উত্তর দিলে AI কমেন্টের কথা মনে রেখে কথা চালায়, তারপর অর্ডার বুক করে।" },
-];
+const steps = (lang: Lang) =>
+  lang === "en"
+    ? [
+        { icon: MessageCircle, title: "Someone comments on a post", body: "“price?”, “details plz”, “size L?”: on any Facebook or Instagram post." },
+        { icon: AtSign, title: "A reply to the comment, by name", body: "A short, polite public reply that starts with the customer's name. On Instagram, with their @username." },
+        { icon: Send, title: "Full details in the inbox", body: "Price, stock, sizes, colours and delivery charge from your catalog, sent to Messenger or Instagram DM." },
+        { icon: BadgeCheck, title: "The order, right in the chat", body: "When the customer replies in the inbox, the AI remembers the comment, carries on the chat, then books the order." },
+      ]
+    : [
+        { icon: MessageCircle, title: "কেউ পোস্টে কমেন্ট করল", body: "“dam koto?”, “details plz”, “L size ase?”: Facebook বা Instagram-এর যেকোনো পোস্টে।" },
+        { icon: AtSign, title: "কমেন্টে নাম ধরে উত্তর", body: "ছোট্ট, ভদ্র পাবলিক রিপ্লাই, গ্রাহকের নাম দিয়ে শুরু। Instagram-এ @username দিয়ে।" },
+        { icon: Send, title: "ইনবক্সে পুরো তথ্য", body: "Messenger বা Instagram DM-এ দাম, স্টক, সাইজ-রং আর ডেলিভারি চার্জ, আপনার ক্যাটালগ থেকে।" },
+        { icon: BadgeCheck, title: "চ্যাটেই অর্ডার", body: "গ্রাহক ইনবক্সে উত্তর দিলে AI কমেন্টের কথা মনে রেখে কথা চালায়, তারপর অর্ডার বুক করে।" },
+      ];
 
-const POINTS = [
-  { icon: PenLine, text: "চাইলে নিজের ফিক্সড রিপ্লাই: “{name}, ইনবক্স চেক করুন ✅”। {name}-এর জায়গায় গ্রাহকের নাম বসে।" },
-  { icon: Ban, text: "স্প্যাম, গালাগালি আর শুধু বন্ধুকে ট্যাগ করা কমেন্ট AI নিজেই এড়িয়ে যায়, ক্রেডিটও কাটে না।" },
-  { icon: ListChecks, text: "পাবলিক রিপ্লাই আর ইনবক্স মেসেজ আলাদা করে চালু বা বন্ধ করা যায়।" },
-  { icon: History, text: "Comments পেজে প্রতিটা কমেন্ট, কী উত্তর গেল আর তার চ্যাটের লিংক।" },
-  { icon: Coins, text: `পাবলিক রিপ্লাই আর ইনবক্স মেসেজ মিলিয়ে প্রতি কমেন্টে মাত্র ${toBn(CREDIT_COSTS.TEXT)} ক্রেডিট।` },
-];
+const points = (lang: Lang) =>
+  lang === "en"
+    ? [
+        { icon: PenLine, text: "Want your own fixed reply? “{name}, check your inbox ✅”. The customer's name goes where {name} is." },
+        { icon: Ban, text: "The AI skips spam, abuse and comments that only tag a friend, and no credits are taken." },
+        { icon: ListChecks, text: "Turn public replies and inbox messages on or off separately." },
+        { icon: History, text: "Every comment on the Comments page, with the reply sent and a link to its chat." },
+        { icon: Coins, text: `Only ${num(lang, CREDIT_COSTS.TEXT)} credits per comment, public reply and inbox message together.` },
+      ]
+    : [
+        { icon: PenLine, text: "চাইলে নিজের ফিক্সড রিপ্লাই: “{name}, ইনবক্স চেক করুন ✅”। {name}-এর জায়গায় গ্রাহকের নাম বসে।" },
+        { icon: Ban, text: "স্প্যাম, গালাগালি আর শুধু বন্ধুকে ট্যাগ করা কমেন্ট AI নিজেই এড়িয়ে যায়, ক্রেডিটও কাটে না।" },
+        { icon: ListChecks, text: "পাবলিক রিপ্লাই আর ইনবক্স মেসেজ আলাদা করে চালু বা বন্ধ করা যায়।" },
+        { icon: History, text: "Comments পেজে প্রতিটা কমেন্ট, কী উত্তর গেল আর তার চ্যাটের লিংক।" },
+        { icon: Coins, text: `পাবলিক রিপ্লাই আর ইনবক্স মেসেজ মিলিয়ে প্রতি কমেন্টে মাত্র ${num(lang, CREDIT_COSTS.TEXT)} ক্রেডিট।` },
+      ];
 
-export function CommentsFeature() {
+export function CommentsFeature({ lang }: { lang: Lang }) {
+  const STEPS = steps(lang);
+  const POINTS = points(lang);
+  const t = (en: string, bn: string) => tr(lang, en, bn);
+  const justNow = t("Just now", "এইমাত্র");
   const root = useRef<HTMLElement>(null);
   const [step, setStep] = useState(3); // static fallback: everything visible
 
@@ -63,7 +84,7 @@ export function CommentsFeature() {
       });
       return () => mm.revert();
     },
-    { scope: root },
+    { scope: root, dependencies: [lang], revertOnUpdate: true },
   );
 
   return (
@@ -71,10 +92,13 @@ export function CommentsFeature() {
       <Glow className="left-1/2 top-40 h-[500px] w-[700px] -translate-x-1/2 bg-[#7B3CFF]/15" />
       <div className="container relative">
         <SectionHead
-          kicker="কমেন্ট অটো-রিপ্লাই"
-          title="পোস্টের প্রতিটা কমেন্ট"
-          accent="এখন সম্ভাব্য অর্ডার"
-          description="বুস্ট করা পোস্টে শত শত “দাম কত?” আসে, উত্তর না পেলে গ্রাহক চলে যায়। Aialap প্রতিটা কমেন্টে সাথে সাথে নাম ধরে উত্তর দেয়, আর পুরো তথ্য পাঠায় ইনবক্সে, যেখানে অর্ডার হয়।"
+          kicker={t("Comment auto-reply", "কমেন্ট অটো-রিপ্লাই")}
+          title={t("Every comment on your post", "পোস্টের প্রতিটা কমেন্ট")}
+          accent={t("is now a possible order", "এখন সম্ভাব্য অর্ডার")}
+          description={t(
+            "A boosted post gets hundreds of “how much?” comments, and customers leave when nobody answers. Aialap replies to every comment instantly, by name, and sends the full details to the inbox, where orders happen.",
+            "বুস্ট করা পোস্টে শত শত “দাম কত?” আসে, উত্তর না পেলে গ্রাহক চলে যায়। Aialap প্রতিটা কমেন্টে সাথে সাথে নাম ধরে উত্তর দেয়, আর পুরো তথ্য পাঠায় ইনবক্সে, যেখানে অর্ডার হয়।",
+          )}
         />
 
         <div data-c-stage className="mt-12 grid items-center gap-14 lg:grid-cols-[1fr_1.05fr]">
@@ -101,7 +125,7 @@ export function CommentsFeature() {
                   </span>
                   <div>
                     <p className={cn("font-display text-[17px] font-bold transition-colors duration-500", active ? "text-white" : "text-slate-400")}>
-                      <span className="mr-2 font-bn-num text-slate-500">{toBn(i + 1)}.</span>
+                      <span className="mr-2 font-bn-num text-slate-500">{num(lang, i + 1)}.</span>
                       {s.title}
                     </p>
                     <p className="mt-1 text-sm leading-relaxed text-slate-400">{s.body}</p>
@@ -124,27 +148,29 @@ export function CommentsFeature() {
                 </div>
                 <MoreHorizontal className="h-5 w-5 text-[#B0B3B8]" />
               </div>
-              <p className="px-4 pt-3 text-[15px] text-[#E4E6EB]">ঈদ কালেকশন এসে গেছে 🌸 Embroidered Cotton Kurti, M · L · XL সাইজে।</p>
+              <p className="px-4 pt-3 text-[15px] text-[#E4E6EB]">
+                {t("The Eid collection is here 🌸 Embroidered Cotton Kurti in M · L · XL.", "ঈদ কালেকশন এসে গেছে 🌸 Embroidered Cotton Kurti, M · L · XL সাইজে।")}
+              </p>
               <div className="relative mt-3 h-64 overflow-hidden bg-[#2a2420]">
                 {/* Photo: Zayed Ahmed Zadu on Unsplash (unsplash.com/photos/e_Ha_TxDlG0), Unsplash License */}
                 <Image
                   src="/home/kurti.jpg"
-                  alt="হলুদ এমব্রয়ডারি করা কটন কুর্তি"
+                  alt={t("Yellow embroidered cotton kurti", "হলুদ এমব্রয়ডারি করা কটন কুর্তি")}
                   fill
                   sizes="(min-width: 1024px) 560px, 100vw"
                   className="object-cover object-[center_8%]"
                 />
                 <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
-                <div className="absolute bottom-4 left-4 rounded-lg bg-black/40 px-3 py-1.5 text-[13px] font-semibold text-white backdrop-blur">Cotton Kurti · নতুন</div>
+                <div className="absolute bottom-4 left-4 rounded-lg bg-black/40 px-3 py-1.5 text-[13px] font-semibold text-white backdrop-blur">{t("Cotton Kurti · New", "Cotton Kurti · নতুন")}</div>
               </div>
               <div className="flex items-center justify-between px-4 py-2.5 text-[13px] text-[#B0B3B8]">
                 <span className="flex items-center gap-1.5">
                   <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#0A7CFF]">
                     <ThumbsUp className="h-2.5 w-2.5 text-white" fill="white" />
                   </span>
-                  ১.২ হাজার
+                  {t("1.2K", "১.২ হাজার")}
                 </span>
-                <span>৩৪৮টি কমেন্ট</span>
+                <span>{t("348 comments", "৩৪৮টি কমেন্ট")}</span>
               </div>
               <div className="mx-4 flex justify-around border-y border-white/[0.08] py-1.5 text-[13.5px] font-semibold text-[#B0B3B8]">
                 <span className="flex items-center gap-2 py-1">
@@ -164,9 +190,9 @@ export function CommentsFeature() {
                   <div>
                     <div className="rounded-2xl bg-[#3A3B3C] px-3 py-2">
                       <p className="text-[13px] font-semibold text-[#E4E6EB]">Sadia Islam</p>
-                      <p className="text-[14px] text-[#E4E6EB]">apu L size ase? price koto?</p>
+                      <p className="text-[14px] text-[#E4E6EB]">{t("Do you have size L? How much?", "apu L size ase? price koto?")}</p>
                     </div>
-                    <p className="mt-1 pl-3 text-[12px] font-semibold text-[#B0B3B8]">এইমাত্র · Like · Reply</p>
+                    <p className="mt-1 pl-3 text-[12px] font-semibold text-[#B0B3B8]">{justNow} · Like · Reply</p>
                   </div>
                 </div>
 
@@ -177,7 +203,7 @@ export function CommentsFeature() {
                       <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#B0B3B8]" style={{ animationDelay: `${i * 150}ms` }} />
                     ))}
                   </span>
-                  Nadia&apos;s Boutique লিখছে…
+                  {t("Nadia's Boutique is typing…", "Nadia's Boutique লিখছে…")}
                 </div>
 
                 <div data-c-reply className="ml-10 flex gap-2">
@@ -194,12 +220,12 @@ export function CommentsFeature() {
                           className="rounded bg-[linear-gradient(#0A7CFF55,#0A7CFF55)] bg-no-repeat px-0.5 font-semibold text-[#4aa3ff]"
                           style={{ backgroundSize: "100% 100%" }}
                         >
-                          Sadia আপু,
+                          {t("Sadia,", "Sadia আপু,")}
                         </span>{" "}
-                        L সাইজ আছে! দাম আর ডেলিভারির সব তথ্য আপনার ইনবক্সে পাঠিয়েছি ✅
+                        {t("size L is available! I’ve sent the price and delivery details to your inbox ✅", "L সাইজ আছে! দাম আর ডেলিভারির সব তথ্য আপনার ইনবক্সে পাঠিয়েছি ✅")}
                       </p>
                     </div>
-                    <p className="mt-1 pl-3 text-[12px] font-semibold text-[#B0B3B8]">এইমাত্র · Like · Reply</p>
+                    <p className="mt-1 pl-3 text-[12px] font-semibold text-[#B0B3B8]">{justNow} · Like · Reply</p>
                   </div>
                 </div>
                 </div>
@@ -214,11 +240,14 @@ export function CommentsFeature() {
                     <Send className="h-3 w-3 text-white" />
                   </span>
                   <p className="text-[12px] font-semibold text-white">Messenger</p>
-                  <p className="ml-auto text-[11px] text-slate-500">এইমাত্র</p>
+                  <p className="ml-auto text-[11px] text-slate-500">{justNow}</p>
                 </div>
                 <p className="mt-2 text-[13px] font-semibold text-white">Nadia&apos;s Boutique → Sadia Islam</p>
                 <p className="mt-1 text-[13px] leading-relaxed text-slate-300">
-                  আপু, কমেন্টের জন্য ধন্যবাদ! Cotton Kurti ৳১,৪৫০, L সাইজ স্টকে আছে। চট্টগ্রামে ডেলিভারি ৳১২০। অর্ডার করতে নাম, ফোন আর ঠিকানা দিন 🌸
+                  {t(
+                    "Thanks for your comment! Cotton Kurti is ৳1,450 and size L is in stock. Delivery to Chattogram is ৳120. To order, send your name, phone and address 🌸",
+                    "আপু, কমেন্টের জন্য ধন্যবাদ! Cotton Kurti ৳১,৪৫০, L সাইজ স্টকে আছে। চট্টগ্রামে ডেলিভারি ৳১২০। অর্ডার করতে নাম, ফোন আর ঠিকানা দিন 🌸",
+                  )}
                 </p>
               </div>
             </div>
@@ -238,16 +267,16 @@ export function CommentsFeature() {
 
           <div data-reveal className="hm-card hm-ring self-start overflow-hidden rounded-3xl">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
-              <p className="text-sm font-semibold text-white">ড্যাশবোর্ড · Comments</p>
-              <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-slate-400">আজ ৪৩টা কমেন্ট</span>
+              <p className="text-sm font-semibold text-white">{t("Dashboard · Comments", "ড্যাশবোর্ড · Comments")}</p>
+              <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-slate-400">{t("43 comments today", "আজ ৪৩টা কমেন্ট")}</span>
             </div>
             <ul className="divide-y divide-white/[0.05]">
               {[
-                { who: "Tanvir Ahmed", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: "dam koto?", status: "উত্তর গেছে", ok: true },
-                { who: "nadia.lover", icon: <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" />, text: "Maroon color ase?", status: "উত্তর গেছে", ok: true },
-                { who: "Rafi Hasan", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: "@Shakil dekh eta", status: "এড়ানো · ট্যাগ", ok: false },
-                { who: "Mitu Akter", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: "COD hobe? Sylhet", status: "উত্তর গেছে", ok: true },
-                { who: "shuvo_bd", icon: <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" />, text: "XL ase apu?", status: "উত্তর গেছে", ok: true },
+                { who: "Tanvir Ahmed", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: t("price?", "dam koto?"), status: t("Replied", "উত্তর গেছে"), ok: true },
+                { who: "nadia.lover", icon: <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" />, text: t("Is maroon available?", "Maroon color ase?"), status: t("Replied", "উত্তর গেছে"), ok: true },
+                { who: "Rafi Hasan", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: t("@Shakil look at this", "@Shakil dekh eta"), status: t("Skipped · tag", "এড়ানো · ট্যাগ"), ok: false },
+                { who: "Mitu Akter", icon: <FacebookIcon className="h-4 w-4 text-[#0A7CFF]" />, text: t("Cash on delivery? Sylhet", "COD hobe? Sylhet"), status: t("Replied", "উত্তর গেছে"), ok: true },
+                { who: "shuvo_bd", icon: <InstagramIcon className="h-4 w-4 text-[#FF4F8B]" />, text: t("Do you have XL?", "XL ase apu?"), status: t("Replied", "উত্তর গেছে"), ok: true },
               ].map((r) => (
                 <li key={r.who} className="flex items-center gap-3 px-5 py-3.5">
                   {r.icon}

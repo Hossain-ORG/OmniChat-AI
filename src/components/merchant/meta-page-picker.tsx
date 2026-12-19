@@ -101,7 +101,7 @@ export function MetaPagePicker({ pages, creditRisk = 0, lang = "en" }: { pages: 
                 : "Tick only the Pages where you want the AI assistant to reply."}
             </CardDescription>
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={handleCancel} disabled={pending} aria-label="Cancel selection">
+          <Button type="button" variant="ghost" size="icon" onClick={handleCancel} disabled={pending} aria-label={bn ? "বাছাই বাতিল" : "Cancel selection"}>
             <X className="h-4 w-4" />
           </Button>
         </div>

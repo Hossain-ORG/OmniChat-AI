@@ -3,6 +3,8 @@
 export const SITE_NAME = "Aialap";
 
 export const SITE_TITLE = "Aialap: Messenger, Instagram আর কমেন্টে AI সেলস এজেন্ট";
+/** Tab title for visitors who chose English (search engines get the Bangla title). */
+export const SITE_TITLE_EN = "Aialap: AI sales agent for Messenger, Instagram and comments";
 
 export const SITE_DESCRIPTION =
   "Messenger ও Instagram ইনবক্সে বাংলা, Banglish বা English-এ উত্তর দেয়, পোস্টের কমেন্টে নাম ধরে রিপ্লাই করে, তারপর চ্যাটেই অর্ডার কনফার্ম করে। মাসিক ফি নেই, খরচ শুধু পাঠানো উত্তরে।";

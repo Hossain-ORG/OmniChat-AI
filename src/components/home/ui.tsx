@@ -3,6 +3,15 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { ArrowRight, Camera, ChevronLeft, Image as ImageIcon, Info, Mic, Phone, PlusCircle, Smile, ThumbsUp, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { Lang } from "@/lib/i18n";
+
+export type { Lang };
+
+/** The landing page's copy in the reader's language: `tr(lang, "English", "বাংলা")`. */
+export const tr = <T,>(lang: Lang, en: T, bn: T): T => (lang === "en" ? en : bn);
+
+/** A number in the reader's digits (Bangla digits for bn). */
+export const num = (lang: Lang, value: number | string) => (lang === "en" ? String(value) : toBn(value));
 
 const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
 export function toBn(value: number | string): string {
@@ -11,9 +20,9 @@ export function toBn(value: number | string): string {
 
 export const MESSENGER_BLUE = "#0A7CFF";
 
-export function HomeLogo() {
+export function HomeLogo({ lang }: { lang: Lang }) {
   return (
-    <Link href="/" className="inline-flex items-center" aria-label="Aialap হোম">
+    <Link href="/" className="inline-flex items-center" aria-label={tr(lang, "Aialap home", "Aialap হোম")}>
       <Image
         src="/main-logo-light.png"
         alt="Aialap — Auto Reply. More Sales."
@@ -269,7 +278,12 @@ export function TypingBubble({ initials, ...rest }: { initials: string } & Recor
 export type MockProduct = { title: string; price: string; note?: string; image: ReactNode; tint: string };
 
 /** Messenger Generic Template carousel, the product cards the AI sends in chat. */
-export function ProductCards({ initials, products, ...rest }: { initials: string; products: MockProduct[] } & Record<`data-${string}`, string>) {
+export function ProductCards({
+  initials,
+  products,
+  lang,
+  ...rest
+}: { initials: string; products: MockProduct[]; lang: Lang } & Record<`data-${string}`, string>) {
   return (
     <div className="flex items-end gap-2" {...rest}>
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#111] text-[9px] font-bold text-white">{initials}</span>
@@ -291,9 +305,9 @@ export function ProductCards({ initials, products, ...rest }: { initials: string
               className="relative overflow-hidden border-t border-black/[0.08] py-1.5 text-center text-[13px] font-semibold text-[#0A7CFF]"
             >
               {i === 0 ? <span data-chat-ripple aria-hidden className="absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-[#0A7CFF]/20" /> : null}
-              <span className="relative">এটি নিতে চাই</span>
+              <span className="relative">{tr(lang, "I want this", "এটি নিতে চাই")}</span>
             </div>
-            <div className="border-t border-black/[0.08] py-1.5 text-center text-[13px] font-semibold text-[#0A7CFF]">বিস্তারিত</div>
+            <div className="border-t border-black/[0.08] py-1.5 text-center text-[13px] font-semibold text-[#0A7CFF]">{tr(lang, "Details", "বিস্তারিত")}</div>
           </div>
         ))}
       </div>

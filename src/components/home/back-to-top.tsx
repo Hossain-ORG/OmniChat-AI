@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { tr, type Lang } from "./ui";
 
 /** Floating bottom-left button that appears after scrolling down and glides back to the top. */
-export function BackToTop() {
+export function BackToTop({ lang }: { lang: Lang }) {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -35,8 +36,8 @@ export function BackToTop() {
     <button
       type="button"
       onClick={toTop}
-      aria-label="উপরে যান"
-      title="উপরে যান"
+      aria-label={tr(lang, "Back to top", "উপরে যান")}
+      title={tr(lang, "Back to top", "উপরে যান")}
       tabIndex={show ? 0 : -1}
       aria-hidden={!show}
       className={cn(

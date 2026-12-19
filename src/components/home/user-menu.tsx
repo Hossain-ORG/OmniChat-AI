@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { initials } from "@/lib/utils";
 import { logoutAction } from "@/server/actions/auth";
+import { tr, type Lang } from "./ui";
 
 export type HomeViewer = {
   name: string;
@@ -26,7 +27,7 @@ export type HomeViewer = {
 };
 
 /** Profile button for the landing nav when the visitor is logged in. */
-export function HomeUserMenu({ viewer }: { viewer: HomeViewer }) {
+export function HomeUserMenu({ viewer, lang }: { viewer: HomeViewer; lang: Lang }) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -34,7 +35,7 @@ export function HomeUserMenu({ viewer }: { viewer: HomeViewer }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="প্রোফাইল মেনু"
+          aria-label={tr(lang, "Profile menu", "প্রোফাইল মেনু")}
           className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-1 pr-3 transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="rounded-full bg-gradient-to-br from-[#0a7cff] to-[#0b35c8] p-[2px]">
@@ -55,19 +56,19 @@ export function HomeUserMenu({ viewer }: { viewer: HomeViewer }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href={viewer.dashboardHref}>
-            <LayoutDashboard /> ড্যাশবোর্ড
+            <LayoutDashboard /> {tr(lang, "Dashboard", "ড্যাশবোর্ড")}
           </Link>
         </DropdownMenuItem>
         {viewer.accountHref ? (
           <DropdownMenuItem asChild>
             <Link href={viewer.accountHref}>
-              <UserRound /> অ্যাকাউন্ট
+              <UserRound /> {tr(lang, "Account", "অ্যাকাউন্ট")}
             </Link>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive disabled={pending} onSelect={() => startTransition(() => logoutAction())}>
-          <LogOut /> লগ আউট
+          <LogOut /> {tr(lang, "Log out", "লগ আউট")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

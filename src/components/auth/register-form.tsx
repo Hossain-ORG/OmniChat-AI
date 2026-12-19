@@ -14,9 +14,11 @@ import { handleActionResult } from "@/lib/form-feedback";
 import { withTopLoader } from "@/components/shared/top-loader";
 import { inviteRegisterSchema, registerSchema, type RegisterInput } from "@/lib/validations/auth";
 import { registerAction } from "@/server/actions/auth";
+import { pick, type Lang } from "@/lib/i18n";
 
 /** `inviteEmail`: signing up from a team invite, so the email is fixed and no business is created. */
-export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
+export function RegisterForm({ inviteEmail, lang }: { inviteEmail?: string; lang: Lang }) {
+  const t = (en: string, bn: string) => pick(lang, en, bn);
   const router = useRouter();
   const form = useForm<RegisterInput>({
     resolver: zodResolver(inviteEmail ? inviteRegisterSchema : registerSchema),
@@ -41,9 +43,9 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>আপনার নাম</FormLabel>
+                <FormLabel>{t("Your name", "আপনার নাম")}</FormLabel>
                 <FormControl>
-                  <Input autoComplete="name" placeholder="যেমন: রাকিব হাসান" className="h-11" {...field} />
+                  <Input autoComplete="name" placeholder={t("e.g. Rakib Hasan", "যেমন: রাকিব হাসান")} className="h-11" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -54,9 +56,9 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
             name="businessName"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>ব্যবসার নাম</FormLabel>
+                <FormLabel>{t("Business name", "ব্যবসার নাম")}</FormLabel>
                 <FormControl>
-                  <Input autoComplete="organization" placeholder="যেমন: রাকিব গ্যাজেট হাব" className="h-11" {...field} />
+                  <Input autoComplete="organization" placeholder={t("e.g. Rakib Gadget Hub", "যেমন: রাকিব গ্যাজেট হাব")} className="h-11" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -68,9 +70,9 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>ইমেইল</FormLabel>
+              <FormLabel>{t("Email", "ইমেইল")}</FormLabel>
               <FormControl>
-                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" readOnly={Boolean(inviteEmail)} {...field} />
+                <Input type="email" autoComplete="email" placeholder={t("e.g. rakib@gadgethub.com.bd", "যেমন: rakib@gadgethub.com.bd")} className="h-11" readOnly={Boolean(inviteEmail)} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -81,9 +83,9 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
           name="password"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>পাসওয়ার্ড</FormLabel>
+              <FormLabel>{t("Password", "পাসওয়ার্ড")}</FormLabel>
               <FormControl>
-                <PasswordInput autoComplete="new-password" placeholder="কমপক্ষে ৮ অক্ষর, একটি সংখ্যাসহ" className="h-11" {...field} />
+                <PasswordInput autoComplete="new-password" placeholder={t("At least 8 characters, including a number", "কমপক্ষে ৮ অক্ষর, একটি সংখ্যাসহ")} className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -107,15 +109,15 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
                   />
                 </FormControl>
                 <label htmlFor="accept-terms" className="cursor-pointer text-sm leading-relaxed text-slate-300">
-                  আমি Aialap-এর{" "}
+                  {t("I have read and accept Aialap’s", "আমি Aialap-এর")}{" "}
                   <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
-                    শর্তাবলী
+                    {t("Terms", "শর্তাবলী")}
                   </Link>{" "}
-                  ও{" "}
+                  {t("and", "ও")}{" "}
                   <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
-                    প্রাইভেসি পলিসি
+                    {t("Privacy Policy", "প্রাইভেসি পলিসি")}
                   </Link>{" "}
-                  পড়েছি এবং মেনে নিচ্ছি।
+                  {t(".", "পড়েছি এবং মেনে নিচ্ছি।")}
                 </label>
               </div>
               <FormMessage />
@@ -124,7 +126,7 @@ export function RegisterForm({ inviteEmail }: { inviteEmail?: string } = {}) {
         />
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={form.formState.isSubmitting || !form.watch("acceptTerms")}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-          অ্যাকাউন্ট খুলুন
+          {t("Create account", "অ্যাকাউন্ট খুলুন")}
         </Button>
       </form>
     </Form>

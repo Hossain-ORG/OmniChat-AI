@@ -13,8 +13,10 @@ import { handleActionResult } from "@/lib/form-feedback";
 import { doneTopLoader, withTopLoader } from "@/components/shared/top-loader";
 import { loginSchemaBn, type LoginInput } from "@/lib/validations/auth";
 import { loginAction } from "@/server/actions/auth";
+import { pick, type Lang } from "@/lib/i18n";
 
-export function LoginForm() {
+export function LoginForm({ lang }: { lang: Lang }) {
+  const t = (en: string, bn: string) => pick(lang, en, bn);
   const router = useRouter();
   const form = useForm<LoginInput>({ resolver: zodResolver(loginSchemaBn), mode: "onChange", defaultValues: { email: "", password: "" } });
 
@@ -42,9 +44,9 @@ export function LoginForm() {
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>ইমেইল</FormLabel>
+              <FormLabel>{t("Email", "ইমেইল")}</FormLabel>
               <FormControl>
-                <Input type="email" autoComplete="email" placeholder="যেমন: rakib@gadgethub.com.bd" className="h-11" {...field} />
+                <Input type="email" autoComplete="email" placeholder={t("e.g. rakib@gadgethub.com.bd", "যেমন: rakib@gadgethub.com.bd")} className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -56,13 +58,13 @@ export function LoginForm() {
           render={({ field }) => (
             <FormItem>
               <div className="flex items-center justify-between">
-                <FormLabel>পাসওয়ার্ড</FormLabel>
+                <FormLabel>{t("Password", "পাসওয়ার্ড")}</FormLabel>
                 <Link href="/forgot-password" className="text-[13px] font-medium text-primary hover:underline">
-                  পাসওয়ার্ড ভুলে গেছেন?
+                  {t("Forgot password?", "পাসওয়ার্ড ভুলে গেছেন?")}
                 </Link>
               </div>
               <FormControl>
-                <PasswordInput autoComplete="current-password" placeholder="আপনার পাসওয়ার্ড লিখুন" className="h-11" {...field} />
+                <PasswordInput autoComplete="current-password" placeholder={t("Enter your password", "আপনার পাসওয়ার্ড লিখুন")} className="h-11" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -70,7 +72,7 @@ export function LoginForm() {
         />
         <Button type="submit" className="h-11 w-full text-[15px]" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-          লগইন করুন
+          {t("Log in", "লগইন করুন")}
         </Button>
       </form>
     </Form>

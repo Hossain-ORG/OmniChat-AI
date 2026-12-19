@@ -22,19 +22,19 @@ const config: Config = {
     container: { center: true, padding: "1.5rem", screens: { "2xl": "1280px" } },
     extend: {
       fontFamily: {
-        // English → Archivo, Bengali digits → Anek Bangla (unicode-range face), other Bengali → Hind Siliguri
+        // English → Nunito, Bengali digits → Anek Bangla (unicode-range face), other Bengali → Hind Siliguri
         sans: [
-          "var(--font-archivo)",
-          '"Archivo Fallback"',
+          "var(--font-nunito)",
+          '"Nunito Fallback"',
           "var(--font-anek-digits)",
           "var(--font-hind-siliguri)",
           "system-ui",
           "sans-serif",
         ],
-        bangla: ["var(--font-anek-digits)", "var(--font-hind-siliguri)", "var(--font-archivo)", "sans-serif"],
-        // Display headings: Archivo for Latin, Anek Bangla for Bengali (bold, condensed-friendly)
-        display: ["var(--font-archivo)", "\"Archivo Fallback\"", "var(--font-anek-bangla)", "var(--font-hind-siliguri)", "system-ui", "sans-serif"],
-        "bn-num": ["var(--font-anek-bangla)", "var(--font-hind-siliguri)", "var(--font-archivo)", "sans-serif"],
+        bangla: ["var(--font-anek-digits)", "var(--font-hind-siliguri)", "var(--font-nunito)", "sans-serif"],
+        // Display headings: Nunito for Latin, Anek Bangla for Bengali (bold, condensed-friendly)
+        display: ["var(--font-nunito)", "\"Nunito Fallback\"", "var(--font-anek-bangla)", "var(--font-hind-siliguri)", "system-ui", "sans-serif"],
+        "bn-num": ["var(--font-anek-bangla)", "var(--font-hind-siliguri)", "var(--font-nunito)", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

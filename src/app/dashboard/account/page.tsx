@@ -43,7 +43,7 @@ export default async function AccountPage() {
         <div className="min-w-0">
           <p className="truncate text-xl font-semibold text-white">{user.name}</p>
           <p className="truncate text-sm text-slate-400">{user.email}</p>
-          <p className="mt-1 text-xs text-slate-500">{workspace.name} · Click photo to change</p>
+          <p className="mt-1 text-xs text-slate-500">{workspace.name} · {lang === "bn" ? "ছবি বদলাতে ছবিতে চাপুন" : "Click the photo to change it"}</p>
         </div>
       </div>
 

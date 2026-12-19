@@ -7,7 +7,9 @@ import { deletionPhase, purgeAt, selfRestoreUntil } from "@/lib/account-lifecycl
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { AccountDeletedPanel } from "@/components/lifecycle/account-deleted-panel";
 
-export const metadata: Metadata = { title: "অ্যাকাউন্ট ডিলিট করা হয়েছে", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getLang()) === "en" ? "Account deleted" : "অ্যাকাউন্ট ডিলিট করা হয়েছে", robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 /** Reached only after a correct login (password or Google) on an account that is being deleted. */
@@ -23,6 +25,7 @@ export default async function AccountDeletedPage() {
   const phase = deletionPhase(user.deletionRequestedAt);
   return (
     <AuthLayout
+      lang={lang}
       title={bn ? "অ্যাকাউন্টটি ডিলিট করা হয়েছে" : "This account was deleted"}
       subtitle={
         phase === "self_restore"
