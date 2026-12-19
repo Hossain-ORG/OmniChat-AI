@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalList, LegalSection, LegalShell } from "@/components/legal/legal-shell";
-import { APP_NAME, getLegalContactEmail } from "@/lib/legal";
+import { APP_NAME, LEGAL_OPERATOR, getLegalContact } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function TermsOfServicePage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const { lang } = await searchParams;
-  const email = await getLegalContactEmail();
+  const { email, phone } = await getLegalContact();
   const privacy = (label: string) => (
     <Link href={`/privacy${lang === "bn" ? "?lang=bn" : ""}`} className="font-medium text-primary hover:underline">
       {label}
@@ -59,13 +59,15 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           providers. To the maximum extent permitted by law, {APP_NAME} is provided &ldquo;as is&rdquo; without warranties of any kind.
         </p>
       </LegalSection>
-      {email && (
-        <LegalSection title="6. Contact">
-          <p>
-            Questions about these Terms? Email us at <Mail />.
-          </p>
-        </LegalSection>
-      )}
+      <LegalSection title="6. Contact">
+        <p>
+          {APP_NAME} is an online service operated by <strong>{LEGAL_OPERATOR.name}</strong>, {LEGAL_OPERATOR.address}
+          {phone ? <>. Phone: {phone}</> : null}.
+        </p>
+        <p>
+          Questions about these Terms? Email us at <Mail />.
+        </p>
+      </LegalSection>
     </>
   );
 
@@ -103,21 +105,23 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           যতটুকু অনুমতি আছে, সেই পর্যন্ত {APP_NAME} &ldquo;যেমন আছে&rdquo; ভিত্তিতে দেওয়া হয়, কোনো ধরনের ওয়ারেন্টি ছাড়া।
         </p>
       </LegalSection>
-      {email && (
-        <LegalSection title="৬. যোগাযোগ">
-          <p>
-            শর্তাবলী নিয়ে প্রশ্ন থাকলে <Mail /> ঠিকানায় ইমেইল করুন।
-          </p>
-        </LegalSection>
-      )}
+      <LegalSection title="৬. যোগাযোগ">
+        <p>
+          {APP_NAME} একটি অনলাইন সার্ভিস, পরিচালনা করেন <strong>{LEGAL_OPERATOR.name}</strong>, {LEGAL_OPERATOR.addressBn}
+          {phone ? <>। ফোন: {phone}</> : null}।
+        </p>
+        <p>
+          শর্তাবলী নিয়ে প্রশ্ন থাকলে <Mail /> ঠিকানায় ইমেইল করুন।
+        </p>
+      </LegalSection>
     </>
   );
 
   return (
     <LegalShell
       initialLang={lang === "bn" ? "bn" : "en"}
-      en={{ title: "Terms of Service", updated: "Last updated: December 11, 2026", back: `Back to ${APP_NAME}`, body: en }}
-      bn={{ title: "শর্তাবলী", updated: "সর্বশেষ আপডেট: ১১ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
+      en={{ title: "Terms of Service", updated: "Last updated: December 19, 2026", back: `Back to ${APP_NAME}`, body: en }}
+      bn={{ title: "শর্তাবলী", updated: "সর্বশেষ আপডেট: ১৯ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
     />
   );
 }

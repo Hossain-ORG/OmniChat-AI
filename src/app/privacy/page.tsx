@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LegalList, LegalSection, LegalShell } from "@/components/legal/legal-shell";
-import { APP_NAME, getLegalContactEmail } from "@/lib/legal";
+import { APP_NAME, LEGAL_OPERATOR, getLegalContact } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PrivacyPolicyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const { lang } = await searchParams;
-  const email = await getLegalContactEmail();
+  const { email, phone } = await getLegalContact();
   const Mail = () =>
     email ? (
       <a href={`mailto:${email}`} className="font-medium text-primary hover:underline">
@@ -88,6 +88,10 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
         <p>
           If you have questions about this Privacy Policy, please reach out to{" "}
           {email ? <Mail /> : <>us through the support options in your dashboard</>}.
+        </p>
+        <p>
+          {APP_NAME} is an online service operated by <strong>{LEGAL_OPERATOR.name}</strong>, {LEGAL_OPERATOR.address}
+          {phone ? <>. Phone: {phone}</> : null}.
         </p>
       </LegalSection>
     </>
@@ -167,6 +171,10 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
             <>ড্যাশবোর্ডের সাপোর্ট অপশন থেকে আমাদের জানান।</>
           )}
         </p>
+        <p>
+          {APP_NAME} একটি অনলাইন সার্ভিস, পরিচালনা করেন <strong>{LEGAL_OPERATOR.name}</strong>, {LEGAL_OPERATOR.addressBn}
+          {phone ? <>। ফোন: {phone}</> : null}।
+        </p>
       </LegalSection>
     </>
   );
@@ -174,8 +182,8 @@ export default async function PrivacyPolicyPage({ searchParams }: { searchParams
   return (
     <LegalShell
       initialLang={lang === "bn" ? "bn" : "en"}
-      en={{ title: "Privacy Policy", updated: "Last updated: December 18, 2026", back: `Back to ${APP_NAME}`, body: en }}
-      bn={{ title: "প্রাইভেসি পলিসি", updated: "সর্বশেষ আপডেট: ১৮ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
+      en={{ title: "Privacy Policy", updated: "Last updated: December 19, 2026", back: `Back to ${APP_NAME}`, body: en }}
+      bn={{ title: "প্রাইভেসি পলিসি", updated: "সর্বশেষ আপডেট: ১৯ ডিসেম্বর, ২০২৬", back: `${APP_NAME}-এ ফিরে যান`, body: bn }}
     />
   );
 }

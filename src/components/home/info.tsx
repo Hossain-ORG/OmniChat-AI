@@ -4,6 +4,7 @@ import {
   YoutubeIcon,
 } from "@/components/shared/brand-icons";
 import { CREDIT_COSTS } from "@/lib/credit-costs";
+import { LEGAL_OPERATOR } from "@/lib/legal-operator";
 import { cn, waLink } from "@/lib/utils";
 import {
   BellRing,
@@ -684,6 +685,8 @@ export function HomeFooter({
     tone: string;
   }[];
 
+  const legalPhone = contact?.supportPhone?.trim() || contact?.whatsappNumber?.trim() || null;
+
   // Logged-in visitors get their dashboard/account instead of sign-up/login links.
   const cols = FOOTER_COLS.map((col) =>
     col.title === "শুরু করুন" && viewer
@@ -774,6 +777,19 @@ export function HomeFooter({
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Who runs Aialap, in plain text: Meta Business Verification checks the site for this. */}
+      <div className="container relative border-t border-white/[0.06] py-5 text-xs leading-relaxed text-slate-500">
+        <p>
+          Aialap একটি অনলাইন সার্ভিস, পরিচালনা করেন{" "}
+          <span className="text-slate-300">{LEGAL_OPERATOR.name}</span>
+        </p>
+        <p lang="en">
+          Operated by {LEGAL_OPERATOR.name} · {LEGAL_OPERATOR.address}
+          {legalPhone ? <> · Phone: {legalPhone}</> : null}
+          {contact?.supportEmail ? <> · Email: {contact.supportEmail}</> : <> · Email: support@aialap.com</>}
+        </p>
       </div>
 
       <div className="container relative flex flex-col gap-3 border-t border-white/[0.06] pb-24 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:py-6">
