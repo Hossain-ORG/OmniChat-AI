@@ -43,8 +43,11 @@ export const viewport: Viewport = { themeColor: "#1f5bff" };
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const lang = await getLang();
   return (
-    <html lang={lang} className={fontVariables} suppressHydrationWarning>
+    // translate="no": the app is bilingual itself. Browser auto-translate (Chrome/Edge) rewrites text nodes,
+    // and React then crashes on the next update ("client-side exception" after saving a form).
+    <html lang={lang} className={fontVariables} translate="no" suppressHydrationWarning>
       <head>
+        <meta name="google" content="notranslate" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-screen">
