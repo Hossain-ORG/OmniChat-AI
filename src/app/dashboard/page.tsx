@@ -157,7 +157,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <DashboardPeriodFilter view={period.view} at={period.at} today={dayKeyOf()} lang={lang} basePath="/dashboard" />
-            {isOwner && <SetupChecklist
+            {/* Only after the profile-type step (layout modal), so the two never open together. */}
+            {isOwner && workspace.onboardingCompleted && <SetupChecklist
               hasProducts={hasCatalogItems}
               hasBusinessInfo={hasBusinessInfo}
               hasChannel={hasChannel}
