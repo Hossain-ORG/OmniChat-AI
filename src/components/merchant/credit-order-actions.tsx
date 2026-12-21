@@ -10,7 +10,16 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 
 /** "Check again" on an unfinished RFC Pay payment: asks the gateway and adds the credits if it was paid. */
-export function CheckCreditOrderButton({ orderId, lang = "en" }: { orderId: string; lang?: Lang }) {
+export function CheckCreditOrderButton({
+  orderId,
+  lang = "en",
+  iconOnly,
+}: {
+  orderId: string;
+  lang?: Lang;
+  /** Just the icon (with a tooltip), for rows where checking is rarely needed. */
+  iconOnly?: boolean;
+}) {
   const bn = lang === "bn";
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -27,10 +36,20 @@ export function CheckCreditOrderButton({ orderId, lang = "en" }: { orderId: stri
     }
   }
 
+  const label = bn ? "আবার চেক করুন" : "Check again";
   return (
-    <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs" onClick={check} disabled={busy}>
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className={iconOnly ? "h-8 w-8 p-0 text-slate-300" : "h-8 gap-1.5 px-2.5 text-xs"}
+      onClick={check}
+      disabled={busy}
+      title={iconOnly ? (bn ? "টাকা পাঠিয়ে থাকলে আবার চেক করুন" : "Sent the money anyway? Check again") : undefined}
+      aria-label={iconOnly ? label : undefined}
+    >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-      {bn ? "আবার চেক করুন" : "Check again"}
+      {!iconOnly && label}
     </Button>
   );
 }
@@ -60,8 +79,8 @@ export function CancelCreditOrderButton({ orderId, summary, lang = "en" }: { ord
       <Button
         type="button"
         size="sm"
-        variant="ghost"
-        className="h-7 gap-1.5 px-2 text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
+        variant="outline"
+        className="h-8 gap-1.5 border-rose-500/25 px-2.5 text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
         onClick={() => setOpen(true)}
       >
         <XCircle className="h-3.5 w-3.5" />

@@ -1,6 +1,8 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { localizePackages } from "@/lib/i18n";
 import { canEditModule } from "@/lib/permissions";
-import { AlertTriangle, Ban, CheckCircle2, Clock, Coins, Gift, Hourglass, TrendingDown, Wallet, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Coins, Gift, History, Hourglass, TrendingDown, Wallet } from "lucide-react";
 import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
@@ -11,15 +13,12 @@ import { localDigits } from "@/lib/i18n";
 import { formatDateTime, formatMoney, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
-import { EmptyState } from "@/components/shared/empty-state";
-import { Pagination } from "@/components/shared/pagination";
 import { BuyCreditsModal } from "@/components/merchant/buy-credits-card";
-import { MerchantTopupActions } from "@/components/merchant/cancel-topup-button";
 import { CancelCreditOrderButton, CheckCreditOrderButton } from "@/components/merchant/credit-order-actions";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TABLE_PAGE_SIZE as PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 /** Opening a checkout can wait up to a minute for the payment gateway to wake up. */
 export const maxDuration = 90;
@@ -33,20 +32,16 @@ export default async function TopupPage({
   const { workspace, access } = await requireModule("billing");
   const canEdit = canEditModule(access, "billing");
   const sp = await searchParams;
+  // The history used to be paged on this page; old links keep working.
+  if (sp.page) redirect(`/dashboard/topup/history?page=${encodeURIComponent(sp.page)}`);
   const { lang, t } = await getI18n();
   const bn = lang === "bn";
   const c = t.credits;
   const n = (v: number) => localDigits(formatNumber(v), lang);
   const money = (v: number) => localDigits(formatMoney(v), lang);
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const page = parsePage(sp.page);
 
-  await prisma.creditTopupRequest.updateMany({
-    where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
-    data: { seenByUser: true },
-  });
-
-  const [used30, activePackages, topupRequests, topupTotal, openOrders] = await Promise.all([
+  const [used30, activePackages, unseenDecisions, openOrders] = await Promise.all([
     prisma.creditTransaction.aggregate({
       where: { workspaceId: workspace.id, type: "USAGE", createdAt: { gte: since30 } },
       _sum: { amount: true },
@@ -56,14 +51,11 @@ export default async function TopupPage({
       orderBy: [{ sortOrder: "asc" }, { amountBdt: "asc" }],
       select: { id: true, name: true, nameEn: true, amountBdt: true, credits: true },
     }),
-    prisma.creditTopupRequest.findMany({
-      where: { workspaceId: workspace.id },
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
+    // Approved/rejected top-ups the user hasn't looked at yet (shown on the History button).
+    prisma.creditTopupRequest.count({
+      where: { workspaceId: workspace.id, status: { in: ["APPROVED", "REJECTED"] }, seenByUser: false },
     }),
-    prisma.creditTopupRequest.count({ where: { workspaceId: workspace.id } }),
-    // Checkouts that were opened but never paid. Paid ones are already in the history below.
+    // Checkouts that were opened but never paid. Paid ones are in the top-up history.
     prisma.creditOrder.findMany({
       where: {
         workspaceId: workspace.id,
@@ -114,13 +106,26 @@ export default async function TopupPage({
             : "Buy credits with bKash, Nagad or Rocket. They are added automatically once the payment is confirmed."
         }
         actions={
-          canEdit ? (
-            <BuyCreditsModal
-              enabled={env.rfcpayEnabled}
-              packages={localizePackages(activePackages, lang)}
-              lang={lang}
-            />
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="gap-2">
+              <Link href="/dashboard/topup/history">
+                <History className="h-4 w-4" />
+                {bn ? "টপ-আপ হিস্ট্রি" : "Top-up history"}
+                {unseenDecisions > 0 && (
+                  <span className="rounded-full bg-emerald-500 px-1.5 text-[10px] font-semibold leading-4 text-white">
+                    {localDigits(unseenDecisions, lang)}
+                  </span>
+                )}
+              </Link>
+            </Button>
+            {canEdit && (
+              <BuyCreditsModal
+                enabled={env.rfcpayEnabled}
+                packages={localizePackages(activePackages, lang)}
+                lang={lang}
+              />
+            )}
+          </div>
         }
       />
 
@@ -163,6 +168,7 @@ export default async function TopupPage({
                     (p) => p.id === o.packageId && p.amountBdt === o.amountBdt && p.credits === o.credits,
                   );
                   const flagged = needsReview(o);
+                  const closed = o.status === "CANCELLED" || o.status === "EXPIRED";
                   return (
                     <TableRow key={o.id}>
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -177,10 +183,23 @@ export default async function TopupPage({
                       </TableCell>
                       <TableCell>
                         {orderBadge(o)}
-                        {o.resolvedNote && !flagged && (
+                        {o.resolvedNote && !flagged ? (
                           <p className="mt-1 max-w-[220px] text-[11px] text-muted-foreground" title={o.resolvedNote}>
                             {o.resolvedNote}
                           </p>
+                        ) : (
+                          !flagged &&
+                          closed && (
+                            <p className="mt-1 text-[11px] text-muted-foreground">
+                              {o.status === "CANCELLED"
+                                ? bn
+                                  ? "পেমেন্ট হয়নি, বাতিল করা হয়েছে"
+                                  : "Not paid, cancelled"
+                                : bn
+                                  ? "সময়ের মধ্যে পেমেন্ট হয়নি"
+                                  : "Not paid in time"}
+                            </p>
+                          )
                         )}
                       </TableCell>
                       <TableCell className="text-right">
@@ -189,8 +208,9 @@ export default async function TopupPage({
                             {bn ? "আবার টাকা পাঠাবেন না, সাপোর্টে যোগাযোগ করুন" : "Don't pay again; contact support"}
                           </span>
                         ) : (
-                          <div className="flex items-center justify-end gap-1">
-                            <CheckCreditOrderButton orderId={o.id} lang={lang} />
+                          <div className="flex items-center justify-end gap-1.5">
+                            {/* A closed checkout is rarely paid after all: keep the check, but only as an icon. */}
+                            <CheckCreditOrderButton orderId={o.id} lang={lang} iconOnly={closed} />
                             {canEdit && o.status === "PENDING" && (
                               <CancelCreditOrderButton
                                 orderId={o.id}
@@ -220,95 +240,6 @@ export default async function TopupPage({
         </Card>
       )}
 
-      <Card className="overflow-hidden">
-        <CardHeader>
-          <CardTitle>{bn ? "টপ-আপ হিস্ট্রি" : "Top-up history"}</CardTitle>
-        </CardHeader>
-        {topupRequests.length === 0 ? (
-          <CardContent>
-            <EmptyState
-              icon={<Wallet />}
-              title={bn ? "এখনো কোনো টপ-আপ নেই" : "No top-ups yet"}
-            />
-          </CardContent>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{bn ? "সময়" : "When"}</TableHead>
-                    <TableHead>TrxID</TableHead>
-                    <TableHead>{bn ? "ফোন নম্বর" : "Phone"}</TableHead>
-                    <TableHead className="text-right">{bn ? "টাকা / ক্রেডিট" : "Amount / Credits"}</TableHead>
-                    <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
-                    <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {topupRequests.map((req) => (
-                    <TableRow key={req.id}>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {formatDateTime(req.createdAt)}
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono text-xs font-semibold text-pink-300">{req.transactionId}</span>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap font-mono text-xs text-slate-300">
-                        {req.senderNumber || "—"}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <span className="font-semibold text-white">{money(req.amountBdt)}</span>
-                        <p className="text-xs text-emerald-400">
-                          +{n(req.credits)} {bn ? "ক্রেডিট" : "credits"}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        {req.status === "PENDING" ? (
-                          <Badge variant="warning">
-                            <Clock /> {bn ? "যাচাই চলছে" : "Pending"}
-                          </Badge>
-                        ) : req.status === "APPROVED" ? (
-                          <Badge variant="success">
-                            <CheckCircle2 /> {bn ? "অ্যাপ্রুভড" : "Approved"}
-                          </Badge>
-                        ) : (
-                          <Badge variant="destructive">
-                            <XCircle /> {bn ? "বাতিল" : "Rejected"}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <MerchantTopupActions
-                          requestId={req.id}
-                          status={req.status}
-                          packageName={req.packageName}
-                          transactionId={req.transactionId}
-                          senderNumber={req.senderNumber}
-                          amountBdt={req.amountBdt}
-                          credits={req.credits}
-                          createdAt={req.createdAt.toISOString()}
-                          adminNote={req.adminNote}
-                          lang={lang}
-                          readOnly={!canEdit}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <Pagination
-              lang={lang}
-              page={page}
-              pageSize={PAGE_SIZE}
-              total={topupTotal}
-              basePath="/dashboard/topup"
-              params={{}}
-            />
-          </>
-        )}
-      </Card>
     </div>
   );
 }

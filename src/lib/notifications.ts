@@ -350,7 +350,7 @@ export async function sendWorkspaceTopupReviewedNotification(input: {
     titleEn: approved ? `Top-up approved (+${input.credits} credits)` : "Top-up request rejected",
     bodyBn: note || `${input.packageName} · ৳${input.amountBdt}`,
     bodyEn: note || `${input.packageName} · ${input.amountBdt} BDT`,
-    href: "/dashboard/topup",
+    href: "/dashboard/topup/history",
     dedupeKey: `topup:${input.requestId}`,
   });
   await Promise.allSettled([
@@ -377,7 +377,7 @@ export async function sendWorkspaceTopupReviewedNotification(input: {
           note ||
           (approved ? `The ${input.packageName} package was added to your balance.` : `The ${input.packageName} request was rejected.`),
         tag: `topup-${input.requestId}`,
-        url: "/dashboard/topup",
+        url: "/dashboard/topup/history",
       },
       "topup",
     ),
