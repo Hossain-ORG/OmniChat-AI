@@ -16,11 +16,7 @@ const LOOK = {
   rejected: { variant: "destructive", Icon: XCircle, bn: "রিজেক্ট", en: "Rejected" },
 } as const;
 
-/**
- * A row's status on the top-up page. Drawn in the browser on purpose: many rows repeat the same icon, and
- * server-drawn icons share one object that React's page data then points back to, which on this page could
- * leave a filter switch hanging without ever showing the new list.
- */
+/** A row's status in the top-up page's payment list (unfinished checkouts and top-ups). */
 export function PaymentStatusBadge({ kind, bn }: { kind: PaymentStatusKind; bn: boolean }) {
   const { variant, Icon, ...text } = LOOK[kind];
   return (
