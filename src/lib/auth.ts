@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -74,6 +74,8 @@ interface SessionPayload {
   iat?: number;
   /** When the person logged in (ms); kept across renewals so a password reset still ends the session. */
   login?: number;
+  /** UserSession row (Account → Devices). Cookies from before that table have none. */
+  sid?: string;
 }
 
 interface OAuthPayload {
@@ -105,15 +107,33 @@ function writeSessionCookie(
   store: Awaited<ReturnType<typeof cookies>>,
   userId: string,
   loginAt: number,
+  sid: string,
 ): void {
   const now = Date.now();
-  const payload: SessionPayload = { uid: userId, iat: now, login: loginAt, exp: now + SESSION_MAX_AGE_SECONDS * 1000 };
+  const payload: SessionPayload = { uid: userId, sid, iat: now, login: loginAt, exp: now + SESSION_MAX_AGE_SECONDS * 1000 };
   store.set(SESSION_COOKIE, encodeSigned(payload), { ...cookieBase, maxAge: SESSION_MAX_AGE_SECONDS });
+}
+
+/** Client IP behind Azure / Vercel (first X-Forwarded-For hop, IPv4 port removed). */
+function clientIp(h: Headers): string | null {
+  const first = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip")?.trim() || "";
+  const ip = /^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(first) ? first.replace(/:\d+$/, "") : first;
+  return ip.slice(0, 64) || null;
+}
+
+/** Starts a UserSession row for this browser. */
+async function newSessionRow(userId: string): Promise<string> {
+  const h = await headers();
+  const row = await prisma.userSession.create({
+    data: { userId, userAgent: h.get("user-agent")?.slice(0, 400) || null, ip: clientIp(h) },
+    select: { id: true },
+  });
+  return row.id;
 }
 
 export async function createSession(userId: string): Promise<void> {
   const store = await cookies();
-  writeSessionCookie(store, userId, Date.now());
+  writeSessionCookie(store, userId, Date.now(), await newSessionRow(userId));
   const before = await prisma.user.findUnique({ where: { id: userId }, select: { uiLanguage: true } });
   // The language picked last wins: one chosen on this browser (landing page, any switch) is kept and saved
   // to the account. A browser that never picked one gets the account's language, else Bangla (the default).
@@ -125,6 +145,12 @@ export async function createSession(userId: string): Promise<void> {
 
 export async function destroySession(): Promise<void> {
   const store = await cookies();
+  const sid = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value)?.sid;
+  if (sid) {
+    await prisma.userSession
+      .updateMany({ where: { id: sid, revokedAt: null }, data: { revokedAt: new Date() } })
+      .catch(() => undefined);
+  }
   store.delete(SESSION_COOKIE);
   store.delete(WORKSPACE_COOKIE);
 }
@@ -275,13 +301,22 @@ export const getSessionState = cache(async (): Promise<{ user: User | null; susp
     where: { id: session.uid },
     include: {
       memberships: { where: LIVE_MEMBERSHIP, select: { workspace: { select: { id: true, status: true } } }, orderBy: { createdAt: "asc" } },
+      sessions: { where: { id: session.sid ?? "-" }, select: { revokedAt: true, lastSeenAt: true } },
     },
   });
   if (!row) return none;
-  const { memberships, ...user } = row;
+  const { memberships, sessions, ...user } = row;
   // A password reset logs out every session that was logged in before it (renewals keep the login time).
   const issuedAt = session.login ?? session.iat ?? session.exp - 14 * 24 * 60 * 60_000;
   if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return none;
+  // Logged out from Account → Devices: a revoked (or deleted) row ends this browser's login at once.
+  const device = sessions[0];
+  if (session.sid && (!device || device.revokedAt)) return none;
+  // Older cookies without a row end with "log out other devices".
+  if (!session.sid && user.sessionsRevokedAt && issuedAt < user.sessionsRevokedAt.getTime()) return none;
+  if (session.sid && device && Date.now() - device.lastSeenAt.getTime() > USER_ACTIVE_EVERY_MS) {
+    void prisma.userSession.update({ where: { id: session.sid }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+  }
   // Email/password sign-ups can't use the app until they click the confirmation link (Google accounts are verified).
   if (!user.emailVerified) return none;
   // Deleted (or being deleted): every session ends; logging in again leads to the restore screen.
@@ -306,11 +341,39 @@ export async function refreshSession(): Promise<boolean> {
   const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
   if (!session) return false;
   const writtenAt = session.iat ?? session.exp - 14 * 24 * 60 * 60_000;
-  if (Date.now() - writtenAt < SESSION_RENEW_AFTER_MS) return true;
-  writeSessionCookie(store, user.id, session.login ?? writtenAt);
+  // An older cookie without a session row gets one now, so it shows up under Account → Devices.
+  if (session.sid && Date.now() - writtenAt < SESSION_RENEW_AFTER_MS) return true;
+  writeSessionCookie(store, user.id, session.login ?? writtenAt, session.sid ?? (await newSessionRow(user.id)));
   const workspaceId = store.get(WORKSPACE_COOKIE)?.value;
   if (workspaceId) store.set(WORKSPACE_COOKIE, workspaceId, { ...cookieBase, maxAge: SESSION_MAX_AGE_SECONDS });
   return true;
+}
+
+/** The session row id of this browser, if its cookie has one. */
+export async function currentSessionId(): Promise<string | null> {
+  const store = await cookies();
+  return decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value)?.sid ?? null;
+}
+
+/**
+ * Ends every login of this user except this browser's. Server actions only (it may rewrite this
+ * browser's cookie): an older cookie without a row first gets one, so it survives sessionsRevokedAt.
+ */
+export async function revokeOtherSessions(userId: string): Promise<number> {
+  const store = await cookies();
+  const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
+  if (!session || session.uid !== userId) return 0;
+  let sid = session.sid;
+  if (!sid) {
+    sid = await newSessionRow(userId);
+    writeSessionCookie(store, userId, Date.now(), sid);
+  }
+  const now = new Date();
+  const [revoked] = await prisma.$transaction([
+    prisma.userSession.updateMany({ where: { userId, revokedAt: null, id: { not: sid } }, data: { revokedAt: now } }),
+    prisma.user.update({ where: { id: userId }, data: { sessionsRevokedAt: now } }),
+  ]);
+  return revoked.count;
 }
 
 export const getCurrentUser = cache(async (): Promise<User | null> => (await getSessionState()).user);

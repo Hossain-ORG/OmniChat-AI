@@ -9,7 +9,7 @@ export const generateMetadata = pageTitle("Business settings", "ব্যবস�
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   // Notification settings are per member and live on the Account page.
-  if ((await searchParams).tab === "notifications") redirect("/dashboard/account#notifications");
+  if ((await searchParams).tab === "notifications") redirect("/dashboard/account?tab=notifications");
   const [{ workspace, role, access }, { lang }] = await Promise.all([requireModule("settings"), getI18n()]);
   const bn = lang === "bn";
   const isCreator = workspace.businessType === "CONTENT_CREATOR";

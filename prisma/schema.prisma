@@ -140,6 +140,8 @@ model User {
   lastLoginAt  DateTime?
   /// Set when the password changes; sessions issued before this are rejected
   passwordChangedAt DateTime?
+  /// "Log out other devices": old cookies without a session row, logged in before this, are rejected
+  sessionsRevokedAt DateTime?
   /// False only for new email/password sign-ups until they click the confirmation link.
   /// Defaults to true so existing and Google accounts are treated as verified.
   emailVerified Boolean @default(true)
@@ -171,6 +173,7 @@ model User {
   reviewedTopups    CreditTopupRequest[] @relation("TopupReviewer")
   creditOrders      CreditOrder[] @relation("CreditOrderBuyer")
   resolvedOrders    CreditOrder[] @relation("CreditOrderResolver")
+  sessions          UserSession[]
   supportThreads    SupportThread[]
 }
 
@@ -1189,3 +1192,19 @@ model NotificationRead {
   @@index([userId])
 }
 
+/// One signed-in browser or device (Account → Devices). The session cookie carries its id; a revoked or
+/// missing row ends that login at once. Rows are written at login and refreshed by src/lib/auth.ts.
+model UserSession {
+  id         String    @id @default(cuid())
+  userId     String
+  /// Browser User-Agent at login, for "Chrome on Windows"
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}

@@ -290,6 +290,7 @@ export async function resetPasswordAction(input: unknown): Promise<ActionResult>
 
   await prisma.$transaction([
     prisma.user.update({ where: { id: row.userId }, data: { passwordHash, passwordChangedAt: now, emailVerified: true } }),
+    prisma.userSession.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: now } }),
     prisma.passwordResetToken.deleteMany({ where: { userId: row.userId, id: { not: row.id } } }),
   ]);
   // Every old session (including this browser's) is now invalid; send them to log in fresh.

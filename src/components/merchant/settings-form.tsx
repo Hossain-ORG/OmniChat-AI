@@ -203,7 +203,7 @@ export function SettingsForm({
     <Form {...form}>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <Tabs value={effectiveTab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
-          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 ${isCreator ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
+          <TabsList className={`grid h-auto w-full grid-cols-2 gap-1 ${isCreator ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
             <TabsTrigger value="profile" className="gap-1.5 py-2">
               <Store className="h-3.5 w-3.5" />
               {isCreator ? (bn ? "ক্রিয়েটর প্রোফাইল" : "Creator Profile") : bn ? "বিজনেস প্রোফাইল" : "Business Profile"}
