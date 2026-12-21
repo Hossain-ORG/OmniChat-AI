@@ -1,6 +1,6 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { getApiMember } from "@/lib/auth";
-import { notifyPaymentResult, reconcileOrder } from "@/lib/credit-orders";
+import { needsReview, notifyPaymentResult, reconcileOrder } from "@/lib/credit-orders";
 import { hasModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   let order = await prisma.creditOrder.findFirst({ where });
   if (!order) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  if (order.status === "PENDING" && order.paymentIds.length > 0) {
+  if (order.status !== "PAID" && order.paymentIds.length > 0) {
     const limit = await rateLimit(`rfcpay-status:${member.workspaceId}`, 40, 60_000, { local: true });
     if (limit.allowed) {
       const results = await reconcileOrder(order);
@@ -27,6 +27,6 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const state = order.status === "PAID" ? "paid" : order.flaggedPaymentIds.length > 0 ? "review" : "pending";
+  const state = order.status === "PAID" ? "paid" : needsReview(order) ? "review" : "pending";
   return NextResponse.json({ state }, { headers: { "Cache-Control": "no-store" } });
 }

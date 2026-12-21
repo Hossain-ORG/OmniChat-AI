@@ -169,7 +169,8 @@ model User {
   pushSubscriptions PushSubscription[]
   topupRequests     CreditTopupRequest[] @relation("TopupRequester")
   reviewedTopups    CreditTopupRequest[] @relation("TopupReviewer")
-  creditOrders      CreditOrder[]
+  creditOrders      CreditOrder[] @relation("CreditOrderBuyer")
+  resolvedOrders    CreditOrder[] @relation("CreditOrderResolver")
   supportThreads    SupportThread[]
 }
 
@@ -707,6 +708,10 @@ model CreditPackage {
 enum CreditOrderStatus {
   PENDING
   PAID
+  /// The latest checkout session ran out of time (RFC Pay said expired). A late payment can still pay it.
+  EXPIRED
+  /// The customer cancelled the latest checkout session or it failed. A late payment can still pay it.
+  CANCELLED
 }
 
 /// A credit purchase paid online through RFC Pay (src/lib/credit-orders.ts). Price and credits are
@@ -729,14 +734,21 @@ model CreditOrder {
   method            String?
   trxId             String?
   paidAt            DateTime?
+  /// Super admin who settled this order by hand (approved, rejected, or closed its review); see /admin/payments
+  resolvedById      String?
+  resolvedAt        DateTime?
+  /// Why: shown to the customer on a rejected order
+  resolvedNote      String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  package   CreditPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user       User           @relation("CreditOrderBuyer", fields: [userId], references: [id], onDelete: Cascade)
+  package    CreditPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  resolvedBy User?          @relation("CreditOrderResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([workspaceId, createdAt])
+  @@index([status, updatedAt])
 }
 
 /// Credit top-ups: online payments (created as APPROVED by src/lib/credit-orders.ts) and older manual

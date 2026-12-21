@@ -12,6 +12,7 @@ import { localDigits } from "@/lib/i18n";
 import { getLang, pageTitle } from "@/lib/i18n-server";
 import { canEditModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { needsReview } from "@/lib/credit-orders";
 import { formatMoney, formatNumber } from "@/lib/utils";
 
 /** "Try again" can wait up to a minute for the payment gateway to wake up. */
@@ -48,7 +49,7 @@ export default async function PaymentResultPage({
         <PaymentResult
           key={order.id}
           orderId={order.id}
-          initialState={order.status === "PAID" ? "paid" : order.flaggedPaymentIds.length > 0 ? "review" : "pending"}
+          initialState={order.status === "PAID" ? "paid" : needsReview(order) ? "review" : "pending"}
           urlStatus={urlStatus}
           summary={localDigits(
             `${order.packageName} · ${formatMoney(order.amountBdt)} · ${formatNumber(order.credits)} ${bn ? "ক্রেডিট" : "credits"}`,

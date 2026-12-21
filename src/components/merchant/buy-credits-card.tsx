@@ -181,15 +181,23 @@ export function BuyCreditsCard({ enabled, packages, lang = "en", orderId }: BuyC
   );
 }
 
-export function BuyCreditsModal({ triggerLabel, ...props }: BuyCreditsProps & { triggerLabel?: string }) {
+export function BuyCreditsModal({
+  triggerLabel,
+  small,
+  ...props
+}: BuyCreditsProps & { triggerLabel?: string; /** Compact trigger for table rows. */ small?: boolean }) {
   const bn = props.lang === "bn";
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="gap-2">
-          {triggerLabel ? <RotateCcw className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+        <Button className={small ? "h-7 gap-1.5 px-2 text-xs" : "gap-2"} size={small ? "sm" : undefined}>
+          {triggerLabel ? (
+            <RotateCcw className={small ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          ) : (
+            <Plus className="h-4 w-4" />
+          )}
           {triggerLabel ?? (bn ? "ক্রেডিট কিনুন" : "Buy credits")}
         </Button>
       </DialogTrigger>

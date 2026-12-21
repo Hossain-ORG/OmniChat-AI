@@ -139,6 +139,7 @@ const ADMIN_NAV: NavSection[] = [
   {
     key: "sectionBilling",
     items: [
+      { href: "/admin/payments", key: "rfcpayPayments", icon: ReceiptText, tint: "from-[#0ea5e9] to-[#9b1cff]" },
       { href: "/admin/topups", key: "topupRequests", icon: Wallet, badgeKey: "pendingTopups", tint: "from-[#10b981] to-[#0ea5e9]" },
       { href: "/admin/billing", key: "billing", icon: CreditCard, tint: "from-[#10b981] to-[#22d3a6]" },
       { href: "/admin/credits", key: "creditLog", icon: History, tint: "from-[#f59e0b] to-[#ff4f8b]" },

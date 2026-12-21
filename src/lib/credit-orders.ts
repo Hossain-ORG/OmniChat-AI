@@ -1,9 +1,9 @@
-import type { CreditOrder, PrismaClient } from "@prisma/client";
+import type { CreditOrder, Prisma, PrismaClient } from "@prisma/client";
 import { logActivity } from "@/lib/activity";
 import { env } from "@/lib/env";
 import { sendAdminAlertNotification, sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
-import { getPaymentStatus, paidEventSchema, toPaisa, verifyWebhook } from "@/lib/rfcpay";
+import { closedEventSchema, getPaymentStatus, paidEventSchema, toPaisa, verifyWebhook } from "@/lib/rfcpay";
 import { normalizeBdPhone } from "@/lib/utils";
 
 /**
@@ -56,7 +56,8 @@ const methodLabel = (m: string | null | undefined) => (m ? (METHOD_LABEL[m.toLow
 
 /**
  * Marks the order paid and adds its credits in one transaction. Safe to call any number of times for
- * the same payment: only the call that flips PENDING → PAID delivers.
+ * the same payment: only the call that flips it to PAID delivers. An EXPIRED or CANCELLED order is
+ * still paid: a late SMS can settle a session the gateway already closed.
  */
 export async function markOrderPaid(payment: PaidPayment, db: Db = prisma): Promise<MarkPaidResult> {
   const result = await db.$transaction(async (tx): Promise<MarkPaidResult> => {
@@ -94,7 +95,7 @@ export async function markOrderPaid(payment: PaidPayment, db: Db = prisma): Prom
     const paidAt = payment.paidAt ? new Date(payment.paidAt) : now;
     const method = payment.method?.toLowerCase().slice(0, 20) || null;
     const claimed = await tx.creditOrder.updateMany({
-      where: { id: order.id, status: "PENDING" },
+      where: { id: order.id, status: { not: "PAID" } },
       data: {
         status: "PAID",
         paidPaymentId: payment.paymentId,
@@ -110,36 +111,11 @@ export async function markOrderPaid(payment: PaidPayment, db: Db = prisma): Prom
     }
 
     const transactionId = trxId ?? `RFCPAY-${payment.paymentId}`.slice(0, 60);
-    // An approved top-up row is what finance, the charts and the top-up lists count.
-    const topup = await tx.creditTopupRequest.create({
-      data: {
-        workspaceId: order.workspaceId,
-        userId: order.userId,
-        packageId: order.packageId,
-        packageName: order.packageName,
-        amountBdt: order.amountBdt,
-        credits: order.credits,
-        senderNumber: payment.senderNumber ? normalizeBdPhone(payment.senderNumber) : null,
-        transactionId,
-        status: "APPROVED",
-        adminNote: `RFC Pay · ${methodLabel(method)}`,
-        reviewedAt: now,
-        seenByUser: false,
-      },
-      select: { id: true },
-    });
-    await tx.workspace.update({
-      where: { id: order.workspaceId },
-      data: { paidCredits: { increment: order.credits }, needsCreditTopUp: false },
-    });
-    await tx.creditTransaction.create({
-      data: {
-        workspaceId: order.workspaceId,
-        type: "TOPUP",
-        bucket: "PAID",
-        amount: order.credits,
-        note: `${methodLabel(method)} · RFC Pay (${order.amountBdt} BDT) · TrxID ${transactionId}`,
-      },
+    const topup = await addOrderCredits(tx, order, {
+      transactionId,
+      senderNumber: payment.senderNumber ? normalizeBdPhone(payment.senderNumber) : null,
+      topupNote: `RFC Pay · ${methodLabel(method)}`,
+      ledgerNote: `${methodLabel(method)} · RFC Pay (${order.amountBdt} BDT) · TrxID ${transactionId}`,
     });
 
     return {
@@ -166,13 +142,156 @@ export async function markOrderPaid(payment: PaidPayment, db: Db = prisma): Prom
     if (result.workspace) {
       const flagged = await db.creditOrder.updateMany({
         where: { id: payment.orderId, NOT: { flaggedPaymentIds: { has: payment.paymentId } } },
-        data: { flaggedPaymentIds: { push: payment.paymentId } },
+        // A new problem payment reopens the review even if an admin settled an earlier one.
+        data: { flaggedPaymentIds: { push: payment.paymentId }, resolvedAt: null, resolvedById: null },
       });
       result.firstTime = flagged.count === 1;
     }
   }
   return result;
 }
+
+type OrderForCredits = Pick<CreditOrder, "workspaceId" | "userId" | "packageId" | "packageName" | "amountBdt" | "credits">;
+
+/**
+ * Inside the transaction that flipped the order to PAID: adds the credits and writes the approved
+ * top-up row, which finance, the charts and the top-up lists count.
+ */
+async function addOrderCredits(
+  tx: Prisma.TransactionClient,
+  order: OrderForCredits,
+  opts: { transactionId: string; senderNumber: string | null; topupNote: string; ledgerNote: string; adminId?: string },
+): Promise<{ id: string }> {
+  const now = new Date();
+  const topup = await tx.creditTopupRequest.create({
+    data: {
+      workspaceId: order.workspaceId,
+      userId: order.userId,
+      packageId: order.packageId,
+      packageName: order.packageName,
+      amountBdt: order.amountBdt,
+      credits: order.credits,
+      senderNumber: opts.senderNumber,
+      transactionId: opts.transactionId,
+      status: "APPROVED",
+      adminNote: opts.topupNote.slice(0, 500),
+      reviewedById: opts.adminId ?? null,
+      reviewedAt: now,
+      seenByUser: false,
+    },
+    select: { id: true },
+  });
+  await tx.workspace.update({
+    where: { id: order.workspaceId },
+    data: { paidCredits: { increment: order.credits }, needsCreditTopUp: false },
+  });
+  await tx.creditTransaction.create({
+    data: {
+      workspaceId: order.workspaceId,
+      type: "TOPUP",
+      bucket: "PAID",
+      amount: order.credits,
+      actorUserId: opts.adminId ?? null,
+      note: opts.ledgerNote.slice(0, 500),
+    },
+  });
+  return topup;
+}
+
+export type AdminSettleResult =
+  | { ok: true; order: OrderForCredits & { id: string }; topupId?: string }
+  | { ok: false; error: "not_found" | "already_paid" | "trx_used" | "business_deleted" | "not_open" };
+
+/**
+ * Super admin approves an unpaid order by hand (support case: the money arrived but the order is stuck
+ * in review, or the gateway is down). `trxId` is required so the same bKash TrxID can never pay out
+ * twice, also not next to an automatic payment.
+ */
+export async function approveOrderByAdmin(
+  input: {
+    orderId: string;
+    trxId: string;
+    note: string;
+    adminId: string;
+    /** The RFC Pay session the money was matched to, so its late payment.paid webhook counts as already paid. */
+    paymentId?: string;
+    method?: string | null;
+  },
+  db: Pick<PrismaClient, "$transaction"> = prisma,
+): Promise<AdminSettleResult> {
+  return db.$transaction(async (tx): Promise<AdminSettleResult> => {
+    const order = await tx.creditOrder.findUnique({
+      where: { id: input.orderId },
+      include: { workspace: { select: { deletedAt: true } } },
+    });
+    if (!order) return { ok: false, error: "not_found" };
+    if (order.status === "PAID") return { ok: false, error: "already_paid" };
+    if (order.workspace.deletedAt) return { ok: false, error: "business_deleted" };
+
+    const trxId = input.trxId.trim().toUpperCase().slice(0, 60);
+    const used = await tx.creditTopupRequest.findFirst({
+      where: { transactionId: trxId, status: "APPROVED" },
+      select: { id: true },
+    });
+    if (used) return { ok: false, error: "trx_used" };
+
+    const now = new Date();
+    const claimed = await tx.creditOrder.updateMany({
+      where: { id: order.id, status: { not: "PAID" } },
+      data: {
+        status: "PAID",
+        trxId,
+        method: input.method?.toLowerCase().slice(0, 20) || "manual",
+        paidPaymentId: input.paymentId ?? null,
+        paidAt: now,
+        resolvedById: input.adminId,
+        resolvedAt: now,
+        resolvedNote: input.note || null,
+      },
+    });
+    if (claimed.count !== 1) return { ok: false, error: "already_paid" };
+
+    const topup = await addOrderCredits(tx, order, {
+      transactionId: trxId,
+      senderNumber: null,
+      topupNote: `RFC Pay · ${input.note ? `Manual approval: ${input.note}` : "Manual approval"}`,
+      ledgerNote: `RFC Pay manual approval (${order.amountBdt} BDT) · TrxID ${trxId}${input.note ? ` · ${input.note}` : ""}`,
+      adminId: input.adminId,
+    });
+    return { ok: true, order, topupId: topup.id };
+  });
+}
+
+/**
+ * Super admin settles an order without giving credits: an unpaid one is rejected (CANCELLED, the note
+ * is shown to the customer; any money is refunded outside the app), and a paid one with an extra
+ * flagged payment just has that review closed. A late payment can still pay a rejected order, so
+ * reject only after the money is refunded or never arrived.
+ */
+export async function rejectOrderByAdmin(
+  input: { orderId: string; note: string; adminId: string },
+  db: Pick<PrismaClient, "creditOrder"> = prisma,
+): Promise<AdminSettleResult> {
+  const order = await db.creditOrder.findUnique({ where: { id: input.orderId } });
+  if (!order) return { ok: false, error: "not_found" };
+  if (order.status === "PAID" && order.flaggedPaymentIds.length === 0) return { ok: false, error: "already_paid" };
+  if (order.resolvedAt && order.status !== "PENDING") return { ok: false, error: "not_open" };
+  const now = new Date();
+  const done = await db.creditOrder.updateMany({
+    where: { id: order.id, status: order.status },
+    data: {
+      ...(order.status === "PAID" ? {} : { status: "CANCELLED" as const }),
+      resolvedById: input.adminId,
+      resolvedAt: now,
+      resolvedNote: input.note,
+    },
+  });
+  return done.count === 1 ? { ok: true, order } : { ok: false, error: "not_open" };
+}
+
+/** True while money arrived on the order without credits and no admin has settled it yet. */
+export const needsReview = (o: Pick<CreditOrder, "flaggedPaymentIds" | "resolvedAt">) =>
+  o.flaggedPaymentIds.length > 0 && !o.resolvedAt;
 
 const REVIEW_TEXT: Record<ReviewReason, { bn: string; en: string }> = {
   amount_mismatch: { bn: "অর্ডারের টাকার সাথে মেলেনি", en: "Amount doesn't match the order" },
@@ -225,9 +344,37 @@ export async function notifyPaymentResult(result: MarkPaidResult): Promise<void>
   }
 }
 
+export type ClosedReason = "expired" | "cancelled" | "failed";
+
+/**
+ * The gateway says checkout session `paymentId` ended without money. The order becomes EXPIRED or
+ * CANCELLED, but only when that session is still its newest one (a retry may have opened another).
+ * It stays payable: markOrderPaid accepts a late payment on it.
+ */
+export async function markOrderClosed(
+  orderId: string,
+  paymentId: string,
+  reason: ClosedReason,
+  db: Pick<PrismaClient, "creditOrder"> = prisma,
+): Promise<boolean> {
+  const order = await db.creditOrder.findUnique({
+    where: { id: orderId },
+    select: { status: true, paymentIds: true, flaggedPaymentIds: true, resolvedAt: true },
+  });
+  if (!order || order.status !== "PENDING" || order.paymentIds.at(-1) !== paymentId) return false;
+  if (needsReview(order)) return false; // money arrived on it: it stays "being checked"
+  // Matching the whole list means no retry pushed a newer session in between.
+  const closed = await db.creditOrder.updateMany({
+    where: { id: orderId, status: "PENDING", paymentIds: { equals: order.paymentIds } },
+    data: { status: reason === "expired" ? "EXPIRED" : "CANCELLED" },
+  });
+  return closed.count === 1;
+}
+
 /**
  * Fallback for a missed webhook: asks the gateway about the payments SAVED on this order (never one
- * from a URL) and marks the order paid when one of them is. Gateway errors count as "not known yet".
+ * from a URL) and marks the order paid when one of them is. When none is paid and the newest session
+ * has ended, the order is closed. Gateway errors count as "not known yet".
  */
 export async function reconcileOrder(
   order: Pick<CreditOrder, "id" | "paymentIds">,
@@ -241,6 +388,16 @@ export async function reconcileOrder(
     if (a.status === "fulfilled" && a.value.orderId === order.id && a.value.status === "paid") {
       results.push(await markOrderPaid(a.value, db));
     }
+  }
+  const newest = answers.at(-1);
+  if (
+    results.length === 0 &&
+    newest?.status === "fulfilled" &&
+    newest.value.orderId === order.id &&
+    newest.value.paymentId === order.paymentIds.at(-1) &&
+    (newest.value.status === "expired" || newest.value.status === "cancelled" || newest.value.status === "failed")
+  ) {
+    await markOrderClosed(order.id, newest.value.paymentId, newest.value.status, db);
   }
   return results;
 }
@@ -267,7 +424,21 @@ export async function handleRfcpayWebhook(
   } catch {
     return { status: 400, message: "Invalid JSON" };
   }
-  if ((json as { event?: unknown } | null)?.event !== "payment.paid") return { status: 200, message: "Event ignored" };
+  const event = (json as { event?: unknown } | null)?.event;
+  if (event === "payment.expired" || event === "payment.cancelled" || event === "payment.failed") {
+    const closed = closedEventSchema.safeParse(json);
+    if (!closed.success) return { status: 400, message: "Invalid payload" };
+    try {
+      const { orderId, paymentId } = closed.data;
+      const reason = closed.data.event.slice("payment.".length) as ClosedReason;
+      const changed = await markOrderClosed(orderId, paymentId, reason, db);
+      return { status: 200, message: changed ? "closed" : "unchanged" };
+    } catch (error) {
+      console.error("[rfcpay] close webhook failed, RFC Pay will retry:", error);
+      return { status: 500, message: "Temporary error" };
+    }
+  }
+  if (event !== "payment.paid") return { status: 200, message: "Event ignored" };
   const parsed = paidEventSchema.safeParse(json);
   if (!parsed.success) {
     console.error("[rfcpay] payment.paid webhook has an unexpected shape:", parsed.error.issues.map((i) => i.path.join(".")));

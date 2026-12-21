@@ -123,7 +123,11 @@ export function PaymentResult({
                       ? bn
                         ? "পেমেন্ট বাতিল করা হয়েছে"
                         : "Payment cancelled"
-                      : bn
+                      : urlStatus === "failed"
+                        ? bn
+                          ? "পেমেন্ট যাচাই করা যায়নি"
+                          : "The payment couldn't be verified"
+                        : bn
                         ? "পেমেন্ট সম্পূর্ণ হয়নি"
                         : "Payment not completed",
                   body: bn

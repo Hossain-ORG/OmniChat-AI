@@ -196,7 +196,7 @@ export async function sendAdminAlertNotification(
       titleEn: `Payment received, no credits given: ${input.workspaceName ?? "unknown order"}`,
       bodyBn: `${input.reasonBn} · ${input.detail}`,
       bodyEn: `${input.reasonEn} · ${input.detail}`,
-      href: input.workspaceId ? `/admin/workspaces/${input.workspaceId}` : null,
+      href: `/admin/payments?status=review&q=${encodeURIComponent(input.paymentId)}`,
       dedupeKey: `payment-review:${input.paymentId}`,
     });
   } else {

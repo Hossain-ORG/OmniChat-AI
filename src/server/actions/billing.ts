@@ -6,10 +6,10 @@ import { sendWorkspaceTopupReviewedNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { getSuperAdminOrNull, requireModuleAction } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
-import { notifyPaymentResult, reconcileOrder } from "@/lib/credit-orders";
+import { markOrderClosed, needsReview, notifyPaymentResult, reconcileOrder } from "@/lib/credit-orders";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
-import { RfcpayError, createPayment } from "@/lib/rfcpay";
+import { RfcpayError, cancelPayment, createPayment } from "@/lib/rfcpay";
 import { getLang } from "@/lib/i18n-server";
 import { normalizeBdPhone } from "@/lib/utils";
 import { fail, validate, type ActionResult } from "@/lib/action-result";
@@ -168,14 +168,14 @@ export async function startCreditCheckoutAction(input: unknown): Promise<ActionR
   if (orderId) {
     order = await prisma.creditOrder.findFirst({ where: { id: orderId, workspaceId: workspace.id } });
     if (!order) return fail(bn ? "অর্ডারটি পাওয়া যায়নি" : "Order not found");
-    if (order.status === "PENDING" && order.paymentIds.length > 0) {
+    if (order.status !== "PAID" && order.paymentIds.length > 0) {
       // The first payment may have gone through with its webhook still on the way: never charge twice.
       const results = await reconcileOrder(order);
       for (const r of results) after(() => notifyPaymentResult(r));
       if (results.length > 0) order = await prisma.creditOrder.findUniqueOrThrow({ where: { id: order.id } });
     }
     if (order.status === "PAID") return alreadyPaid();
-    if (order.flaggedPaymentIds.length > 0) {
+    if (needsReview(order)) {
       return fail(
         bn
           ? "এই অর্ডারের একটি পেমেন্ট যাচাই চলছে। আবার টাকা না পাঠিয়ে সাপোর্টে যোগাযোগ করুন।"
@@ -231,7 +231,59 @@ export async function startCreditCheckoutAction(input: unknown): Promise<ActionR
     });
     if (order.status === "PAID") return alreadyPaid();
   }
+  // A new session is open again on an expired or cancelled order.
+  await prisma.creditOrder.updateMany({
+    where: { id: order.id, status: { in: ["EXPIRED", "CANCELLED"] } },
+    data: { status: "PENDING" },
+  });
+  revalidatePath("/dashboard/topup");
   return { ok: true, data: { checkoutUrl: payment.checkoutUrl } };
+}
+
+/** "Check again" on an unfinished payment: asks RFC Pay about its sessions and adds the credits if one was paid. */
+export async function checkCreditOrderAction(idInput: unknown): Promise<ActionResult> {
+  const [guard, lang] = await Promise.all([requireModuleAction("billing", { view: true }), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace } = guard.ctx;
+  const bn = lang === "bn";
+
+  const parsed = idSchema.safeParse(idInput);
+  if (!parsed.success) return fail(bn ? "সঠিক অর্ডার আইডি নয়" : "Invalid order ID");
+  const order = await prisma.creditOrder.findFirst({ where: { id: parsed.data, workspaceId: workspace.id } });
+  if (!order) return fail(bn ? "অর্ডারটি পাওয়া যায়নি" : "Order not found");
+
+  if (order.status !== "PAID" && order.paymentIds.length > 0) {
+    const limit = await rateLimit(`rfcpay-status:${workspace.id}`, 40, 60_000, { local: true });
+    if (!limit.allowed) {
+      return fail(bn ? "অনেকবার চেষ্টা হয়েছে। এক মিনিট পর আবার চেষ্টা করুন।" : "Too many checks. Please try again in a minute.");
+    }
+    const results = await reconcileOrder(order);
+    for (const r of results) after(() => notifyPaymentResult(r));
+  }
+
+  const now = await prisma.creditOrder.findUniqueOrThrow({ where: { id: order.id } });
+  revalidatePath("/dashboard/topup");
+  revalidatePath("/dashboard", "layout");
+  if (now.status === "PAID") {
+    return { ok: true, message: bn ? "পেমেন্ট পাওয়া গেছে, ক্রেডিট যোগ হয়েছে" : "Payment found: the credits were added" };
+  }
+  if (needsReview(now)) {
+    return {
+      ok: true,
+      message: bn ? "টাকা এসেছে কিন্তু যাচাই চলছে। আবার টাকা পাঠাবেন না।" : "Money arrived and is being checked. Please don't pay again.",
+    };
+  }
+  return {
+    ok: true,
+    message:
+      now.status === "PENDING"
+        ? bn
+          ? "এখনো কোনো পেমেন্ট আসেনি"
+          : "No payment has arrived yet"
+        : bn
+          ? "এই পেমেন্টটি সম্পন্ন হয়নি, কোনো টাকা কাটা হয়নি"
+          : "This payment wasn't completed; no money was taken",
+  };
 }
 
 export async function reviewTopupRequestAction(input: unknown): Promise<ActionResult> {
@@ -395,4 +447,43 @@ export async function cancelTopupRequestAction(idInput: unknown): Promise<Action
     ok: true,
     message: bn ? "টপ-আপ রিকোয়েস্ট বাতিল করা হয়েছে" : "Top-up request cancelled",
   };
+}
+
+/** Cancels the open RFC Pay checkout of an unpaid order, so a late payment can't surprise the customer. */
+export async function cancelCreditOrderAction(idInput: unknown): Promise<ActionResult> {
+  const [guard, lang] = await Promise.all([requireModuleAction("billing"), getLang()]);
+  if (guard.denied) return guard.denied;
+  const { workspace, user } = guard.ctx;
+  const bn = lang === "bn";
+
+  const parsed = idSchema.safeParse(idInput);
+  if (!parsed.success) return fail(bn ? "সঠিক অর্ডার আইডি নয়" : "Invalid order ID");
+  const order = await prisma.creditOrder.findFirst({ where: { id: parsed.data, workspaceId: workspace.id } });
+  if (!order) return fail(bn ? "অর্ডারটি পাওয়া যায়নি" : "Order not found");
+  const paymentId = order.paymentIds.at(-1);
+  if (order.status !== "PENDING" || !paymentId || needsReview(order)) {
+    return fail(bn ? "এই পেমেন্টটি আর বাতিল করা যাবে না" : "This payment can no longer be cancelled");
+  }
+
+  let outcome;
+  try {
+    outcome = await cancelPayment(paymentId);
+  } catch (error) {
+    console.error("[rfcpay] cancel failed:", error instanceof Error ? error.message : error);
+    return fail(bn ? "পেমেন্ট সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।" : "Couldn't reach the payment server. Please try again in a moment.");
+  }
+
+  revalidatePath("/dashboard/topup");
+  if (outcome === "paid") {
+    const results = await reconcileOrder(order);
+    for (const r of results) after(() => notifyPaymentResult(r));
+    revalidatePath("/dashboard", "layout");
+    return {
+      ok: true,
+      message: bn ? "এই পেমেন্টটি আসলে হয়ে গেছে, তাই বাতিল হয়নি" : "This payment was actually completed, so it wasn't cancelled",
+    };
+  }
+  await markOrderClosed(order.id, paymentId, "cancelled");
+  await logActivity({ workspaceId: workspace.id, actorUserId: user.id, action: "billing.cancel", summary: order.packageName });
+  return { ok: true, message: bn ? "পেমেন্ট বাতিল করা হয়েছে" : "Payment cancelled" };
 }

@@ -23,6 +23,7 @@ export function ConfirmDialog({
   destructive = false,
   variant,
   pending = false,
+  confirmDisabled = false,
   onConfirm,
 }: {
   open: boolean;
@@ -38,6 +39,8 @@ export function ConfirmDialog({
   variant?: ButtonProps["variant"];
   /** Shows a spinner on the confirm button and blocks closing while the action runs. */
   pending?: boolean;
+  /** Keeps the confirm button off until the form inside (children) is ready. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }) {
   const bn = currentLang() === "bn";
@@ -53,7 +56,7 @@ export function ConfirmDialog({
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             {cancelLabel ?? (bn ? "বাতিল" : "Cancel")}
           </Button>
-          <Button type="button" variant={variant ?? (destructive ? "destructive" : "default")} disabled={pending} onClick={onConfirm}>
+          <Button type="button" variant={variant ?? (destructive ? "destructive" : "default")} disabled={pending || confirmDisabled} onClick={onConfirm}>
             {pending && <Loader2 className="animate-spin" />}
             {confirmLabel ?? (bn ? "নিশ্চিত করুন" : "Confirm")}
           </Button>

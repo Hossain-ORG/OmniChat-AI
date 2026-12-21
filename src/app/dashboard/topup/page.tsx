@@ -1,9 +1,10 @@
 import { localizePackages } from "@/lib/i18n";
 import { canEditModule } from "@/lib/permissions";
-import { CheckCircle2, Clock, Coins, Gift, TrendingDown, Wallet, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Clock, Coins, Gift, Hourglass, TrendingDown, Wallet, XCircle } from "lucide-react";
 import { requireModule } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { needsReview } from "@/lib/credit-orders";
 import { totalCredits } from "@/lib/credits";
 import { getI18n, pageTitle } from "@/lib/i18n-server";
 import { localDigits } from "@/lib/i18n";
@@ -14,6 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { BuyCreditsModal } from "@/components/merchant/buy-credits-card";
 import { MerchantTopupActions } from "@/components/merchant/cancel-topup-button";
+import { CancelCreditOrderButton, CheckCreditOrderButton } from "@/components/merchant/credit-order-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -44,7 +46,7 @@ export default async function TopupPage({
     data: { seenByUser: true },
   });
 
-  const [used30, activePackages, topupRequests, topupTotal] = await Promise.all([
+  const [used30, activePackages, topupRequests, topupTotal, openOrders] = await Promise.all([
     prisma.creditTransaction.aggregate({
       where: { workspaceId: workspace.id, type: "USAGE", createdAt: { gte: since30 } },
       _sum: { amount: true },
@@ -61,7 +63,43 @@ export default async function TopupPage({
       skip: (page - 1) * PAGE_SIZE,
     }),
     prisma.creditTopupRequest.count({ where: { workspaceId: workspace.id } }),
+    // Checkouts that were opened but never paid. Paid ones are already in the history below.
+    prisma.creditOrder.findMany({
+      where: {
+        workspaceId: workspace.id,
+        status: { not: "PAID" },
+        paymentIds: { isEmpty: false },
+        createdAt: { gte: since30 },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 20,
+    }),
   ]);
+
+  /** A checkout still open for this long without an answer from the gateway is shown as unfinished. */
+  const OPEN_FOR_MS = 30 * 60 * 1000;
+  const orderBadge = (o: (typeof openOrders)[number]) =>
+    needsReview(o) ? (
+      <Badge variant="warning">
+        <AlertTriangle /> {bn ? "যাচাই চলছে" : "Being checked"}
+      </Badge>
+    ) : o.status === "CANCELLED" ? (
+      <Badge variant="destructive">
+        <Ban /> {bn ? "বাতিল" : "Cancelled"}
+      </Badge>
+    ) : o.status === "EXPIRED" ? (
+      <Badge variant="muted">
+        <Hourglass /> {bn ? "সময় শেষ" : "Expired"}
+      </Badge>
+    ) : Date.now() - o.updatedAt.getTime() < OPEN_FOR_MS ? (
+      <Badge variant="info">
+        <Clock /> {bn ? "অপেক্ষমাণ" : "Waiting"}
+      </Badge>
+    ) : (
+      <Badge variant="muted">
+        <Clock /> {bn ? "অসম্পূর্ণ" : "Not completed"}
+      </Badge>
+    );
 
   const total = totalCredits(workspace);
 
@@ -97,6 +135,90 @@ export default async function TopupPage({
         <StatCard label={c.paid} value={n(workspace.paidCredits)} icon={<Coins />} tone="violet" />
         <StatCard label={c.used30} value={n(-(used30._sum.amount ?? 0))} icon={<TrendingDown />} tone="amber" />
       </StatGrid>
+
+      {openOrders.length > 0 && (
+        <Card className="overflow-hidden">
+          <CardHeader>
+            <CardTitle>{bn ? "অসম্পূর্ণ পেমেন্ট" : "Unfinished payments"}</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {bn
+                ? "যে পেমেন্টগুলো শুরু হয়েছিল কিন্তু শেষ হয়নি (গত ৩০ দিন)। টাকা পাঠিয়ে থাকলে আবার না পাঠিয়ে \"আবার চেক করুন\" চাপুন।"
+                : "Payments that were started but not finished (last 30 days). If you already sent the money, press \"Check again\" instead of paying twice."}
+            </p>
+          </CardHeader>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{bn ? "সময়" : "When"}</TableHead>
+                  <TableHead>{bn ? "প্যাকেজ" : "Package"}</TableHead>
+                  <TableHead className="text-right">{bn ? "টাকা / ক্রেডিট" : "Amount / Credits"}</TableHead>
+                  <TableHead>{bn ? "স্ট্যাটাস" : "Status"}</TableHead>
+                  <TableHead className="text-right">{bn ? "অ্যাকশন" : "Action"}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {openOrders.map((o) => {
+                  const samePkg = activePackages.find(
+                    (p) => p.id === o.packageId && p.amountBdt === o.amountBdt && p.credits === o.credits,
+                  );
+                  const flagged = needsReview(o);
+                  return (
+                    <TableRow key={o.id}>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                        {formatDateTime(o.updatedAt)}
+                      </TableCell>
+                      <TableCell className="text-sm text-slate-200">{o.packageName}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <span className="font-semibold text-white">{money(o.amountBdt)}</span>
+                        <p className="text-xs text-muted-foreground">
+                          {n(o.credits)} {bn ? "ক্রেডিট" : "credits"}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        {orderBadge(o)}
+                        {o.resolvedNote && !flagged && (
+                          <p className="mt-1 max-w-[220px] text-[11px] text-muted-foreground" title={o.resolvedNote}>
+                            {o.resolvedNote}
+                          </p>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {flagged ? (
+                          <span className="text-xs text-amber-300">
+                            {bn ? "আবার টাকা পাঠাবেন না, সাপোর্টে যোগাযোগ করুন" : "Don't pay again; contact support"}
+                          </span>
+                        ) : (
+                          <div className="flex items-center justify-end gap-1">
+                            <CheckCreditOrderButton orderId={o.id} lang={lang} />
+                            {canEdit && o.status === "PENDING" && (
+                              <CancelCreditOrderButton
+                                orderId={o.id}
+                                summary={`${o.packageName} · ${money(o.amountBdt)}`}
+                                lang={lang}
+                              />
+                            )}
+                            {canEdit && samePkg && (
+                              <BuyCreditsModal
+                                small
+                                enabled={env.rfcpayEnabled}
+                                packages={localizePackages([samePkg], lang)}
+                                orderId={o.id}
+                                triggerLabel={bn ? "আবার পে করুন" : "Pay again"}
+                                lang={lang}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <CardHeader>
