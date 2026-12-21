@@ -1,6 +1,5 @@
 "use server";
 
-import { quietHoursData } from "@/lib/quiet-hours";
 import { timeToMinutes } from "@/lib/schedule";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +17,7 @@ import { isOwnerRole } from "@/lib/permissions";
 export async function updateSettingsAction(input: unknown): Promise<ActionResult> {
   const [guard, lang] = await Promise.all([requireModuleAction("settings"), getLang()]);
   if (guard.denied) return guard.denied;
-  const { workspace, membership, role, user } = guard.ctx;
+  const { workspace, role, user } = guard.ctx;
   const bn = lang === "bn";
   const v = validate(getSettingsSchema(lang), input);
   if (!v.success) return v.result;
@@ -47,13 +46,9 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
       cleaned.supportPhone = normalizeBdPhone(cleaned.supportPhone) ?? cleaned.supportPhone;
     }
 
-    // Notification mutes belong to the member, not the workspace. The business type is OWNER only.
+    // The business type is OWNER only. (Notification mutes are per member: Account → My notifications.)
     const {
-      mutedNotifications,
       businessType,
-      quietHoursEnabled,
-      quietHoursStart,
-      quietHoursEnd,
       aiHoursStart,
       aiHoursEnd,
       dailyCreditLimit,
@@ -70,10 +65,6 @@ export async function updateSettingsAction(input: unknown): Promise<ActionResult
           aiHoursEnd: timeToMinutes(aiHoursEnd) ?? 1320,
           dailyCreditLimit: dailyCreditLimit > 0 ? dailyCreditLimit : null,
         },
-      }),
-      prisma.membership.update({
-        where: { id: membership.id },
-        data: { mutedNotifications, ...quietHoursData({ quietHoursEnabled, quietHoursStart, quietHoursEnd }) },
       }),
     ]);
 

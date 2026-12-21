@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import type { Lang } from "@/lib/i18n";
 import { normalizeBdPhone } from "@/lib/utils";
 import { optionalText, wholeNumber } from "./common";
@@ -118,20 +117,11 @@ export function getSettingsSchema(lang: Lang = "en") {
     /** 0 = no daily limit */
     dailyCreditLimit: wholeNumber(bn ? "দৈনিক ক্রেডিট সীমা" : "Daily credit limit", 1_000_000),
     lowCreditThreshold: wholeNumber(bn ? "সতর্কবার্তার সীমা" : "Warning level", 1_000_000),
-    mutedNotifications: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length),
-    ...quietHoursFields(lang),
   }).superRefine((v, ctx) => {
     if (v.aiHoursEnabled && v.aiHoursStart === v.aiHoursEnd) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["aiHoursEnd"],
-        message: bn ? "শুরু আর শেষের সময় আলাদা দিন" : "Start and end must be different times",
-      });
-    }
-    if (v.quietHoursEnabled && v.quietHoursStart === v.quietHoursEnd) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["quietHoursEnd"],
         message: bn ? "শুরু আর শেষের সময় আলাদা দিন" : "Start and end must be different times",
       });
     }

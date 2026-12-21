@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/auth";
 import { canEditModule } from "@/lib/permissions";
 import { getI18n, pageTitle } from "@/lib/i18n-server";
@@ -6,8 +7,10 @@ import { SettingsForm } from "@/components/merchant/settings-form";
 
 export const generateMetadata = pageTitle("Business settings", "ব্যবসার সেটিংস");
 
-export default async function SettingsPage() {
-  const [{ workspace, membership, role, access }, { lang }] = await Promise.all([requireModule("settings"), getI18n()]);
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  // Notification settings are per member and live on the Account page.
+  if ((await searchParams).tab === "notifications") redirect("/dashboard/account#notifications");
+  const [{ workspace, role, access }, { lang }] = await Promise.all([requireModule("settings"), getI18n()]);
   const bn = lang === "bn";
   const isCreator = workspace.businessType === "CONTENT_CREATOR";
 
@@ -26,10 +29,8 @@ export default async function SettingsPage() {
               : "This profile and these rules are exactly what the AI uses when talking to your customers."
         }
       />
-      {/* Notification mutes are per member, so the form shows this member's own choices. */}
       <SettingsForm
-        workspace={{ ...workspace, mutedNotifications: membership.mutedNotifications }}
-        quietHours={membership}
+        workspace={workspace}
         lang={lang}
         canChangeBusinessType={role === "OWNER"}
         readOnly={!canEditModule(access, "settings")}

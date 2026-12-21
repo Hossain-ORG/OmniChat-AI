@@ -5,8 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Bell, Bot, Briefcase, CalendarCheck, Clock, Gauge, Image as ImageIcon, MessageSquareText, Mic, MousePointerClick, PackageCheck, Reply, Send, ShieldAlert, Smile, Store, ThumbsUp, Truck } from "lucide-react";
-import { NOTIFICATION_LABELS, NOTIFICATION_TYPES } from "@/lib/notification-prefs";
+import { Bot, Briefcase, CalendarCheck, Clock, Gauge, Image as ImageIcon, MessageSquareText, Mic, MousePointerClick, PackageCheck, Reply, Send, ShieldAlert, Smile, Store, ThumbsUp, Truck } from "lucide-react";
 import { MODERATION_CHECKS_PER_CREDIT } from "@/lib/credit-costs";
 import type { Workspace } from "@prisma/client";
 import type { Lang } from "@/lib/i18n";
@@ -18,7 +17,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { MarkdownTextarea } from "@/components/shared/markdown-textarea";
 import { Switch } from "@/components/ui/switch";
 import { SwitchRow } from "@/components/ui/switch-row";
-import { NOTIFICATION_ICONS } from "@/components/shared/notification-icons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -35,12 +33,10 @@ import { CARD_BUTTON_TEXT_MAX, DEFAULT_PRODUCT_CARD_BUTTON, DEFAULT_SERVICE_CARD
 import { DeliveryOfferFields } from "@/components/merchant/delivery-offer-fields";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SaveBar } from "@/components/shared/save-bar";
-import { QuietHoursFields, type QuietHoursValues } from "@/components/shared/quiet-hours-fields";
 import { TimeRangeField } from "@/components/shared/time-range-field";
-import { quietHoursFormValues } from "@/lib/quiet-hours";
 import { formatClock, minutesToTime, timeToMinutes } from "@/lib/schedule";
 
-type TabKey = "profile" | "delivery" | "support" | "comments" | "notifications";
+type TabKey = "profile" | "delivery" | "support" | "comments";
 
 const FIELD_TAB: Record<string, TabKey> = {
   logoUrl: "profile",
@@ -79,31 +75,24 @@ const FIELD_TAB: Record<string, TabKey> = {
   productCardButtonText: "support",
   serviceCardButton: "support",
   serviceCardButtonText: "support",
-  mutedNotifications: "notifications",
   aiHoursEnabled: "support",
   aiHoursStart: "support",
   aiHoursEnd: "support",
   offHoursMessage: "support",
   dailyCreditLimit: "support",
   lowCreditThreshold: "support",
-  quietHoursEnabled: "notifications",
-  quietHoursStart: "notifications",
-  quietHoursEnd: "notifications",
 };
 
-const TAB_KEYS: readonly TabKey[] = ["profile", "delivery", "support", "comments", "notifications"];
+const TAB_KEYS: readonly TabKey[] = ["profile", "delivery", "support", "comments"];
 
 export function SettingsForm({
   workspace,
   lang,
-  quietHours,
   canChangeBusinessType = true,
   readOnly = false,
 }: {
   workspace: Workspace;
   lang: Lang;
-  /** This member's own quiet hours (per member, like the notification mutes). */
-  quietHours: { quietHoursStart: number | null; quietHoursEnd: number | null };
   /** View-only settings access: every field is disabled and there is no Save button. */
   readOnly?: boolean;
   /** Only the OWNER may change the business type; moderators with settings access see it read-only. */
@@ -114,7 +103,7 @@ export function SettingsForm({
   // ?tab=support opens that tab (links from notifications).
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<TabKey>(() => {
-    const t = searchParams.get("tab");
+    const t = searchParams.get("tab") === "ai" ? "support" : searchParams.get("tab"); // "ai": daily-limit links
     return t && (TAB_KEYS as readonly string[]).includes(t) ? (t as TabKey) : "profile";
   });
 
@@ -173,10 +162,6 @@ export function SettingsForm({
       offHoursMessage: workspace.offHoursMessage ?? "",
       dailyCreditLimit: workspace.dailyCreditLimit ?? 0,
       lowCreditThreshold: workspace.lowCreditThreshold ?? 30,
-      ...quietHoursFormValues(quietHours),
-      mutedNotifications: (workspace.mutedNotifications ?? []).filter((t): t is SettingsInput["mutedNotifications"][number] =>
-        (NOTIFICATION_TYPES as readonly string[]).includes(t),
-      ),
     },
   });
 
@@ -250,10 +235,6 @@ export function SettingsForm({
             <TabsTrigger value="comments" className="gap-1.5 py-2">
               <MessageSquareText className="h-3.5 w-3.5" />
               {bn ? "কমেন্ট রিপ্লাই" : "Comments"}
-            </TabsTrigger>
-            <TabsTrigger value="notifications" className="gap-1.5 py-2">
-              <Bell className="h-3.5 w-3.5" />
-              {bn ? "নোটিফিকেশন" : "Notifications"}
             </TabsTrigger>
           </TabsList>
           {/* A disabled fieldset disables every input, switch and button inside it (tabs stay usable). */}
@@ -1145,47 +1126,6 @@ export function SettingsForm({
             </Card>
           </TabsContent>
 
-          {/* Tab 5: Notifications */}
-          <TabsContent value="notifications" forceMount className="mt-0 data-[state=inactive]:hidden">
-            <Card>
-              <CardHeader>
-                <CardTitle>{bn ? "নোটিফিকেশন" : "Notifications"}</CardTitle>
-                <CardDescription>
-                  {bn
-                    ? "কোন নোটিফিকেশনে সাউন্ড আর ফোন/কম্পিউটারের সিস্টেম নোটিফিকেশন পাবেন তা বেছে নিন। বন্ধ করলেও নোটিফিকেশন অ্যাপের ভেতরে (বেল, ব্যাজ, পপআপ) দেখা যাবে, শুধু সাউন্ড আর সিস্টেম নোটিফিকেশন আসবে না।"
-                    : "Choose which notifications play a sound and show a system (phone/desktop) alert. Turned-off ones still appear inside the app (bell, badges, toasts), just without sound or a system alert."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <FormField
-                  control={form.control}
-                  name="mutedNotifications"
-                  render={({ field }) => (
-                    <div className="space-y-2.5">
-                      {NOTIFICATION_TYPES.filter((t) => !(isCreator && t === "orders") && (t !== "team" || canChangeBusinessType)).map((type) => {
-                        const label = NOTIFICATION_LABELS[type];
-                        const muted = field.value.includes(type);
-                        const Icon = NOTIFICATION_ICONS[type];
-                        return (
-                          <SwitchRow
-                            key={type}
-                            icon={<Icon />}
-                            title={bn ? label.bn : label.en}
-                            description={bn ? label.bnHint : label.enHint}
-                            checked={!muted}
-                            onCheckedChange={(on) =>
-                              field.onChange(on ? field.value.filter((t) => t !== type) : [...field.value, type])
-                            }
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
-                />
-                <QuietHoursFields form={form as unknown as UseFormReturn<QuietHoursValues>} bn={bn} className="mt-5" />
-              </CardContent>
-            </Card>
-          </TabsContent>
           </fieldset>
         </Tabs>
 

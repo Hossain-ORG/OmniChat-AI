@@ -71,7 +71,7 @@ export default async function AccountPage() {
             <PasswordForm lang={lang} hasPassword={!!user.passwordHash} />
           </CardContent>
         </Card>
-        <Card className="lg:col-span-2">
+        <Card id="notifications" className="scroll-mt-20 lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BellRing className="h-4 w-4 text-[#22d3a6]" /> {bn ? "আমার নোটিফিকেশন" : "My notifications"}
