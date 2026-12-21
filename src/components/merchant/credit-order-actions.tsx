@@ -8,6 +8,7 @@ import type { Lang } from "@/lib/i18n";
 import { cancelCreditOrderAction, checkCreditOrderAction } from "@/server/actions/billing";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /** "Check again" on an unfinished RFC Pay payment: asks the gateway and adds the credits if it was paid. */
 export function CheckCreditOrderButton({
@@ -45,7 +46,7 @@ export function CheckCreditOrderButton({
       className={iconOnly ? "h-8 w-8 p-0 text-slate-300" : "h-8 gap-1.5 px-2.5 text-xs"}
       onClick={check}
       disabled={busy}
-      title={iconOnly ? (bn ? "টাকা পাঠিয়ে থাকলে আবার চেক করুন" : "Sent the money anyway? Check again") : undefined}
+      title={iconOnly ? label : undefined}
       aria-label={iconOnly ? label : undefined}
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -55,7 +56,18 @@ export function CheckCreditOrderButton({
 }
 
 /** Cancels an open checkout so it can't be paid by surprise later. */
-export function CancelCreditOrderButton({ orderId, summary, lang = "en" }: { orderId: string; summary: string; lang?: Lang }) {
+export function CancelCreditOrderButton({
+  orderId,
+  summary,
+  lang = "en",
+  iconOnly,
+}: {
+  orderId: string;
+  summary: string;
+  lang?: Lang;
+  /** Just the icon (with a tooltip), for table rows. */
+  iconOnly?: boolean;
+}) {
   const bn = lang === "bn";
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -80,11 +92,16 @@ export function CancelCreditOrderButton({ orderId, summary, lang = "en" }: { ord
         type="button"
         size="sm"
         variant="outline"
-        className="h-8 gap-1.5 border-rose-500/25 px-2.5 text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
+        className={cn(
+          "h-8 border-rose-500/25 text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-300",
+          iconOnly ? "w-8 p-0" : "gap-1.5 px-2.5",
+        )}
         onClick={() => setOpen(true)}
+        title={iconOnly ? (bn ? "বাতিল করুন" : "Cancel") : undefined}
+        aria-label={iconOnly ? (bn ? "বাতিল করুন" : "Cancel") : undefined}
       >
         <XCircle className="h-3.5 w-3.5" />
-        {bn ? "বাতিল করুন" : "Cancel"}
+        {!iconOnly && (bn ? "বাতিল করুন" : "Cancel")}
       </Button>
       <ConfirmDialog
         open={open}

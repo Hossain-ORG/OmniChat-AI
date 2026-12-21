@@ -216,10 +216,10 @@ export default async function TopupPage({
                       </span>
                     ) : (
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* A closed checkout is rarely paid after all: keep the check, but only as an icon. */}
-                        <CheckCreditOrderButton orderId={o.id} lang={lang} iconOnly={closed} />
+                        {/* Icons only; each shows its name on hover. */}
+                        <CheckCreditOrderButton orderId={o.id} lang={lang} iconOnly />
                         {canEdit && o.status === "PENDING" && (
-                          <CancelCreditOrderButton orderId={o.id} summary={`${o.packageName} · ${money(o.amountBdt)}`} lang={lang} />
+                          <CancelCreditOrderButton orderId={o.id} summary={`${o.packageName} · ${money(o.amountBdt)}`} lang={lang} iconOnly />
                         )}
                         {canEdit && samePkg && (
                           <BuyCreditsModal

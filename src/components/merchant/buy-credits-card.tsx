@@ -185,20 +185,26 @@ export function BuyCreditsModal({
   triggerLabel,
   small,
   ...props
-}: BuyCreditsProps & { triggerLabel?: string; /** Compact trigger for table rows. */ small?: boolean }) {
+}: BuyCreditsProps & { triggerLabel?: string; /** Icon-only trigger for table rows (the label becomes its tooltip). */ small?: boolean }) {
   const bn = props.lang === "bn";
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className={small ? "h-8 gap-1.5 px-2.5 text-xs" : "gap-2"} size={small ? "sm" : undefined}>
+        <Button
+          className={small ? "h-8 w-8 p-0" : "gap-2"}
+          size={small ? "sm" : undefined}
+          // A row's compact trigger is just the icon; its name shows on hover and to screen readers.
+          title={small ? triggerLabel : undefined}
+          aria-label={small ? triggerLabel : undefined}
+        >
           {triggerLabel ? (
             <RotateCcw className={small ? "h-3.5 w-3.5" : "h-4 w-4"} />
           ) : (
             <Plus className="h-4 w-4" />
           )}
-          {triggerLabel ?? (bn ? "ক্রেডিট কিনুন" : "Buy credits")}
+          {!small && (triggerLabel ?? (bn ? "ক্রেডিট কিনুন" : "Buy credits"))}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
