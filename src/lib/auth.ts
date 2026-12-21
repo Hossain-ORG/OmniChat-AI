@@ -19,7 +19,10 @@ const META_OAUTH_COOKIE = "oc_meta_oauth";
 const META_PICK_COOKIE = "oc_meta_pick";
 const SUSPENDED_COOKIE = "oc_suspended";
 const SUSPENDED_NOTICE_SECONDS = 60 * 30;
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14;
+/** A session lasts this long after the last renewal: an active user stays signed in (see refreshSession). */
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+/** Renew a session cookie at most this often. */
+const SESSION_RENEW_AFTER_MS = 12 * 60 * 60_000;
 const USER_ACTIVE_EVERY_MS = 60 * 60_000;
 const DELETED_COOKIE = "oc_deleted";
 const DELETED_NOTICE_SECONDS = 60 * 30;
@@ -67,8 +70,10 @@ function decodeSigned<T extends { exp: number }>(token: string | undefined): T |
 interface SessionPayload {
   uid: string;
   exp: number;
-  /** Issued-at (ms). Older cookies don't have it; their issue time is derived from exp. */
+  /** Issued-at (ms): when this cookie was written (login or last renewal). Older cookies don't have it. */
   iat?: number;
+  /** When the person logged in (ms); kept across renewals so a password reset still ends the session. */
+  login?: number;
 }
 
 interface OAuthPayload {
@@ -96,13 +101,19 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
+function writeSessionCookie(
+  store: Awaited<ReturnType<typeof cookies>>,
+  userId: string,
+  loginAt: number,
+): void {
+  const now = Date.now();
+  const payload: SessionPayload = { uid: userId, iat: now, login: loginAt, exp: now + SESSION_MAX_AGE_SECONDS * 1000 };
+  store.set(SESSION_COOKIE, encodeSigned(payload), { ...cookieBase, maxAge: SESSION_MAX_AGE_SECONDS });
+}
+
 export async function createSession(userId: string): Promise<void> {
   const store = await cookies();
-  const now = Date.now();
-  store.set(SESSION_COOKIE, encodeSigned({ uid: userId, iat: now, exp: now + SESSION_MAX_AGE_SECONDS * 1000 }), {
-    ...cookieBase,
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  writeSessionCookie(store, userId, Date.now());
   const before = await prisma.user.findUnique({ where: { id: userId }, select: { uiLanguage: true } });
   // The language picked last wins: one chosen on this browser (landing page, any switch) is kept and saved
   // to the account. A browser that never picked one gets the account's language, else Bangla (the default).
@@ -268,8 +279,8 @@ export const getSessionState = cache(async (): Promise<{ user: User | null; susp
   });
   if (!row) return none;
   const { memberships, ...user } = row;
-  // A password reset logs out every session that was issued before it.
-  const issuedAt = session.iat ?? session.exp - SESSION_MAX_AGE_SECONDS * 1000;
+  // A password reset logs out every session that was logged in before it (renewals keep the login time).
+  const issuedAt = session.login ?? session.iat ?? session.exp - 14 * 24 * 60 * 60_000;
   if (user.passwordChangedAt && issuedAt < user.passwordChangedAt.getTime()) return none;
   // Email/password sign-ups can't use the app until they click the confirmation link (Google accounts are verified).
   if (!user.emailVerified) return none;
@@ -282,6 +293,25 @@ export const getSessionState = cache(async (): Promise<{ user: User | null; susp
   const suspendedWorkspaceId = blockingWorkspaceId(user.platformRole, memberships);
   return suspendedWorkspaceId ? { user: null, suspendedWorkspaceId } : { user, suspendedWorkspaceId: null };
 });
+
+/**
+ * Sliding session: called from a route handler (cookies can't change while rendering) by every open
+ * dashboard. A valid session older than SESSION_RENEW_AFTER_MS gets a fresh 30-day cookie, so people who
+ * use the app are never logged out; one unused for 30 days expires. Returns false when not signed in.
+ */
+export async function refreshSession(): Promise<boolean> {
+  const { user } = await getSessionState();
+  if (!user) return false;
+  const store = await cookies();
+  const session = decodeSigned<SessionPayload>(store.get(SESSION_COOKIE)?.value);
+  if (!session) return false;
+  const writtenAt = session.iat ?? session.exp - 14 * 24 * 60 * 60_000;
+  if (Date.now() - writtenAt < SESSION_RENEW_AFTER_MS) return true;
+  writeSessionCookie(store, user.id, session.login ?? writtenAt);
+  const workspaceId = store.get(WORKSPACE_COOKIE)?.value;
+  if (workspaceId) store.set(WORKSPACE_COOKIE, workspaceId, { ...cookieBase, maxAge: SESSION_MAX_AGE_SECONDS });
+  return true;
+}
 
 export const getCurrentUser = cache(async (): Promise<User | null> => (await getSessionState()).user);
 

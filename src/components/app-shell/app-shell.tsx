@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SessionKeepAlive } from "@/components/app-shell/session-keep-alive";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
@@ -771,6 +772,7 @@ export function AppShell(props: AppShellProps) {
 
   return (
     <div lang={props.lang} className="app-backdrop relative min-h-screen lg:flex">
+      <SessionKeepAlive />
       <aside className="hidden border-r border-white/[0.06] bg-[#07080d]/80 backdrop-blur-xl lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[264px] lg:shrink-0">
         <SidebarBody {...props} unread={effectiveUnread} unseenOrders={effectiveUnseenOrders} unseenBookings={effectiveUnseenBookings} unrepliedComments={effectiveUnrepliedComments} unreadAnnouncements={effectiveUnreadAnnouncements} unseenTopups={effectiveUnseenTopups} pendingTopups={livePendingTopups} pendingSupport={livePendingSupport} bellCount={liveBellCount} />
       </aside>

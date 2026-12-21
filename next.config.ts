@@ -16,6 +16,18 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
     ],
   },
+  // One address for the app: a login cookie belongs to one host, so www.aialap.com and aialap.com
+  // looked like two separate logins. /api stays on both, because webhooks (Meta) don't follow redirects.
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: "www.aialap.com" }],
+        destination: "https://aialap.com/:path",
+        permanent: true,
+      },
+    ];
+  },
   // The website chat widget runs on merchants' own domains and loads its font from here.
   async headers() {
     return [
