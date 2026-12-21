@@ -1,6 +1,7 @@
 import { quietHoursFormValues } from "@/lib/quiet-hours";
-import { BellRing, KeyRound, MonitorSmartphone, Trash2, UserRound } from "lucide-react";
-import { currentSessionId, isSuperAdmin, requireWorkspace } from "@/lib/auth";
+import { BellRing, KeyRound, Trash2, UserRound } from "lucide-react";
+import { isSuperAdmin, requireWorkspace } from "@/lib/auth";
+import { loadDevices } from "@/lib/devices";
 import { prisma } from "@/lib/prisma";
 import { localDigits } from "@/lib/i18n";
 import { ACCOUNT_SELF_RESTORE_DAYS } from "@/lib/account-lifecycle";
@@ -10,8 +11,7 @@ import { NOTIFICATION_TYPES } from "@/lib/notification-prefs";
 import { canReceiveNotification } from "@/lib/permissions";
 import { MyNotificationsForm } from "@/components/team/my-notifications-form";
 import { AccountTabs } from "@/components/merchant/account-tabs";
-import { DevicesList, type DeviceRow } from "@/components/merchant/devices-list";
-import { describeUserAgent } from "@/lib/user-agent";
+import { DevicesCard } from "@/components/merchant/devices-list";
 import { LeaveTeamButton } from "@/components/team/leave-team-button";
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordForm, ProfileForm } from "@/components/merchant/account-forms";
@@ -37,24 +37,7 @@ export default async function AccountPage() {
         prisma.creditTopupRequest.count({ where: { workspaceId: workspace.id, status: "PENDING" } }),
       ])
     : [0, 0];
-  const [sessions, sid] = await Promise.all([
-    prisma.userSession.findMany({
-      where: { userId: user.id, revokedAt: null, lastSeenAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) } },
-      orderBy: { lastSeenAt: "desc" },
-      take: 50,
-    }),
-    currentSessionId(),
-  ]);
-  const devices: DeviceRow[] = sessions
-    .map((x) => ({
-      id: x.id,
-      ...describeUserAgent(x.userAgent),
-      ip: x.ip,
-      createdAt: x.createdAt.toISOString(),
-      lastSeenAt: x.lastSeenAt.toISOString(),
-      current: x.id === sid,
-    }))
-    .sort((p, q) => Number(q.current) - Number(p.current));
+  const devices = await loadDevices(user.id);
 
   return (
     <div className="animate-fade-up">
@@ -157,23 +140,7 @@ export default async function AccountPage() {
             </CardContent>
           </Card>
         }
-        devices={
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MonitorSmartphone className="h-4 w-4 text-[#7db4ff]" /> {bn ? "যেসব ডিভাইসে লগইন আছে" : "Where you're signed in"}
-              </CardTitle>
-              <CardDescription>
-                {bn
-                  ? "গত ৩০ দিনে যেসব ব্রাউজার বা ডিভাইস থেকে এই অ্যাকাউন্টে লগইন করা আছে। যেকোনোটা এখান থেকে লগআউট করে দিতে পারেন।"
-                  : "Browsers and devices signed in to this account in the last 30 days. You can log any of them out here."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <DevicesList devices={devices} lang={lang} />
-            </CardContent>
-          </Card>
-        }
+        devices={<DevicesCard devices={devices} lang={lang} />}
       />
     </div>
   );

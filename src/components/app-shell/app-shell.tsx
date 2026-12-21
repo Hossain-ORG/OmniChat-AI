@@ -155,6 +155,7 @@ const ADMIN_NAV: NavSection[] = [
       { href: "/admin/media", key: "mediaLibrary", icon: Images, tint: "from-[#22d3ee] to-[#6366f1]" },
       { href: "/admin/ai-keys", key: "aiKeys", icon: KeyRound, tint: "from-[#f59e0b] to-[#1f5bff]" },
       { href: "/admin/settings", key: "adminSettings", icon: Settings, tint: "from-[#64748b] to-[#9b1cff]" },
+      { href: "/admin/account", key: "account", icon: UserRound, tint: "from-[#ff4f8b] to-[#9b1cff]" },
     ],
   },
 ];
@@ -572,9 +573,9 @@ function AccountMenu({ user, variant, lang, access }: { user: ShellUser; variant
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {user.hasWorkspace && (
+        {(variant === "admin" || user.hasWorkspace) && (
           <DropdownMenuItem asChild>
-            <Link href="/dashboard/account">
+            <Link href={variant === "admin" ? "/admin/account" : "/dashboard/account"}>
               <UserRound /> {t.bar.account}
             </Link>
           </DropdownMenuItem>

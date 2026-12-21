@@ -17,7 +17,8 @@ export function AccountTabs({
   lang,
 }: {
   profile: ReactNode;
-  notifications: ReactNode;
+  /** Left out on the Super Admin account page. */
+  notifications?: ReactNode;
   devices: ReactNode;
   lang: Lang;
 }) {
@@ -25,6 +26,7 @@ export function AccountTabs({
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => {
     const t = searchParams.get("tab");
+    if (t === "notifications" && !notifications) return "profile";
     return (TABS as readonly string[]).includes(t ?? "") ? (t as Tab) : "profile";
   });
 
@@ -40,15 +42,17 @@ export function AccountTabs({
       }}
       className="space-y-5"
     >
-      <TabsList className="grid h-auto w-full grid-cols-3 gap-1 sm:max-w-xl">
+      <TabsList className={`grid h-auto w-full gap-1 ${notifications ? "grid-cols-3 sm:max-w-xl" : "grid-cols-2 sm:max-w-sm"}`}>
         <TabsTrigger value="profile" className="gap-1.5 py-2">
           <UserRound className="h-3.5 w-3.5" />
           {bn ? "প্রোফাইল" : "Profile"}
         </TabsTrigger>
-        <TabsTrigger value="notifications" className="gap-1.5 py-2">
-          <BellRing className="h-3.5 w-3.5" />
-          {bn ? "নোটিফিকেশন" : "Notifications"}
-        </TabsTrigger>
+        {notifications && (
+          <TabsTrigger value="notifications" className="gap-1.5 py-2">
+            <BellRing className="h-3.5 w-3.5" />
+            {bn ? "নোটিফিকেশন" : "Notifications"}
+          </TabsTrigger>
+        )}
         <TabsTrigger value="devices" className="gap-1.5 py-2">
           <MonitorSmartphone className="h-3.5 w-3.5" />
           {bn ? "ডিভাইস" : "Devices"}
@@ -57,9 +61,11 @@ export function AccountTabs({
       <TabsContent value="profile" className="mt-0">
         {profile}
       </TabsContent>
-      <TabsContent value="notifications" className="mt-0">
-        {notifications}
-      </TabsContent>
+      {notifications && (
+        <TabsContent value="notifications" className="mt-0">
+          {notifications}
+        </TabsContent>
+      )}
       <TabsContent value="devices" className="mt-0">
         {devices}
       </TabsContent>

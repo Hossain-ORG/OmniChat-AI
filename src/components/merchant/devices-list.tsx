@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Monitor, Smartphone } from "lucide-react";
+import { LogOut, Monitor, MonitorSmartphone, Smartphone } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { localDigits, type Lang } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { revokeOtherSessionsAction, revokeSessionAction } from "@/server/actions
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export interface DeviceRow {
   id: string;
@@ -130,5 +131,27 @@ export function DevicesList({ devices, lang = "en" }: { devices: DeviceRow[]; la
         onConfirm={confirm}
       />
     </div>
+  );
+}
+
+/** The Devices tab: a card around DevicesList (Account page and Super Admin account page). */
+export function DevicesCard({ devices, lang = "en" }: { devices: DeviceRow[]; lang?: Lang }) {
+  const bn = lang === "bn";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <MonitorSmartphone className="h-4 w-4 text-[#7db4ff]" /> {bn ? "যেসব ডিভাইসে লগইন আছে" : "Where you're signed in"}
+        </CardTitle>
+        <CardDescription>
+          {bn
+            ? "গত ৩০ দিনে যেসব ব্রাউজার বা ডিভাইস থেকে এই অ্যাকাউন্টে লগইন আছে। যেকোনোটা এখান থেকে লগআউট করে দিতে পারেন।"
+            : "Browsers and devices signed in to this account in the last 30 days. You can log any of them out here."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DevicesList devices={devices} lang={lang} />
+      </CardContent>
+    </Card>
   );
 }

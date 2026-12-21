@@ -117,6 +117,7 @@ export async function revokeSessionAction(idInput: unknown): Promise<ActionResul
     data: { revokedAt: new Date() },
   });
   revalidatePath("/dashboard/account");
+  revalidatePath("/admin/account");
   if (done.count !== 1) return fail(bn ? "এই ডিভাইস আগেই লগআউট হয়েছে" : "This device was already logged out");
   return { ok: true, message: bn ? "ডিভাইসটি লগআউট করা হয়েছে" : "The device was logged out" };
 }
@@ -127,6 +128,7 @@ export async function revokeOtherSessionsAction(): Promise<ActionResult> {
   const bn = lang === "bn";
   const count = await revokeOtherSessions(user.id);
   revalidatePath("/dashboard/account");
+  revalidatePath("/admin/account");
   return {
     ok: true,
     message: bn
