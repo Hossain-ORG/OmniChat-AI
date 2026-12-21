@@ -602,7 +602,7 @@ export function HumanAlertWatcher({
         triggerAlertRef.current({
           kind: "topup",
           id: `topup:${payload.requestId}`,
-          href: "/dashboard/topup/history",
+          href: "/dashboard/topup",
           customerName: payload.packageName,
           unread: true,
           unreadCount: 1,

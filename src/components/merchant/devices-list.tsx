@@ -24,11 +24,14 @@ export interface DeviceRow {
 }
 
 /** Account → Devices: where this account is signed in, with log out per device and for all others. */
-export function DevicesList({ devices, lang = "en" }: { devices: DeviceRow[]; lang?: Lang }) {
+export function DevicesList({ devices: loaded, lang = "en" }: { devices: DeviceRow[]; lang?: Lang }) {
   const bn = lang === "bn";
   const router = useRouter();
   const [target, setTarget] = useState<DeviceRow | "others" | null>(null);
   const [busy, setBusy] = useState(false);
+  // Logged-out devices leave the list at once, without waiting for the page to reload its data.
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const devices = loaded.filter((d) => !gone.has(d.id));
   const others = devices.filter((d) => !d.current).length;
 
   const name = (d: DeviceRow) =>
@@ -39,8 +42,11 @@ export function DevicesList({ devices, lang = "en" }: { devices: DeviceRow[]; la
     setBusy(true);
     try {
       const res = target === "others" ? await revokeOtherSessionsAction() : await revokeSessionAction(target.id);
-      if (res.ok) toast.success(res.message);
-      else toast.error(res.message);
+      if (res.ok) {
+        toast.success(res.message);
+        const ids = target === "others" ? devices.filter((d) => !d.current).map((d) => d.id) : [target.id];
+        setGone((prev) => new Set([...prev, ...ids]));
+      } else toast.error(res.message);
       setTarget(null);
       router.refresh();
     } finally {
