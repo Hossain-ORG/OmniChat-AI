@@ -172,10 +172,10 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                           <AvatarFallback className="text-[10px]">{initials(u.name)}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <p className="truncate text-sm">
+                          <div className="truncate text-sm">
                             {u.name}
                             {u.platformRole === "SUPER_ADMIN" && <Badge variant="secondary" className="ml-1.5">Admin</Badge>}
-                          </p>
+                          </div>
                           <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                           <p className="text-[11px] text-muted-foreground">
                             {bn ? `যুক্ত ${formatDateTime(u.createdAt)}` : `Joined ${formatDateTime(u.createdAt)}`}

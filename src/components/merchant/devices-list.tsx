@@ -62,10 +62,10 @@ export function DevicesList({ devices, lang = "en" }: { devices: DeviceRow[]; la
                 <Icon className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
                   {name(d)}
                   {d.current && <Badge variant="success">{bn ? "এই ডিভাইস" : "This device"}</Badge>}
-                </p>
+                </div>
                 <p className="text-xs text-muted-foreground">
                   {bn ? "সর্বশেষ সক্রিয়" : "Last active"}: {formatDateTime(new Date(d.lastSeenAt))}
                   {" · "}
